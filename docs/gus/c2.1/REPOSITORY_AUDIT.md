@@ -28,7 +28,7 @@ Runtime dependencies: Dexie (Apache-2.0); Preact, preact-iso, fflate and LooseLe
 
 ## 3. Findings
 
-1. **The culinary engine is genuinely portable.** Compiled with no browser types, `domain` and `core` fail in one file only, on two general-purpose functions (`crypto.randomUUID`, `structuredClone`). Both also exist outside browsers. About 40% of production TypeScript would run in any JavaScript engine.
+1. **The culinary engine is genuinely portable.** Compiled with no browser types, `domain` and `core` fail in one file only, on two general-purpose functions (`crypto.randomUUID`, `structuredClone`). Both exist in Node; an embedded engine might need a small substitute. About 40% of production TypeScript would run in any JavaScript engine.
 2. **The data layer has no seam.** `data` and `app` take a Dexie database and use its tables and transactions directly. That was deliberate (§15 rejects repository interfaces). So replacing IndexedDB means rewriting about 3,000 lines *even in Tauri*, if SQLite is chosen. The **rules** (adoption checks, D133–D136, staged restore) and their 174 tests are the valuable part.
 3. **The data format is portable.** Backups are documented zip, JSON and hashed media, independent of IndexedDB (D118). **This is the migration bridge to any candidate**, and Mep's 14 schema fixtures come with it.
 4. **Fixtures vary in portability.** The quantity fixtures (42 cases) and step-parser set are JSON, and the Mep fixtures are zips: usable from any language. The other tests are TypeScript, and would be translated with the code.
@@ -72,8 +72,8 @@ Line counts show scale, not effort. No estimate of time is made.
 | | |
 | --- | --- |
 | Machine | Windows 11, 12 threads, 32 GB, ample disk |
-| Present | Node, a `dotnet` command, Python, WebView2 |
-| Absent | Rust, MSVC build tools, Flutter, Java, Android SDK, GitHub CLI |
+| Present | Node, the .NET runtime (no SDK), Python, WebView2 |
+| Absent | Rust, .NET SDK, MSVC build tools, Flutter, Java, Android SDK, GitHub CLI |
 | **Mac** | **None.** iOS, iPadOS and macOS need one, locally or in CI, whatever the candidate |
 | CI | Linux and Chromium only. Nothing automated touches WebKit, Android or Windows |
 | Repository | Public |
