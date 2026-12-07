@@ -1,6 +1,6 @@
 # Review 06B: bounded execution plan
 
-**Status**: accepted as the working basis, 7 Dec 2026. 06B.1 is under way (`../reports/06B.1.md`): Android and Narrator are outstanding. Each later stage needs its own authorisation.
+**Status**: accepted as the working basis, 7 Dec 2026. 06B.1 is complete except for Narrator (`../reports/06B.1.md`). Each later stage needs its own authorisation.
 
 ## 1. Stages
 
@@ -134,3 +134,16 @@ A report of at most three pages, `docs/gus/reports/06B.1.md`: each probe's resul
 | Q6 | How will an Android tablet be had: borrowed or bought? | 06B.5 |
 | Q7 | Apple membership ($99 a year when checked). D127's safeguard says no essential function may depend on a paid membership, yet installing on an iPhone may in practice need one. D138 protects the *knowledge*; does the safeguard also cover the *app*? | **Answered by D141** |
 | Q8 | Is encrypted continuity still in the initial release (D116)? One application or two? Does Service Mode join it? | After 06B.6 |
+
+## 7. Investigations carried from 06B.1
+
+Recorded at Louis's direction, 7 Dec 2026. They belong to later workloads, not to 06B.1.
+
+| Investigation | Why | Workload |
+| --- | --- | --- |
+| One owner for a background job, when each window is a process | Two windows mustn't run the same job | W11, 06B.3 |
+| Changing the database's version while several windows are open | An old window mustn't write to newer data (D136) | W5, 06B.4 |
+| Updating the app while several windows are open | Every copy must close safely, and data survive | W8, 06B.5 |
+| Bringing an open window to the front | Written for Flutter, untested: it takes over the screen | W7, 06B.2, with Louis's permission |
+| Windows on macOS | Separate copies may not suit a Mac; one process may work there | W8, 06B.5 |
+| How often Android kills a web page in long use | Tauri's fix is a restart, so frequency matters | W1.9, 06B.5, physical tablet |
