@@ -30,9 +30,11 @@
 | 3. Reconcile with decisions | Done; conflicts await Louis |
 | 4. This plan | Done |
 | 5a. Repository audit | Done |
-| 5b. Candidates: Tauri, Flutter, Avalonia, Compose | In progress |
-| 5c. Platform and cost facts | In progress |
-| 6. Report and 06B scope | Not started |
+| 5b. Candidates: Tauri, Flutter, Avalonia, Compose | Done (desk evidence) |
+| 5c. Platform and cost facts | Done |
+| 6. Report and 06B scope | **Done: `../reports/06A.md`. Stopped for review** |
+
+**Next**: nothing, until Louis answers the decisions in the report (§9). Then record the answers in `GUS_DECISIONS.md`, and prepare 06B only if it's authorised.
 
 ## Method and evidence labels
 

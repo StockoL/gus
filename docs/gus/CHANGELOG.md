@@ -220,3 +220,9 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Tests**: confirmed and interrupted removal of a draft version are separate scenarios; late data is produced on demand.
 - **Deployment verification** checks the commit actually running, and a failed verification now fails the run.
 - The acceptance tags and the accepted baseline `e84e318` are unchanged.
+
+## C2.1: Review 06A (7 Dec 2026)
+
+- **Requirements**: professional section and service requirements consolidated (`PROFESSIONAL_REQUIREMENTS.md`), with conflicts recorded for decision.
+- **Audit**: repository, four candidate technologies, and platform costs (`c2.1/`). Report and proposed Review 06B: `reports/06A.md`.
+- **Nothing selected, built or changed** in the application.
