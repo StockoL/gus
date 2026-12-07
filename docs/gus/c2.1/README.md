@@ -4,9 +4,11 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Authorised**: closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
+**Now**: **Review 06B.0 only**: reconcile the decisions (D137–D140), specify the experiment, plan its execution. Review 06A is accepted as the basis for investigation. *No SDKs, prototypes, implementation, selection, purchases, paid accounts, push or deployment.*
 
-**Not authorised**: Review 06B, prototypes, installing toolchains or dependencies, selecting a technology, migration, reconstruction, S3, N1, any new feature, accounts, purchases. Pushing and deployment need approval too (DEVELOPMENT.md §7). A push to `gus` deploys.
+**Authorised earlier, and complete**: closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
+
+**Not authorised**: Review 06B.1 onwards, prototypes, installing toolchains or dependencies, selecting a technology, migration, reconstruction, S3, N1, any new feature, accounts, purchases. Pushing and deployment need approval too (DEVELOPMENT.md §7). A push to `gus` deploys.
 
 **Fixed**: `e84e318` is the accepted behavioural reference. The tags `gus-s1-accepted` and `gus-s2-accepted` don't move. No application code changes.
 
@@ -20,7 +22,10 @@
 | `candidates/*.md` | Evidence per candidate; `PLATFORM_FACTS.md` applies to all |
 | `DEPENDENCY_ASSESSMENT.md` | Read-only dependency security findings (7 Dec 2026) |
 | `../reports/06A-evidence.md` | Findings from building S2 |
-| `../reports/06A.md` | **The report**: findings, proposed 06B, decisions needed |
+| `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
+| `06B_SPECIFICATION.md` | **06B**: rules, operation contract, measurement, workloads, acceptance criteria |
+| `06B_FIXTURES.md` | **06B**: data and expected results |
+| `06B_PLAN.md` | **06B**: stages, effort, stopping rules, scope of 06B.1, open questions |
 
 ## Progress
 
@@ -28,14 +33,16 @@
 | --- | --- |
 | 1. Close the corrective patch | Done, 7 Dec 2026 (M-1, M-2 passed on `3fdd847`) |
 | 2. Consolidate requirements | Done |
-| 3. Reconcile with decisions | Done; conflicts await Louis |
+| 3. Reconcile with decisions | Done; settled by D137–D140 |
 | 4. This plan | Done |
 | 5a. Repository audit | Done |
 | 5b. Candidates: Tauri, Flutter, Avalonia, Compose | Done (desk evidence) |
 | 5c. Platform and cost facts | Done |
-| 6. Report and 06B scope | **Done: `../reports/06A.md`. Stopped for review** |
+| 6. Report and 06B scope | Done; accepted with amendments |
+| 7. Review 06B.0: specification | **Done, 7 Dec 2026. Stopped for review** |
+| 8. Reviews 06B.1–06B.6 | Not authorised |
 
-**Next**: nothing, until Louis answers the decisions in the report (§9). Then record the answers in `GUS_DECISIONS.md`, and prepare 06B only if it's authorised.
+**Next**: nothing, until Louis reviews 06B.0 and answers Q1–Q3 in `06B_PLAN.md` §6.
 
 ## Method and evidence labels
 
@@ -48,4 +55,4 @@
 - The CI log for `cb2e000` is recovered (`../reports/S2.1.md` → "The original CI log"). The Playwright report isn't examined; Louis will try to keep it before it **expires on 12 Dec 2026**.
 - Why `cb2e000` was never served is unexplained.
 - Reviews 01–05 aren't in the repository (`RECONCILIATION.md` §1).
-- Physical Android tablet and iPad checks are outstanding. Louis's only tablet is an older iPad, model and version to be confirmed. No Android tablet, hardware purchase or Apple spending is available or authorised (7 Dec 2026).
+- Physical Android tablet and iPad checks are outstanding. Louis has an iPad Pro 12.9-inch (3rd generation, iPadOS 26.7.2) and an iPhone. No Android tablet, hardware purchase or Apple spending is available or authorised (7 Dec 2026).
