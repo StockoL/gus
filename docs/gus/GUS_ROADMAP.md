@@ -189,7 +189,7 @@ Organised in four strands (directive §54):
 
 **Status**: **accepted 5 Dec 2026**, with S2.1, on build `e84e318`; baseline tag `gus-s2-accepted`.
 - **Evidence**: E-1 to E-11 and W-1 to W-12 collectively confirmed (`reports/S2.1.md` → "S2 and S2.1 accepted").
-- **Next**: C2.1, technology architecture reassessment, before S3.
+- **Next**: C2.1, technology architecture reassessment, before S3. Review 06A is authorised (7 Dec 2026): `c2.1/README.md`. The roadmap is otherwise unchanged.
 
 **S2.1 final amendments (5 Dec 2026)**: D134–D136.
 - Accepted subject to physical acceptance; deployed as `e84e318`.
