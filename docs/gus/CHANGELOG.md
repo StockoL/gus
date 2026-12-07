@@ -213,3 +213,10 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
   - outstanding physical platform checks (compact Android tablet, iPad).
 - **Next**: C2.1, technology architecture reassessment (separate instructions).
 
+
+### Post-acceptance maintenance (7 Dec 2026)
+
+- **Fixed**: a screen's heading could take focus after the chef had started typing (in the accepted build). Physical confirmation is outstanding (M-1, M-2).
+- **Tests**: confirmed and interrupted removal of a draft version are separate scenarios; late data is produced on demand.
+- **Deployment verification** checks the commit actually running, and a failed verification now fails the run.
+- The acceptance tags and the accepted baseline `e84e318` are unchanged.

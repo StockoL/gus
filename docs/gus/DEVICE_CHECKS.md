@@ -579,3 +579,14 @@ The builds `7b7cc56` and `ca5a11c` are superseded. They must not be used against
   - the compact Android tablet and the iPad (§8);
   - the blocked-upgrade notice, a targeted check before production (D136).
 
+
+## 12. Corrective maintenance: focus after navigation (7 Dec 2026)
+
+Close every Gus tab and installed instance first, then open Gus and check "Built from" in Settings against the build in the maintenance report.
+
+| # | Where | Check | Covers |
+| --- | --- | --- | --- |
+| M-1 | iPhone | Library → open a draft (or New preparation… → Create and edit) and, as soon as it appears, tap "Add ingredient" and type a full line. Do it five times, at least once straight after closing and reopening Gus. The keyboard stays up and every character is there | The focus defect |
+| M-2 | iPhone | VoiceOver on: open a recipe from the Library, then Edit. Each new screen is announced by its heading | Heading focus is kept |
+
+**Status**: not run.
