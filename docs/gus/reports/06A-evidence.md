@@ -18,6 +18,6 @@ Findings from building and maintaining S2, for the technology reassessment. Evid
 
 ## Evidence limitations
 
-- The CI log and report for `cb2e000` haven't been read (the report expires on 12 Dec 2026).
+- The CI log for `cb2e000` has been recovered: one test failed, the two-window journey (`S2.1.md` → "The original CI log"). The cause is inferred. The Playwright report hasn't been examined.
 - Why `cb2e000` was never served isn't known.
 - The focus correction is confirmed on a physical iPhone (M-1 and M-2, build `3fdd847`, as reported by Louis). No detail beyond the two passes was supplied.

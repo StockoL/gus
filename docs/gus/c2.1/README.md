@@ -18,6 +18,7 @@
 | `RECONCILIATION.md` | Conflicts with existing decisions |
 | `REPOSITORY_AUDIT.md` | What exists, how coupled, what's reusable |
 | `candidates/*.md` | Evidence per candidate; `PLATFORM_FACTS.md` applies to all |
+| `DEPENDENCY_ASSESSMENT.md` | Read-only dependency security findings (7 Dec 2026) |
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | **The report**: findings, proposed 06B, decisions needed |
 
@@ -44,7 +45,7 @@
 
 ## Standing limitations
 
-- The CI report for `cb2e000` hasn't been read; the artifact **expires on 12 Dec 2026**.
+- The CI log for `cb2e000` is recovered (`../reports/S2.1.md` → "The original CI log"). The Playwright report isn't examined; Louis will try to keep it before it **expires on 12 Dec 2026**.
 - Why `cb2e000` was never served is unexplained.
 - Reviews 01–05 aren't in the repository (`RECONCILIATION.md` §1).
-- Physical Android tablet and iPad checks are outstanding.
+- Physical Android tablet and iPad checks are outstanding. Louis's only tablet is an older iPad, model and version to be confirmed. No Android tablet, hardware purchase or Apple spending is available or authorised (7 Dec 2026).
