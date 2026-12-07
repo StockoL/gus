@@ -1,7 +1,7 @@
 # Gus: professional section and service requirements
 
 **Status**: requirements consolidated 7 Dec 2026 from Louis's C2.1 supplementary brief. **Canonical** for section management and live service. Nothing here is designed, scheduled or authorised to build.
-**Conflicts with earlier decisions** are in `c2.1/RECONCILIATION.md`. Until Louis settles them, the earlier decisions stand.
+**Accepted 7 Dec 2026 as the basis for future design** (D139, D140): requirements, evidence, proposals and questions stay distinct. Initial-release scope and detailed Service Mode design aren't settled.
 
 **Privacy**: this repository is public, so the workplace, its dishes, stock and figures are described in general terms (DEVELOPMENT.md §6).
 

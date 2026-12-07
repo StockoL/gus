@@ -27,7 +27,7 @@ The directive records the outcome of those reviews. These documents have been re
 | `docs/gus/RECONCILIATION_MAP.md` | Amendments needed in `GUS.md`, `CLAUDE.md` and Mep's canonical docs | Applied at C0 (main and `gus`); kept as the record |
 | `docs/gus/HOSTING_OPTIONS.md` | Hosting comparison and recommendation (C0 step 8) | Cloudflare Pages approved for testing (O-13); production open (O-1) |
 | `docs/gus/GUS_BACKUP_FORMAT.md` | The backup format, version 1 (D118) | Format contract; the code follows it |
-| `docs/gus/PROFESSIONAL_REQUIREMENTS.md` | Professional section and service requirements (C2.1) | Canonical requirements; not yet approved to build; conflicts in `c2.1/RECONCILIATION.md` |
+| `docs/gus/PROFESSIONAL_REQUIREMENTS.md` | Professional section and service requirements (C2.1) | Canonical requirements; accepted as a basis for design (D139, D140), not approved to build |
 | `docs/gus/c2.1/` | Technology reassessment: plan, progress, evidence | Start at `c2.1/README.md`; evidence, not decisions |
 | `docs/gus/DEVICE_CHECKS.md` | Device checklist and results (GUS_ROADMAP §6) | Run at each checkpoint |
 | `docs/gus/feasibility/` | S0 investigations: continuity, literature, backup streaming; desk measurements | Evidence, not decisions |

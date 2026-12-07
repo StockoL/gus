@@ -1,6 +1,17 @@
 # C2.1: reconciliation with existing decisions
 
-**Status**: 7 Dec 2026. Findings for Louis's review. **Nothing is resolved here**: the earlier decisions stay in force until Louis changes them.
+**Status**: findings of 7 Dec 2026, kept as written. **Louis has since decided** (Review 06A assessment, the same day):
+
+| Finding | Outcome |
+| --- | --- |
+| §1 Reviews 01–05 missing | The decisions are now stated directly and recorded as D137. The reviews themselves are still not in the repository |
+| §2 Platform conflicts | D137 supersedes D127 and A-4 where they conflict. D138 replaces the PWA fallback |
+| §2 Selective assets, library distribution, background processing | D137: may include media; long-term requirement; foundational |
+| §2 Continuity in the initial release (D116) | Not addressed: D116 stands |
+| §2 One application or two | Open (D137) |
+| C-1, C-2, C-3, C-8 Service Mode | D139: optional and personal. GUS §9 is unchanged |
+| C-4 Pars; C-5 section; C-6 reporting | D140 |
+| C-11 Initial-release scope | Not settled |
 
 ## 1. Technology Architecture Reviews 01–05 aren't in the repository
 

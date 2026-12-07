@@ -73,7 +73,8 @@ Actual professional use should become the principal source of product feedback o
 
 Gus is not intended to become:
 
-- A restaurant EPOS or live ticket management system.
+- A restaurant-wide EPOS, live ticket management or kitchen display system.
+- A means of staff surveillance.
 - A replacement for kitchen management or head-chef authority.
 - A business intelligence platform.
 - A social network or recipe marketplace.
@@ -81,6 +82,8 @@ Gus is not intended to become:
 - A compulsory professional diary.
 - An autonomous AI chef.
 - A system requiring constant interaction during service.
+
+An optional, personal service workspace is permitted: recording communicated orders, managing personal workload, consulting culinary references and keeping personal operational history. It must suit the chef's available attention. (Amended 7 Dec 2026, D139. The first item originally read "A restaurant EPOS or live ticket management system".)
 
 Existing useful costing, allergen, ordering, stock, labelling and section administration capabilities remain relevant.
 

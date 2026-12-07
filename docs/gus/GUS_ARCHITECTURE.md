@@ -17,6 +17,8 @@ Part of `docs/gus/`. The current state of Mep is in `ARCHITECTURE_BASELINE.md`. 
 
 ## 1. Shape of the system (Approved)
 
+> **D137 and D138 (7 Dec 2026)**: Gus becomes native-first, on five platforms, with the technology under comparison (`c2.1/README.md`). This document describes the accepted web application, which stays the behavioural reference. It's rewritten once a technology is chosen.
+
 Gus is a local-first web app, not a local-only one (D97).
 
 - **One codebase**, installed as a PWA on phone and desktop (D103 look, P-13 platform). Web-first, not necessarily web-only: other delivery mechanisms may wrap the same application (D127).
@@ -1067,7 +1069,9 @@ Prototypes, tested on **iOS (installed PWA) and the desk**. A desktop-only proof
 
 ---
 
-## 13. Platform (Approved, P-13; amended by D127; to verify: V-2–V-4)
+## 13. Platform (P-13 and D127, superseded by D137 and D138; to verify: V-2–V-4)
+
+> **Superseded as direction, 7 Dec 2026.** Native-first delivery and recovery independent of Gus replace the web-first direction and the permanent PWA fallback. Kept as the record of the accepted application's behaviour and limits.
 
 **Web-first, not necessarily web-only (D127).** The installed PWA is first-class and stays so. Native delivery is a possible extension, for the same application, investigated only with separate authorisation and at no additional recurring cost.
 
