@@ -29,7 +29,7 @@
 | 2. Consolidate requirements | Done |
 | 3. Reconcile with decisions | Done; conflicts await Louis |
 | 4. This plan | Done |
-| 5a. Repository audit | In progress |
+| 5a. Repository audit | Done |
 | 5b. Candidates: Tauri, Flutter, Avalonia, Compose | In progress |
 | 5c. Platform and cost facts | In progress |
 | 6. Report and 06B scope | Not started |
