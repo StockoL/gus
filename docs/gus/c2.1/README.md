@@ -24,7 +24,7 @@
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
 | `../reports/06B.1.md` | **The latest report**: feasibility results |
-| `../reports/EARLY_ACCESS.md` | Separate assessment of early professional use, awaiting Louis's decision. Nothing in it is authorised |
+| `../reports/EARLY_ACCESS.md` | Early professional use: accepted and **closed** (D143). Revisit the delivery sequence only after architecture selection |
 | `06B1_NARRATOR.md` | Louis's Narrator assessment: instructions and answers |
 | `06B_SPECIFICATION.md` | **06B**: rules, operation contract, measurement, workloads, acceptance criteria |
 | `06B_FIXTURES.md` | **06B**: data and expected results |

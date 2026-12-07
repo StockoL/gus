@@ -1,5 +1,7 @@
 # Early Professional Use: feasibility assessment
 
+**Closed, 7 Dec 2026 (D143)**: accepted. Neither a transitional Gus nor Mep will be used; effort goes into permanent Gus. The assessment below is kept as written.
+
 **Status**: 7 Dec 2026. Read-only assessment, returned for independent review and Louis's decision. **Nothing is implemented, deployed, pushed or decided.** Separate from Review 06B.1.
 
 **How it was done**: by reading the source at `9613d2c` (application code unchanged since `3fdd847`, the build last checked on the iPhone) and Mep's source. Nothing was run. No real notebook was opened. Effort figures are estimates.
