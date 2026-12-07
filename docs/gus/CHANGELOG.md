@@ -216,7 +216,7 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 
 ### Post-acceptance maintenance (7 Dec 2026)
 
-- **Fixed**: a screen's heading could take focus after the chef had started typing (in the accepted build). Physical confirmation is outstanding (M-1, M-2).
+- **Fixed**: a screen's heading could take focus after the chef had started typing (in the accepted build). Physical checks M-1 and M-2 passed on build `3fdd847`, as confirmed by Louis; the corrective-patch verification is closed.
 - **Tests**: confirmed and interrupted removal of a draft version are separate scenarios; late data is produced on demand.
 - **Deployment verification** checks the commit actually running, and a failed verification now fails the run.
 - The acceptance tags and the accepted baseline `e84e318` are unchanged.

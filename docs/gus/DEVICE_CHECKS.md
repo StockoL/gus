@@ -589,4 +589,4 @@ Close every Gus tab and installed instance first, then open Gus and check "Built
 | M-1 | iPhone | Library → open a draft (or New preparation… → Create and edit) and, as soon as it appears, tap "Add ingredient" and type a full line. Do it five times, at least once straight after closing and reopening Gus. The keyboard stays up and every character is there | The focus defect |
 | M-2 | iPhone | VoiceOver on: open a recipe from the Library, then Edit. Each new screen is announced by its heading | Heading focus is kept |
 
-**Status**: not run.
+**Results (physical iPhone, build `3fdd847`; confirmed by Louis, recorded 7 Dec 2026)**: **M-1 passed. M-2 passed.** No attempt counts, iOS version, screenshots or other observations were supplied, and none is recorded. The corrective-patch verification is **closed**.
