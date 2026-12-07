@@ -17,6 +17,7 @@ import { CompositionsScreen } from './features/dev/CompositionsScreen';
 import { ToolsScreen } from './features/dev/ToolsScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { readStored, writeStored } from './platform/storage';
+import { navigationStarted } from './ui/navigationFocus';
 import { rememberScroll, restoreScroll } from './ui/scrollMemory';
 import { AppShell, type Destination } from './ui/shell/AppShell';
 
@@ -54,7 +55,7 @@ function Shell() {
     const main = document.getElementById('main');
     if (main) rememberScroll(previousPath.current, main.scrollTop);
     previousPath.current = location.path;
-    document.documentElement.dataset.navigated = 'true';
+    navigationStarted();
   }
 
   // A new screen starts at its top; a return (history, or "Back to …") comes back where it was.

@@ -6,16 +6,21 @@
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { currentNavigation, takeNavigationFocus } from '../navigationFocus';
 
-/** The screen's one h1. Focused after navigation (not on first load), and sets the document title. */
+/**
+ * The screen's one h1. Focused after navigation (not on first load), unless the chef has
+ * done something since (navigationFocus.ts), and sets the document title.
+ */
 export function PageHeading({ children, title }: { children: ComponentChildren; title: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
+  const navigation = currentNavigation();
   useEffect(() => {
     document.title = `${title} · Gus`;
     // After an in-app navigation, move focus to the new screen's heading, without scrolling:
     // where the screen is scrolled to is decided by src/ui/scrollMemory.ts (a return keeps its place).
-    if (document.documentElement.dataset.navigated === 'true') ref.current?.focus({ preventScroll: true });
-  }, [title]);
+    if (takeNavigationFocus(navigation)) ref.current?.focus({ preventScroll: true });
+  }, [title, navigation]);
   return (
     <h1 ref={ref} tabIndex={-1} class="page-heading">
       {children}

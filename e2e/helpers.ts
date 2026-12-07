@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 /** Runs axe (WCAG 2.x A and AA rules). A clean run is not a conformance claim (directive §25). */
 export async function expectNoAxeViolations(page: Page, label: string): Promise<void> {
@@ -29,4 +29,42 @@ export async function openApp(page: Page, path = '/'): Promise<void> {
   await expect(page.locator('main#main h1')).toBeVisible();
   // Live queries have answered: nothing is still opening.
   await expect(page.getByText('Opening…')).toHaveCount(0);
+}
+
+/**
+ * Holds object stores of the working notebook, as another window writing to them
+ * would: the app's reads and writes of them wait until the returned function is
+ * called. Delayed data on demand, through the browser's own transaction queue
+ * (a read-write transaction kept alive), with no timing involved.
+ */
+export async function holdStores(context: BrowserContext, stores: string[]): Promise<() => Promise<void>> {
+  const holder = await context.newPage();
+  await holder.goto('/settings');
+  await holder.locator('main#main h1').waitFor();
+  await holder.evaluate(
+    (names) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('gus-test');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction(names, 'readwrite');
+          let held = true;
+          (window as unknown as { releaseStores: () => Promise<void> }).releaseStores = () =>
+            new Promise((done) => {
+              tx.oncomplete = () => (open.result.close(), done());
+              held = false;
+            });
+          const keepAlive = () => {
+            resolve();
+            if (held) tx.objectStore(names[0]!).count().onsuccess = keepAlive;
+          };
+          tx.objectStore(names[0]!).count().onsuccess = keepAlive;
+        };
+      }),
+    stores,
+  );
+  return async () => {
+    await holder.evaluate(() => (window as unknown as { releaseStores: () => Promise<void> }).releaseStores());
+    await holder.close();
+  };
 }

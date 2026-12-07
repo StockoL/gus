@@ -5,6 +5,7 @@ import { NewerNotebookError, notebook, startNotebook } from './app/notebook';
 import { setUpServiceWorker } from './platform/serviceWorker';
 import { trackInputModality } from './ui/inputModality';
 import { installEntrances } from './ui/motion/entrances';
+import { installNavigationFocus } from './ui/navigationFocus';
 import { installScrollMemory } from './ui/scrollMemory';
 // Vite bundles the stylesheet and adds a <link> to the page.
 import './styles/main.css';
@@ -57,6 +58,7 @@ async function start() {
   }
   trackInputModality();
   installScrollMemory();
+  installNavigationFocus();
   installEntrances();
   render(<App />, root);
   setUpServiceWorker();
