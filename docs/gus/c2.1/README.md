@@ -4,7 +4,7 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Now**: **the rest of Review 06B.1 only** (`../reports/06B.1.md`): the Narrator assessment, awaiting Louis; then consolidate the report and make `Gus-Review-06B.1.zip` in Louis's Downloads. Flutter's follow-up and the Android probes are done; don't extend Flutter's desktop work. Compose is not to be installed. No more Android experiments in 06B.1. *No 06B.2, implementation, selection, purchases, accounts, push or deployment.*
+**Now**: **Review 06B.1 only** (`../reports/06B.1.md`): **complete, stopped for independent review**. `Gus-Review-06B.1.zip` is in Louis's Downloads. Flutter's follow-up and the Android probes are done; don't extend Flutter's desktop work. Compose is not to be installed. No more Android experiments in 06B.1. *No 06B.2, implementation, selection, purchases, accounts, push or deployment.*
 
 **Authorised earlier, and complete**: closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
 
@@ -43,10 +43,10 @@
 | 5c. Platform and cost facts | Done |
 | 6. Report and 06B scope | Done; accepted with amendments |
 | 7. Review 06B.0: specification | Done; accepted as the working basis |
-| 8. Review 06B.1: feasibility | Windows, Flutter follow-up and Android done, 7 Dec 2026. **Narrator outstanding** |
+| 8. Review 06B.1: feasibility | Done; awaiting review |
 | 9. Reviews 06B.2–06B.6 | Not authorised |
 
-**Next**: Louis's Narrator answers. Record them in `06B1_NARRATOR.md` as given, consolidate `../reports/06B.1.md`, make the archive, stop.
+**Next**: Louis's review of 06B.1, and authorisation of 06B.2 if given.
 
 ## Method and evidence labels
 

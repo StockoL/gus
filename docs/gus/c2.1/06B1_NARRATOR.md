@@ -1,6 +1,6 @@
 # Narrator assessment (Review 06B.1)
 
-**Status**: ready for Louis; not yet done. About five minutes for each app.
+**Status**: **done. Louis reported "all passed"** (after the Android probes of 7 Dec 2026).
 
 **What this is**: the same eleven checks on Tauri, Flutter and the PWA. It shows whether a screen reader is usable in each. It isn't a test of accessibility conformance.
 
@@ -40,20 +40,22 @@ Use the keyboard only. Answer **Y** (yes), **P** (partly) or **N** (no), and say
 
 ## Answers
 
+Louis's report, in full: **"all passed"**. Recorded below as Y for checks 1–11 in each app. No separate answers, oddities or version were given, and none is inferred.
+
 | # | Tauri | Flutter | PWA |
 | --- | --- | --- | --- |
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
-| 6 | | | |
-| 7 | | | |
-| 8 | | | |
-| 9 | | | |
-| 10 | | | |
-| 11 | | | |
+| 1 | Y | Y | Y |
+| 2 | Y | Y | Y |
+| 3 | Y | Y | Y |
+| 4 | Y | Y | Y |
+| 5 | Y | Y | Y |
+| 6 | Y | Y | Y |
+| 7 | Y | Y | Y |
+| 8 | Y | Y | Y |
+| 9 | Y | Y | Y |
+| 10 | Y | Y | Y |
+| 11 | Y | Y | Y |
 
-**12**:
+**12**: not answered.
 
-Windows and Narrator version, date:
+Windows and Narrator version, date: not given. The machine is the one in `../reports/06B.1.md` §10.

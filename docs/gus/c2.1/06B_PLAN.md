@@ -146,4 +146,5 @@ Recorded at Louis's direction, 7 Dec 2026. They belong to later workloads, not t
 | Updating the app while several windows are open | Every copy must close safely, and data survive | W8, 06B.5 |
 | Bringing an open window to the front | Written for Flutter, untested: it takes over the screen | W7, 06B.2, with Louis's permission |
 | Windows on macOS | Separate copies may not suit a Mac; one process may work there | W8, 06B.5 |
+| Screen readers in real screens: headings, long pages, other assistive software | Narrator passed on a tiny screen; Flutter offers less to Windows | With the editing workload |
 | How often Android kills a web page in long use | Tauri's fix is a restart, so frequency matters | W1.9, 06B.5, physical tablet |

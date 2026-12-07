@@ -8,7 +8,7 @@ Part of `docs/gus/`. ID prefixes:
 - **B**: established by the brief.
 - **A**: approved in the first review.
 - **P**: proposal items, with their dispositions.
-- **D97–D142**: Gus decisions.
+- **D97–D143**: Gus decisions.
 - **O**: open questions.
 - **V**: to verify.
 
@@ -90,7 +90,7 @@ These are agreed requirements, not reopened here.
 | P-18 Slice order | **Approved**, with roadmap and governance amendments (D108, D119) | — |
 | P-19 Migration | **Approved**, with the migration, integrity and recovery amendments (D117) | — |
 
-## 4. Gus decisions D97–D142
+## 4. Gus decisions D97–D143
 
 All are **approved** (directive §73), in the reconciled wording below. Earlier Mep decisions are kept and marked as amended or superseded. They are never rewritten as though Mep already does these things. D113–D120 are new: they record approved requirements that D97–D112 didn't cover (directive §73).
 
