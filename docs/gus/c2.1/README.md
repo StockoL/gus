@@ -4,7 +4,7 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Now**: **the rest of Review 06B.1 only** (`../reports/06B.1.md`): the Narrator assessment, awaiting Louis; then consolidate the report and make `Gus-Review-06B.1.zip` in Louis's Downloads. Flutter's follow-up and the Android probes are done; don't extend Flutter's desktop work. Compose is not to be installed. *No 06B.2, implementation, selection, purchases, accounts, push or deployment.*
+**Now**: **the rest of Review 06B.1 only** (`../reports/06B.1.md`): the Narrator assessment, awaiting Louis; then consolidate the report and make `Gus-Review-06B.1.zip` in Louis's Downloads. Flutter's follow-up and the Android probes are done; don't extend Flutter's desktop work. Compose is not to be installed. No more Android experiments in 06B.1. *No 06B.2, implementation, selection, purchases, accounts, push or deployment.*
 
 **Authorised earlier, and complete**: closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
 
@@ -24,6 +24,7 @@
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
 | `../reports/06B.1.md` | **The latest report**: feasibility results |
+| `../reports/EARLY_ACCESS.md` | Separate assessment of early professional use, awaiting Louis's decision. Nothing in it is authorised |
 | `06B1_NARRATOR.md` | Louis's Narrator assessment: instructions and answers |
 | `06B_SPECIFICATION.md` | **06B**: rules, operation contract, measurement, workloads, acceptance criteria |
 | `06B_FIXTURES.md` | **06B**: data and expected results |
