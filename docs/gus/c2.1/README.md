@@ -4,7 +4,7 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Now**: **nothing. Review 06B.1 is complete and stopped for review** (`../reports/06B.1.md`). Its Android probes are blocked until virtualisation is on. *No 06B.2, implementation, selection, purchases, accounts, push or deployment.*
+**Now**: **the rest of Review 06B.1 only** (`../reports/06B.1.md`): the Android probes, blocked until Louis turns virtualisation on, and the Narrator assessment, awaiting Louis. The Flutter follow-up is done. Compose is not to be installed. *No 06B.2, implementation, selection, purchases, accounts, push or deployment.*
 
 **Authorised earlier, and complete**: closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
 
@@ -24,6 +24,7 @@
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
 | `../reports/06B.1.md` | **The latest report**: feasibility results |
+| `06B1_NARRATOR.md` | Louis's Narrator assessment: instructions and answers |
 | `06B_SPECIFICATION.md` | **06B**: rules, operation contract, measurement, workloads, acceptance criteria |
 | `06B_FIXTURES.md` | **06B**: data and expected results |
 | `06B_PLAN.md` | **06B**: stages, effort, stopping rules, scope of 06B.1, open questions |
@@ -41,10 +42,10 @@
 | 5c. Platform and cost facts | Done |
 | 6. Report and 06B scope | Done; accepted with amendments |
 | 7. Review 06B.0: specification | Done; accepted as the working basis |
-| 8. Review 06B.1: feasibility | **Done, 7 Dec 2026, except Android. Stopped for review** |
+| 8. Review 06B.1: feasibility | Windows and Flutter follow-up done, 7 Dec 2026. **Android and Narrator outstanding. Stopped for review** |
 | 9. Reviews 06B.2–06B.6 | Not authorised |
 
-**Next**: nothing, until Louis decides §6 of `../reports/06B.1.md`.
+**Next**: Louis's Narrator answers and virtualisation; then T3 and F3 (`../reports/06B.1.md` §7, §11).
 
 ## Method and evidence labels
 

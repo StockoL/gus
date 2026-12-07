@@ -1,6 +1,6 @@
 # Review 06B: bounded execution plan
 
-**Status**: accepted as the working basis, 7 Dec 2026. 06B.1 is complete (`../reports/06B.1.md`), except its Android probes. Each later stage needs its own authorisation.
+**Status**: accepted as the working basis, 7 Dec 2026. 06B.1 is under way (`../reports/06B.1.md`): Android and Narrator are outstanding. Each later stage needs its own authorisation.
 
 ## 1. Stages
 
@@ -83,7 +83,7 @@ Windows first, so that the emulator delays nothing.
 | **T2 Tauri: editing and access** | Ten text rows in each window. Keyboard, Narrator, composition; kill the web view's renderer | All rows readable and editable; focus never moves by itself; the renderer's death loses no confirmed operation | Mandatory failure |
 | **T3 Tauri: Android renderer** (wry #1901) | T1's page on the emulator. Force the web view's renderer to die, ten times | Nothing confirmed is lost, **and** the app recovers or restarts cleanly, as it is or by a contained fix | Nothing lost but the app closes: an open risk for Louis. Confirmed operation lost: mandatory failure |
 | **T4 Tauri: background job** | A 60-second job with a checkpoint. Type during it, cancel it, kill it, resume it. It calls one TypeScript rule | Resumes; typing isn't held up; the rule isn't written again in Rust | Open risk, with the cause |
-| **F1 Flutter: two windows, stable** | No experimental flags. Two windows by the separate-engine method. Shared SQLite, the same operation and kills as T1. Memory with one window and two | As T1 | **Louis decides**: drop Flutter, or accept split panes in one window. Not settled in advance |
+| **F1 Flutter: two windows, stable** | No experimental flags. Two windows by the separate-engine method. Shared SQLite, the same operation and kills as T1. Memory with one window and two | As T1 | **Louis decides.** *Failed; a process per window was then tested and passed on Windows (`../reports/06B.1.md` §4)* |
 | **F2 Flutter: editing and access** | As T2, without the renderer test | As T2 | Mandatory failure |
 | **F3 Flutter: Android** | F1's operation on the emulator; killed at K1–K4, and by the system in the background | Nothing confirmed lost or doubled | Mandatory failure. *Speed and graphics faults on tablets can't be judged here* |
 | **F4 Flutter: background job** | As T4, in a background isolate | As T4 | Open risk |
@@ -129,7 +129,7 @@ A report of at most three pages, `docs/gus/reports/06B.1.md`: each probe's resul
 
 | # | Question | By |
 | --- | --- | --- |
-| Q4 | If Flutter can't do two windows on its stable release, would split panes in one window do? | If F1 fails |
+| Q4 | If Flutter can't do two windows on its stable release, would split panes in one window do? | **Answered: no.** They may supplement windows, not replace them (7 Dec 2026) |
 | Q5 | May a public CI service build for Apple simulators? It would mean a separate repository, so that nothing deploys | 06B.5 |
 | Q6 | How will an Android tablet be had: borrowed or bought? | 06B.5 |
 | Q7 | Apple membership ($99 a year when checked). D127's safeguard says no essential function may depend on a paid membership, yet installing on an iPhone may in practice need one. D138 protects the *knowledge*; does the safeguard also cover the *app*? | **Answered by D141** |
