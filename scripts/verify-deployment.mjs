@@ -3,9 +3,10 @@
  * Verifies a deployed Gus testing origin (C1 review §2). Read-only: it loads
  * the site in a fresh, throwaway Chrome profile and never touches Mep.
  *
- *   node scripts/verify-deployment.mjs https://gus-test.pages.dev
+ *   node scripts/verify-deployment.mjs https://gus-test.pages.dev <commit>
  *
  * Checks, each reported pass or fail:
+ *   0. the running build is <commit> (required; waits up to about 3 minutes for it to arrive)
  *   1. the stable testing origin: HTTPS, not Mep's origin, the test build
  *   2. the gus-test database is the one in use, and only gus databases exist
  *   3. service worker scope and caches are Gus's own
@@ -16,15 +17,33 @@
  * Prints a summary for DEVICE_CHECKS.md / the C1 record. Exit code 1 if anything fails.
  */
 import { chromium } from '@playwright/test';
+import { waitForBuild } from './buildIdentity.ts';
 import { looksLikeNotebookData } from './deploymentData.ts';
 
 const origin = (process.argv[2] ?? 'https://gus-test.pages.dev').replace(/\/$/, '');
+const commit = process.argv[3] ?? '';
 const MEP = 'https://stockol.github.io/mep-chef-notebook/';
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` (${detail})` : ''}`);
 };
+
+// ─── Which build it is ─────────────────────────────────────────────────────
+// Read from the app as it runs, in a fresh profile each time (no service worker or cache to answer for it).
+const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
+const runningBuild = async () => {
+  const fresh = await browser.newContext();
+  try {
+    const settings = await fresh.newPage();
+    await settings.goto(`${origin}/settings`);
+    return (await settings.getByTestId('build-id').textContent({ timeout: 10_000 })) ?? '';
+  } finally {
+    await fresh.close();
+  }
+};
+const build = await waitForBuild(runningBuild, commit, { attempts: commit ? 12 : 1, pause: () => new Promise((r) => setTimeout(r, 15_000)) });
+check('0. the running build is the intended commit', build.ok, `wanted ${commit.slice(0, 7) || 'a commit (none was given)'}, running ${build.shown}, after ${build.attempts} attempt(s)`);
 
 // ─── Over HTTP ────────────────────────────────────────────────────────────
 const url = new URL(origin);
@@ -68,7 +87,6 @@ const mep = await fetch(`${MEP}manifest.webmanifest`).then((r) => (r.ok ? r.json
 check('5. Mep’s site still answers as Mep', mep?.short_name === 'Mep', mep ? mep.name : 'no answer');
 
 // ─── In a browser ─────────────────────────────────────────────────────────
-const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
 const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const page = await context.newPage();
 const problems = [];

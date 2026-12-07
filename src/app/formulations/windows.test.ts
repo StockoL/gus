@@ -119,6 +119,23 @@ describe('two windows, one draft (D133)', () => {
     expect(stateOf((await db.formulationRevisions.get(id))!.content)).toBe('from A');
   });
 
+  it('a removal that fails part-way changes nothing: the version is still kept, whole', async () => {
+    const db = await seeded();
+    const a = await window(db, 'A');
+    const b = await window(db, 'B');
+    await a.save('from A');
+    await b.save('from B');
+    const before = JSON.stringify(await draftOf(db, F));
+    const interrupt = () => {
+      throw new Error('interrupted');
+    };
+    db.formulationDrafts.hook('updating', interrupt);
+    await expect(removeAlternative(db, F, 'B')).rejects.toThrow('interrupted');
+    db.formulationDrafts.hook('updating').unsubscribe(interrupt);
+    expect(JSON.stringify(await draftOf(db, F))).toBe(before);
+    await expectIntegrity(db);
+  });
+
   it('a stale window can’t resurrect an adopted or discarded draft', async () => {
     const db = await seeded();
     const openedAt = new Date().toISOString();

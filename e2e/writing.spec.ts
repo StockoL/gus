@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp } from './helpers';
+import { expectNoAxeViolations, expectNoHorizontalOverflow, holdStores, openApp } from './helpers';
 import { BEURRE_BLANC, LONG_RECIPE } from './recipes';
 
 /**
@@ -111,7 +111,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await expect(page.getByText('Adopted as revision 1.')).toBeVisible();
   });
 
-  test('two windows on one draft: both versions kept, through reload, until the chef chooses', async ({ page, context }, info) => {
+  test('two windows on one draft: both versions kept, a confirmed removal survives reload, until the chef chooses', async ({ page, context }, info) => {
     test.skip(info.project.name !== 'desk-1400', 'two windows');
     await newPreparation(page, 'Sauce (synthetic)');
     await page.getByLabel('New ingredient').focus();
@@ -151,7 +151,9 @@ test.describe('writing a recipe (S2.1)', () => {
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByText('Version brought back.')).toBeVisible();
     await page.getByRole('button', { name: /^Remove/ }).click();
-    // D135: the removed version stays listed through reload, and can be brought back.
+    // D135: once the app has confirmed the removal, it's stored: listed through reload, and can be brought back.
+    // (Reloading before the confirmation is the next test.)
+    await expect(page.getByText(/^Version removed[.]/)).toBeVisible();
     await page.reload();
     await page.getByText(/^Removed versions · 1$/).click();
     await expect(page.getByRole('button', { name: 'Bring back' })).toBeVisible();
@@ -171,6 +173,49 @@ test.describe('writing a recipe (S2.1)', () => {
     await inputs(other).first().press('Tab');
     await expect(status(other)).not.toHaveText('Draft saved · not adopted');
     await other.close();
+  });
+
+  test('two windows on one draft: a removal interrupted before it’s confirmed leaves the version kept, and never says otherwise', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'two windows');
+    await newPreparation(page, 'Sauce (synthetic)');
+    await page.getByLabel('New ingredient').focus();
+    await page.keyboard.type('100ml stock');
+    await page.keyboard.press('Tab');
+    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    const other = await context.newPage();
+    await other.goto(page.url());
+    await expect(inputs(other)).toHaveCount(1);
+    await inputs(page).first().fill('150ml stock');
+    await inputs(page).first().press('Tab');
+    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await inputs(other).first().fill('200ml stock');
+    await inputs(other).first().press('Tab');
+    await expect(status(other)).toHaveText('Saved as this window’s version · not adopted');
+    await other.close();
+    await expect(page.getByRole('button', { name: 'Make it the draft' })).toBeVisible();
+
+    // The drafts are busy elsewhere, so the removal can't be written yet: the app doesn't claim it has been.
+    const release = await holdStores(context, ['formulationDrafts']);
+    await page.getByRole('button', { name: /^Remove/ }).click();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(page.getByText(/^Version removed/)).toHaveCount(0);
+    await expect(page.getByText(/^Removed versions/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Make it the draft' })).toBeVisible();
+
+    // Interrupted there: the page goes away with the removal unwritten.
+    await page.reload({ waitUntil: 'commit' });
+    await release();
+
+    // Nothing was lost and nothing half done: both versions are whole, the removal simply didn't happen.
+    await expect(inputs(page).first()).toHaveValue('150ml stock');
+    await expect(page.getByText(/^Removed versions/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Make it the draft' }).click();
+    await expect(inputs(page).first()).toHaveValue('200ml stock');
+    await page.getByRole('button', { name: 'Make it the draft' }).click();
+    await expect(inputs(page).first()).toHaveValue('150ml stock');
+    // And the removal can be done again, this time to the end.
+    await page.getByRole('button', { name: /^Remove/ }).click();
+    await expect(page.getByText(/^Version removed[.]/)).toBeVisible();
   });
 
   test('phones: compact rows keep 48 px targets and reflow', async ({ page }, info) => {

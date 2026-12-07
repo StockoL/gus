@@ -109,12 +109,10 @@ jobs:
           CI: 'true'
           ORIGIN: ${{ steps.address.outputs.url }}
         run: |
-          # Wait until the new build is being served (its manifest names the test build).
-          for i in $(seq 1 30); do
-            if curl -fsS "${ORIGIN}/manifest.webmanifest" | grep -q '"Gus (test)"'; then break; fi
-            sleep 5
-          done
-          node scripts/verify-deployment.mjs "${ORIGIN}" | tee verification.txt
+          # Without this, the pipe to tee would hide a failed verification.
+          set -o pipefail
+          # Waits (bounded) for the public address to run this commit; any other build fails.
+          node scripts/verify-deployment.mjs "${ORIGIN}" "${GITHUB_SHA}" | tee verification.txt
           {
             echo '### Testing origin verification'
             echo
