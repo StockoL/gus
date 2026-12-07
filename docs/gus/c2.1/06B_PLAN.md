@@ -1,6 +1,6 @@
 # Review 06B: bounded execution plan
 
-**Status**: 06B.0, 7 Dec 2026. **Proposed, for Louis's review.** Only 06B.0 is authorised. Each later stage needs its own authorisation.
+**Status**: accepted as the working basis, 7 Dec 2026. 06B.1 is complete (`../reports/06B.1.md`), except its Android probes. Each later stage needs its own authorisation.
 
 ## 1. Stages
 
@@ -132,5 +132,5 @@ A report of at most three pages, `docs/gus/reports/06B.1.md`: each probe's resul
 | Q4 | If Flutter can't do two windows on its stable release, would split panes in one window do? | If F1 fails |
 | Q5 | May a public CI service build for Apple simulators? It would mean a separate repository, so that nothing deploys | 06B.5 |
 | Q6 | How will an Android tablet be had: borrowed or bought? | 06B.5 |
-| Q7 | Apple membership ($99 a year when checked). D127's safeguard says no essential function may depend on a paid membership, yet installing on an iPhone may in practice need one. D138 protects the *knowledge*; does the safeguard also cover the *app*? | 06B.5, or before selection |
+| Q7 | Apple membership ($99 a year when checked). D127's safeguard says no essential function may depend on a paid membership, yet installing on an iPhone may in practice need one. D138 protects the *knowledge*; does the safeguard also cover the *app*? | **Answered by D141** |
 | Q8 | Is encrypted continuity still in the initial release (D116)? One application or two? Does Service Mode join it? | After 06B.6 |

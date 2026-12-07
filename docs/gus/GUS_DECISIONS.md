@@ -8,7 +8,7 @@ Part of `docs/gus/`. ID prefixes:
 - **B**: established by the brief.
 - **A**: approved in the first review.
 - **P**: proposal items, with their dispositions.
-- **D97–D140**: Gus decisions.
+- **D97–D141**: Gus decisions.
 - **O**: open questions.
 - **V**: to verify.
 
@@ -90,7 +90,7 @@ These are agreed requirements, not reopened here.
 | P-18 Slice order | **Approved**, with roadmap and governance amendments (D108, D119) | — |
 | P-19 Migration | **Approved**, with the migration, integrity and recovery amendments (D117) | — |
 
-## 4. Gus decisions D97–D140
+## 4. Gus decisions D97–D141
 
 All are **approved** (directive §73), in the reconciled wording below. Earlier Mep decisions are kept and marked as amended or superseded. They are never rewritten as though Mep already does these things. D113–D120 are new: they record approved requirements that D97–D112 didn't cover (directive §73).
 
@@ -140,6 +140,7 @@ All are **approved** (directive §73), in the reconciled wording below. Earlier 
 | D138 | **Recovery independent of Gus.** *The user's culinary knowledge must remain recoverable and usable independently of Gus's continued development, hosting, commercial operation or availability through an application store.* This needs portable structured data, original assets, meaningful human-readable exports, and a credible recovery mechanism. **The mechanism isn't chosen.** A signing certificate, developer membership or store must never stand between the chef and that knowledge | Replaces D127's permanent PWA fallback; extends D118 | Review 06A assessment, 7 Dec 2026 |
 | D139 | **An optional, personal service workspace is permitted**, for recording communicated orders, managing personal workload, consulting culinary references and keeping personal operational history. Interaction during service stays optional and fits the attention available. **Still excluded**: restaurant-wide EPOS, kitchen display infrastructure, staff surveillance and business intelligence. Permission only: initial-release scope and detailed design aren't settled | Narrowly amends GUS §4 and DECISION 60 | Review 06A assessment, 7 Dec 2026; PROFESSIONAL_REQUIREMENTS.md |
 | D140 | **Section work.** The professional requirements are accepted as the basis for future design, with evidence, requirements, proposals and questions kept distinct. **Stock pars are optional.** Section context may be investigated, but never as a compulsory section choice on opening Gus. **Personal operational reporting is permitted**, subject to workplace restrictions and honest about incomplete records | Amends 53 and 60; keeps 48's principle; narrows O-7 | Review 06A assessment, 7 Dec 2026 |
+| D141 | **Developer expenditure is distinct from user dependence.** Reasonable spending by the developer on signing, building and distributing native applications may be acceptable, each instance separately authorised. **Core culinary functionality must not require the user to keep a paid membership or subscription.** The user's existing knowledge stays recoverable independently of Gus, its distribution channels, its continued development and any external service (D138). **Indefinite availability of a native application is not promised** where an operating system's distribution rules prevent that guarantee | Clarifies D127's membership safeguard (kept as history) and D138 | 06B.1 authorisation, 7 Dec 2026 |
 
 ## 5. Open questions and when they're settled (directive §74)
 

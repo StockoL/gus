@@ -1,6 +1,8 @@
 # Review 06B: experimental specification
 
-**Status**: 06B.0, 7 Dec 2026. **Proposed, for Louis's review.** Nothing here is built, installed or run, and no technology is selected.
+**Status**: accepted as the working basis, 7 Dec 2026, with the qualifications below. No technology is selected.
+
+> **Qualifications (06B.1 authorisation)**: a mandatory requirement stays unsatisfied until its remedy has been *demonstrated*. Tail latency, the worst delays and significant stalls are recorded beside percentiles. Physical targets stay provisional until measured on suitable hardware. Anything untested is stated as unverified. Keeping the culinary rules in TypeScript isn't assumed to be permanent.
 
 This says *what* is tested and what counts as passing. `06B_FIXTURES.md` holds the data and expected results. `06B_PLAN.md` holds the stages, effort limits and the scope of 06B.1.
 

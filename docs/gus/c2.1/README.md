@@ -4,11 +4,11 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Now**: **Review 06B.0 only**: reconcile the decisions (D137–D140), specify the experiment, plan its execution. Review 06A is accepted as the basis for investigation. *No SDKs, prototypes, implementation, selection, purchases, paid accounts, push or deployment.*
+**Now**: **nothing. Review 06B.1 is complete and stopped for review** (`../reports/06B.1.md`). Its Android probes are blocked until virtualisation is on. *No 06B.2, implementation, selection, purchases, accounts, push or deployment.*
 
 **Authorised earlier, and complete**: closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
 
-**Not authorised**: Review 06B.1 onwards, prototypes, installing toolchains or dependencies, selecting a technology, migration, reconstruction, S3, N1, any new feature, accounts, purchases. Pushing and deployment need approval too (DEVELOPMENT.md §7). A push to `gus` deploys.
+**Not authorised**: Review 06B.2 onwards, prototypes, installing toolchains or dependencies, selecting a technology, migration, reconstruction, S3, N1, any new feature, accounts, purchases. Pushing and deployment need approval too (DEVELOPMENT.md §7). A push to `gus` deploys.
 
 **Fixed**: `e84e318` is the accepted behavioural reference. The tags `gus-s1-accepted` and `gus-s2-accepted` don't move. No application code changes.
 
@@ -23,6 +23,7 @@
 | `DEPENDENCY_ASSESSMENT.md` | Read-only dependency security findings (7 Dec 2026) |
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
+| `../reports/06B.1.md` | **The latest report**: feasibility results |
 | `06B_SPECIFICATION.md` | **06B**: rules, operation contract, measurement, workloads, acceptance criteria |
 | `06B_FIXTURES.md` | **06B**: data and expected results |
 | `06B_PLAN.md` | **06B**: stages, effort, stopping rules, scope of 06B.1, open questions |
@@ -39,15 +40,16 @@
 | 5b. Candidates: Tauri, Flutter, Avalonia, Compose | Done (desk evidence) |
 | 5c. Platform and cost facts | Done |
 | 6. Report and 06B scope | Done; accepted with amendments |
-| 7. Review 06B.0: specification | **Done, 7 Dec 2026. Stopped for review** |
-| 8. Reviews 06B.1–06B.6 | Not authorised |
+| 7. Review 06B.0: specification | Done; accepted as the working basis |
+| 8. Review 06B.1: feasibility | **Done, 7 Dec 2026, except Android. Stopped for review** |
+| 9. Reviews 06B.2–06B.6 | Not authorised |
 
-**Next**: nothing, until Louis reviews 06B.0 and answers Q1–Q3 in `06B_PLAN.md` §6.
+**Next**: nothing, until Louis decides §6 of `../reports/06B.1.md`.
 
 ## Method and evidence labels
 
 - **Measured**: run here, on this repository. **Documented**: official source. **Reported**: third party or issue tracker. **Inferred**: reasoning. **Unverified**: not established.
-- No candidate is installed, built or run. No benchmark figure is given unless a source publishes it.
+- **In 06A**, no candidate was installed, built or run. No benchmark figure is given unless a source publishes it.
 - The present PWA is the control, not a fifth candidate.
 
 ## Standing limitations
