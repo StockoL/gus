@@ -28,7 +28,7 @@ Older schemas are upgraded on restore by the same row fixes as the database upgr
 
 ## 2. Layout
 
-A zip archive with three kinds of entry, **in this order**, so it can be checked while it streams:
+A zip archive with three kinds of entry, **in this order**, so the manifest is checked first:
 
 ```
 manifest.json      the claims: versions, kind, counts, hashes, media list
@@ -115,7 +115,7 @@ Every later slice that adds a table adds it here and to the round-trip test, in 
 
 ## 5. Reading and restoring (what Gus checks)
 
-A backup is restored only into an **empty** database: a staging database (`gus-staging-<run>`, §8.6). Reading streams in chunks. Each entry is checked as it completes, and the whole restore stops at the first problem:
+A backup is restored only into an **empty** database: a staging database (`gus-staging-<run>`, §8.6). Entries are found from the zip's index and read one at a time (`src/data/backup/readZip.ts`): a media file may itself hold zip markers, so a reader can't find where it ends by looking for them. The entries must fill the archive end to end; one that is cut short, or has anything added, is refused. Each entry is checked before the next, and the whole restore stops at the first problem:
 
 1. The first entry is `manifest.json`. Its format, format version and schema version are acceptable, and its required fields are present.
 2. `data.json`:
@@ -156,7 +156,7 @@ so a re-chosen file is reconnected by hash (LITERATURE.md §2.5). Irreplaceable 
 ## 7. Memory and streaming
 
 - **Writing** holds one file's bytes at a time. On the desk, where File System Access exists, the chunks stream straight to a file. Elsewhere (iOS) they're collected into one Blob for a download.
-- **Reading** streams the zip and holds one entry at a time.
+- **Reading** holds the zip's index and one entry at a time.
 - Desk measurements are in `feasibility/BACKUP_STREAMING.md`. Device measurements (V-9) are on the device checklist (`DEVICE_CHECKS.md`).
 
 ## 8. Reading a backup without Gus

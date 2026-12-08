@@ -226,3 +226,8 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Requirements**: professional section and service requirements consolidated (`PROFESSIONAL_REQUIREMENTS.md`), with conflicts recorded for decision.
 - **Audit**: repository, four candidate technologies, and platform costs (`c2.1/`). Report and proposed Review 06B: `reports/06A.md`.
 - **Nothing selected, built or changed** in the application.
+
+## Backup correction (8 Dec 2026)
+
+- **Fixed**: a backup holding a file with ZIP markers inside it (any e-book or Word document, or by chance a photo) was written correctly but couldn't be restored. The reader now uses the zip's own index (`src/data/backup/readZip.ts`). Backups already made need nothing done to them.
+- **Stricter**: a backup missing its end, or with anything added, is refused.

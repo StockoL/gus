@@ -3,15 +3,15 @@
  * staging database (GUS_ARCHITECTURE §8.6). The working notebook is replaced
  * only after the candidate is verified, by the restore operation in src/app.
  *
- * Streaming: the zip is read in chunks (fflate's Unzip). Each file is checked
- * as it completes: the manifest first, then data.json against its hash and
+ * The zip's files are read one at a time (readZip.ts) and each is checked
+ * before the next: the manifest first, then data.json against its hash and
  * counts, then every blob against its hash and size, written to the target as
  * it's verified. Nothing is trusted that hasn't been checked; any problem
  * stops the restore with a stated reason (BackupError), and the caller
  * discards the candidate.
  */
 
-import { strFromU8, Unzip, UnzipInflate } from 'fflate';
+import { strFromU8 } from 'fflate';
 import { rebuildIndexes } from '../indexes';
 import { checkIntegrity } from '../integrity';
 import { sha256Hex } from '../mediaStore';
@@ -27,40 +27,12 @@ import {
   type BackupData,
   type BackupManifest,
 } from './format';
-
-export type BackupSource = Uint8Array | Blob | AsyncIterable<Uint8Array>;
+import { readZip, type BackupSource } from './readZip';
 
 export interface RestoreResult {
   manifest: BackupManifest;
   counts: Record<string, number>;
   mediaRestored: number;
-}
-
-const CHUNK = 1 << 20;
-
-async function* chunks(source: BackupSource): AsyncIterable<Uint8Array> {
-  if (source instanceof Uint8Array) {
-    for (let i = 0; i < source.length; i += CHUNK) yield source.subarray(i, i + CHUNK);
-  } else if (source instanceof Blob) {
-    const reader = source.stream().getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      yield value;
-    }
-  } else {
-    yield* source;
-  }
-}
-
-function concat(parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
 }
 
 /** Checks the manifest's own claims: format, versions, shape. */
@@ -85,22 +57,6 @@ export async function restoreBackup(target: GusDatabase, source: BackupSource, o
   let manifest: BackupManifest | null = null;
   let data: BackupData | null = null;
   const mediaSeen = new Set<string>();
-  const completed: { name: string; bytes: Uint8Array }[] = [];
-  let failure: Error | null = null;
-
-  const unzip = new Unzip((file) => {
-    const parts: Uint8Array[] = [];
-    file.ondata = (error, chunk, final) => {
-      if (error) {
-        failure = new BackupError('not-a-backup', `The backup is damaged (${file.name}).`);
-        return;
-      }
-      parts.push(chunk);
-      if (final) completed.push({ name: file.name, bytes: concat(parts) });
-    };
-    file.start();
-  });
-  unzip.register(UnzipInflate);
 
   const handle = async ({ name, bytes }: { name: string; bytes: Uint8Array }) => {
     if (!manifest) {
@@ -134,18 +90,8 @@ export async function restoreBackup(target: GusDatabase, source: BackupSource, o
     throw new BackupError('unexpected-file', `The backup holds a file Gus doesn’t know (${name}).`);
   };
 
-  const drain = async () => {
-    if (failure) throw failure;
-    while (completed.length) await handle(completed.shift()!);
-  };
-
   try {
-    for await (const chunk of chunks(source)) {
-      unzip.push(chunk, false);
-      await drain();
-    }
-    unzip.push(new Uint8Array(0), true);
-    await drain();
+    for await (const file of readZip(source)) await handle(file);
   } catch (error) {
     if (error instanceof BackupError) throw error;
     throw new BackupError('not-a-backup', 'This file isn’t a readable backup.');
