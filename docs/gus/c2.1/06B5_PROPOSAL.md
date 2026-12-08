@@ -77,7 +77,9 @@ Android can't limit one app to 4 GB without root.
 
 ## 6. How failures count
 
-- **Any spontaneous failure counts** in test 5: a crash, a freeze, or Tauri's page dying, *even if it reopens with nothing lost*. Its recovery is recorded beside it.
+- **Any spontaneous failure counts** in test 5: a crash, a freeze, or Tauri's page dying, *even if it reopens with nothing lost* (Louis, 8 Dec 2026).
+- **Three outcomes, recorded separately**: *endurance* (did anything fail by itself?), *recovery* (did it come back, and how fast?) and *data integrity* (was everything stored exactly once?). The script logs all three facts but gives one count of failures, so it must be changed to separate them before test 5.
+- **A spontaneous failure is investigated, and its original evidence kept.** It doesn't by itself authorise rejecting a candidate.
 - If the household uses the tablet mid-run, the run is void, not failed.
 - Deliberate failures (test 6) are never mixed in.
 - A lost or doubled confirmed operation stops that app's testing at once.
@@ -102,4 +104,5 @@ Agent time ceiling: **7 hours**, as proposed before, including preparation.
 
 1. Confirmation that **the owner agrees** to §2 and §3.
 2. **The exact model** (Settings, *About tablet*), and the dates.
-3. Agreement that a page death counts as a failure even if it recovers (§6).
+
+**Settled**: a page death counts as an endurance failure even if it recovers (§6).

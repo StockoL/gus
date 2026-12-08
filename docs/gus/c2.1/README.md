@@ -56,7 +56,18 @@
 | 9. Reviews 06B.2–06B.4 | Accepted as preliminary; Louis's desktop checks outstanding |
 | 10. Reviews 06B.5–06B.6 | Not authorised |
 
-**Next**: independent review; Louis's desktop session; the tablet owner's permission.
+**Next**: independent review of the follow-up package; Louis's desktop session; the tablet owner's permission, then dates. *No more experiments are authorised meanwhile.*
+
+## Unresolved items
+
+Kept open by Louis, 8 Dec 2026. Evidence: `../reports/06B-FOLLOWUP-2.md`.
+
+| Item | State |
+| --- | --- |
+| **Web view compatibility** (Tauri) | One instance found and worked around. No lowest version is set, or tested against |
+| **Missed reminder** (Tauri) | One of two, after a device restart. Unexplained |
+| **Android's file picker** (both) | Not built into either prototype. Opening a chosen file is unproven |
+| **Reproducible builds** (both; D146) | Building from the repository alone is unproven |
 
 ## Method and evidence labels
 
