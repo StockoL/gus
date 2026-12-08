@@ -4,11 +4,11 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Now**: **Review 06B.1 only** (`../reports/06B.1.md`): **complete, stopped for independent review**. `Gus-Review-06B.1.zip` is in Louis's Downloads. Flutter's follow-up and the Android probes are done; don't extend Flutter's desktop work. Compose is not to be installed. No more Android experiments in 06B.1. *No 06B.2, implementation, selection, purchases, accounts, push or deployment.*
+**Now**: Reviews 06B.2–06B.4 were authorised together and are **done, stopped for independent review**. Start with `../reports/06B.2-4.md`. `Gus-Review-06B.2-4.zip` is in Louis's Downloads. Tauri and Flutter continue provisionally; the PWA is the control; Compose is in reserve and not to be installed; Avalonia is excluded. *No 06B.5, 06B.6 or 06C, implementation, selection, purchases, accounts, push or deployment.*
 
-**Authorised earlier, and complete**: closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
+**Authorised earlier, and complete**: Review 06B.1 (accepted); closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
 
-**Not authorised**: Review 06B.2 onwards, prototypes, installing toolchains or dependencies, selecting a technology, migration, reconstruction, S3, N1, any new feature, accounts, purchases. Pushing and deployment need approval too (DEVELOPMENT.md §7). A push to `gus` deploys.
+**Not authorised**: Review 06B.5 onwards, more prototypes, installing toolchains or dependencies, selecting a technology, migration, reconstruction, S3, N1, any new feature, accounts, purchases. Pushing and deployment need approval too (DEVELOPMENT.md §7). A push to `gus` deploys.
 
 **Fixed**: `e84e318` is the accepted behavioural reference. The tags `gus-s1-accepted` and `gus-s2-accepted` don't move. No application code changes.
 
@@ -23,7 +23,9 @@
 | `DEPENDENCY_ASSESSMENT.md` | Read-only dependency security findings (7 Dec 2026) |
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
-| `../reports/06B.1.md` | **The latest report**: feasibility results |
+| `../reports/06B.2-4.md` | **The latest report**: comparison, outstanding work, decisions for Louis |
+| `../reports/06B.2.md`, `06B.3.md`, `06B.4.md` | Each stage |
+| `../reports/06B.1.md` | Feasibility results |
 | `../reports/EARLY_ACCESS.md` | Early professional use: accepted and **closed** (D143). Revisit the delivery sequence only after architecture selection |
 | `06B1_NARRATOR.md` | Louis's Narrator assessment: instructions and answers |
 | `06B_SPECIFICATION.md` | **06B**: rules, operation contract, measurement, workloads, acceptance criteria |
@@ -43,10 +45,11 @@
 | 5c. Platform and cost facts | Done |
 | 6. Report and 06B scope | Done; accepted with amendments |
 | 7. Review 06B.0: specification | Done; accepted as the working basis |
-| 8. Review 06B.1: feasibility | Done; awaiting review |
-| 9. Reviews 06B.2–06B.6 | Not authorised |
+| 8. Review 06B.1: feasibility | Done; accepted |
+| 9. Reviews 06B.2–06B.4 | Automated work done; manual tests outstanding; awaiting review |
+| 10. Reviews 06B.5–06B.6 | Not authorised |
 
-**Next**: Louis's review of 06B.1, and authorisation of 06B.2 if given.
+**Next**: Louis's review of 06B.2–06B.4.
 
 ## Method and evidence labels
 
