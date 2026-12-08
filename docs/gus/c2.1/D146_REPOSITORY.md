@@ -1,6 +1,6 @@
 # Repository completeness (D146) and tablet safeguards
 
-8 Dec 2026. Findings, and a proposed correction. **No repository correction has been made.** No technology is selected or rejected.
+8 Dec 2026. Findings, and a proposed correction, **since approved and completed**: `../reports/D146_COMPLETION.md`. What follows is as proposed. No technology is selected or rejected.
 
 ## 1. Outcome
 

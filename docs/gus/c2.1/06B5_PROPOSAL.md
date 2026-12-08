@@ -39,10 +39,12 @@
 
 - Taps are now made *inside* the test apps. They used to be made by Android for Tauri, and could have landed on one of the owner's notifications.
 - If someone opens another app during the long session, **the script stops rather than taking the screen back**.
-- If the tablet is on another person's profile, it does nothing.
+- If the tablet is on another person's profile, or somebody's app is open, it does nothing.
+- It installs only packages that match their build record, and refuses any physical device until the agreed model and times are recorded.
+- **Uninterrupted times are agreed with the owner beforehand. The owner should stop the experiment before using the tablet**, rather than rely on the script noticing.
 - The project's other test scripts change settings and use root. They're now fixed to the emulator, so running one by mistake can't reach the tablet.
 
-`node harness2/tablet.mjs check` tries the lists without a device. The safeguards were then **verified on the emulator** (8 Dec 2026), except a before-and-after comparison of settings: `D146_REPOSITORY.md` §7. That comparison, and test apps rebuilt from a recorded revision, come before connecting the tablet.
+`node harness2/tablet.mjs check` tries the lists without a device. The safeguards were **verified on the emulator**, including that every device setting was the same before and after: `../reports/D146_COMPLETION.md`. The lists guard against mistakes; they aren't a security sandbox.
 
 ## 3. Changes to the tablet, for approval
 
@@ -75,7 +77,7 @@ Optimised builds of both, from the same commit. A coin decides which goes first.
 
 The scripts were rehearsed on the emulator, without root. Three cautions:
 - **Test 2 isn't exactly equal.** Tauri's time starts when the finger lifts; Flutter's starts slightly later, when its button responds. Test 3 is the fair comparison.
-- In test 6, crashing Tauri's page worked in one rehearsal of two, and filling its memory provoked nothing. *A pass there may mean nothing happened*; the log shows which.
+- In test 6, crashing Tauri's page hasn't worked in every rehearsal. *A pass there may mean nothing happened*; the log shows which.
 - Memory readings for Tauri leave out its page, which runs in a process the script can't see without root.
 
 Android's file picker isn't tested: neither prototype has one. Reminders and background indexing aren't repeated: the emulator showed neither separates the two.
@@ -88,7 +90,8 @@ Android's file picker isn't tested: neither prototype has one. Reminders and bac
 | --- | --- | --- |
 | Android's "memory is short" messages, sent to our app | Our app only | In test 6 |
 | Our app ended by Android while hidden; its process killed | Our app only | In test 6 |
-| Tauri's page crashed, or filled until Android ends it | Our app only | In test 6 |
+| Tauri's page crashed | Our app only | In test 6 |
+| Tauri's page filled with memory until Android ends it | **Could affect the whole tablet** | **Excluded** (independent review); emulator only |
 | A third app of ours taking several GB | **The whole tablet** | **Excluded** (independent review) |
 
 Android can't limit one app to 4 GB without root.
@@ -99,7 +102,8 @@ Android can't limit one app to 4 GB without root.
 - **Three outcomes, recorded separately**: *endurance* (did anything fail by itself?), *recovery* (did it come back, and how fast?) and *data integrity* (was everything stored exactly once?). The script now reports them apart.
 - **A spontaneous failure is investigated, and its original evidence kept.** It doesn't by itself authorise rejecting a candidate.
 - **A freeze qualifies** if the app confirms nothing for 15 seconds. *Proposed.*
-- If the household uses the tablet mid-run, or the cable fails, the run is void, not failed.
+- If the household uses the tablet mid-run, or the cable fails, the run is void: not failed, but *not passed*.
+- If another app is in front *and* ours has ended, the run is **ambiguous**: investigated, and never a pass.
 - Deliberate failures (test 6) are never mixed in.
 - A lost or doubled confirmed operation stops that app's testing at once.
 - A fault of the tablet, cable or test is recorded, and that run repeated once.
@@ -110,7 +114,7 @@ Android can't limit one app to 4 GB without root.
 
 | When | What | Louis |
 | --- | --- | --- |
-| Before | Owner agrees to §2 and §3. Tell me the model | 5 min |
+| Before | Owner agrees to §2, §3 and the uninterrupted times. Tell me the model | 5 min |
 | Day 1 | Turn debugging on and plug in. Tests 0 and 1. Film taps. Unattended: 2 and 4. **First four-hour session, evening** | 35 min |
 | Day 2 | **Second four-hour session.** Then 6. TalkBack. Sleep | 1 h |
 | End | `remove`; §3 in reverse; check together that nothing is left | 10 min |
