@@ -33,7 +33,7 @@
 | Developer options and **USB debugging** on; this computer trusted | Nothing can be tested without it | *Revoke USB debugging authorisations*, then Developer options off |
 | *Stay awake* while charging | The four-hour session | Turned off with Developer options; check it |
 | Two test apps installed | | `tablet.mjs remove` |
-| **TalkBack** on, for test 9 only | | Louis turns it off |
+| **TalkBack** on, for test 8 only | | Louis turns it off |
 
 Two things to know. While debugging is on, this computer *could* read more than the tests do, which is why the script's list exists. And notifications from the owner's other apps may appear on screen during the tests; none is opened or recorded.
 
@@ -51,12 +51,16 @@ Optimised builds of both, from the same commit. A coin decides which goes first.
 | 5 | **Four hours, uninterrupted** | W1.9 (**M**), W1.10 | `endure <app> 4` |
 | 6 | **Deliberate interruptions**, *only after test 5* | W7.3 (M) | `interrupt <app>` |
 | 7 | **Real sleep**: 1, 30 and 120 minutes, unplugged | W7.1 (M), W7.6 | `sleep <app> <minutes>` |
-| 8 | **Files**: a 100 MB backup chosen through Android's file picker | R | Louis, with a file we make |
-| 9 | **TalkBack**, tasks A1–A3 | W6.3 (**M**) | Louis |
+| 8 | **TalkBack**, tasks A1–A3 | W6.3 (**M**) | Louis |
 
 **The four-hour session**: an operation every 8 seconds, a stock check every ten minutes, the library and book every half hour. The script never ends or hides the app. Memory and times are recorded every five minutes; at the end the database must match exactly.
 
-Reminders and background indexing aren't repeated: the emulator showed neither separates the two.
+All the scripts were rehearsed on the emulator, without root. Three cautions:
+- **Test 2 isn't exactly equal.** Tauri's time starts when the finger lifts; Flutter's starts slightly later, when its button responds. Test 3 is the fair comparison.
+- In test 6, crashing Tauri's page worked in one rehearsal of two, and filling its memory provoked nothing. *A pass there may mean nothing happened*; the log shows which.
+- Memory readings for Tauri leave out its page, which runs in a process the script can't see without root.
+
+Android's file picker isn't tested: neither prototype has one. Reminders and background indexing aren't repeated: the emulator showed neither separates the two.
 
 ## 5. Memory pressure
 
@@ -87,7 +91,7 @@ Android can't limit one app to 4 GB without root.
 | --- | --- | --- |
 | Before | Owner agrees to §2 and §3. Tell me the model | 5 min |
 | Day 1 | Turn debugging on and plug in. Tests 0 and 1. Film taps. Unattended: 2 and 4. **First four-hour session, evening** | 35 min |
-| Day 2 | **Second four-hour session.** Then 6. TalkBack and the file picker. Sleep | 1 h |
+| Day 2 | **Second four-hour session.** Then 6. TalkBack. Sleep | 1 h |
 | End | `remove`; §3 in reverse; check together that nothing is left | 10 min |
 
 **If there's only one day**: 0, 1, both sessions of 5, TalkBack, remove.

@@ -4,7 +4,7 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Now**: Reviews 06B.2–06B.4 are **accepted as substantial preliminary evidence** (8 Dec 2026). Start with `../reports/06B-FOLLOWUP.md`. The backup defect is fixed, locally. Tauri and Flutter continue provisionally; **the PWA's experiments are concluded** (W7.1 failed under simulation; no more PWA work); Compose is in reserve and not to be installed; Avalonia is excluded. *No 06B.5, 06B.6 or 06C, implementation, selection, purchases, accounts, push or deployment.*
+**Now**: Reviews 06B.2–06B.4 are **accepted as substantial preliminary evidence** (8 Dec 2026). Start with `../reports/06B-FOLLOWUP-2.md`. The backup defect is fixed, locally. Tauri and Flutter continue provisionally; **the PWA's experiments are concluded** (W7.1 failed under simulation; no more PWA work); Compose is in reserve and not to be installed; Avalonia is excluded. *No 06B.5, 06B.6 or 06C, implementation, selection, purchases, accounts, push or deployment.*
 
 **Authorised earlier, and complete**: Review 06B.1 (accepted); closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
 
@@ -23,11 +23,13 @@
 | `DEPENDENCY_ASSESSMENT.md` | Read-only dependency security findings (7 Dec 2026) |
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
-| `../reports/06B-FOLLOWUP.md` | **The latest report**: follow-up tests, and what waits for Louis |
+| `../reports/06B-FOLLOWUP-2.md` | **The latest report**: Tauri files, web view, sleep, what still decides it |
+| `../reports/06B_PDF.md` | The PDF viewers compared |
+| `../reports/06B-FOLLOWUP.md` | Follow-up tests, first part |
 | `../reports/BACKUP_CORRECTION.md` | The backup defect: cause, fix, verification |
-| `06B_DESKTOP.md` | Louis's desktop checks, and the PDF viewer's prerequisite |
+| `06B_DESKTOP.md` | Louis's desktop session |
 | `PLATFORM_AMENDMENTS.md` | Platform priorities, **approved** (D144–D147), and what they mean for each candidate |
-| `06B5_PROPOSAL.md` | Proposed physical tablet tests. **Not authorised** |
+| `06B5_PROPOSAL.md` | The borrowed Pixel Tablet: prepared. **Await permission before installing** |
 | `../reports/06B.2-4.md` | Comparison of the candidates |
 | `../reports/06B.2.md`, `06B.3.md`, `06B.4.md` | Each stage |
 | `../reports/06B.1.md` | Feasibility results |
@@ -54,7 +56,7 @@
 | 9. Reviews 06B.2–06B.4 | Accepted as preliminary; Louis's desktop checks outstanding |
 | 10. Reviews 06B.5–06B.6 | Not authorised |
 
-**Next**: Louis's desktop checks, and decisions on Developer Mode, the tablet and the Rust file experiment.
+**Next**: independent review; Louis's desktop session; the tablet owner's permission.
 
 ## Method and evidence labels
 

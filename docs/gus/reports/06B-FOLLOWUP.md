@@ -1,5 +1,7 @@
 # 06B.2–06B.4 follow-up
 
+> **Continued in `06B-FOLLOWUP-2.md`**, which answers §3 and §4 below.
+
 8 Dec 2026, after the independent review. **No technology is selected or rejected.** Nothing was pushed, deployed or bought.
 
 ## 1. Outcome
@@ -9,7 +11,7 @@
 | Backup defect | **Fixed**, in its own commit (`BACKUP_CORRECTION.md`) |
 | Notifications, indexing behind another app | Done on the emulator. *Neither separates Tauri from Flutter* |
 | Tauri's slow backups on Android | **Cause found**; contained experiment proposed (§3) |
-| Long sleep | One attempt running |
+| Long sleep | **Passed on the emulator**, both, 30 and 120 minutes |
 | Desktop checks | Instructions and launchers ready: `../c2.1/06B_DESKTOP.md`. **Waiting for Louis** |
 | Flutter's PDF viewer | **Waiting for Developer Mode**: same document, part C |
 | Physical tablet | Proposed: `../c2.1/06B5_PROPOSAL.md`. Not begun |
