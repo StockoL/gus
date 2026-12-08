@@ -1,6 +1,16 @@
 # Desktop assessment (W3.7, W3.8, W6.1, W6.2)
 
-**Status**: ready for Louis. About an hour: half for each app. It can be split, and parts A and B can be done on different days.
+**Status**: ready for Louis. **One session of about 1½ hours**, in the order below. Every part can be stopped after.
+
+| Step | Minutes |
+| --- | --- |
+| Getting ready, below | 10 |
+| **Tauri**: open with `1-tauri.cmd`, then parts A, C and B | 35 |
+| Break | |
+| **Flutter**: open with `2-flutter.cmd`, then parts A, C and B | 35 |
+| Close with `3-close-everything.cmd`; turn Narrator off; remove the keyboards | 5 |
+
+*If you have only an hour*: leave out A3 and A4 in both apps. The most important checks are **B10, B11, B14 and C1 to C4**.
 
 The same checks on Tauri, then Flutter. They show whether ordinary typing and Narrator work on the real screens. *They can't show accessibility conformance.*
 
@@ -38,7 +48,22 @@ In the **recipe** window, start each in the empty row at the bottom.
 | A7 | Plain text. Copy some bold or coloured words from any web page; paste them in a row | The words, with no formatting | | |
 | A8 | Click in the middle of a row. **Alt + Tab** to service, then back | The caret is where it was. Type `x`: it goes there | | |
 
-A5 to A7 replace what's on your clipboard.
+A5 to A7, and C1 and C3, replace what's on your clipboard.
+
+## C. The book (no Narrator)
+
+In the **recipe** window, choose *book* at the top. Both apps now use ordinary ready-made PDF viewers. The words are invented.
+
+| # | Do this | Is this what happens? | Tauri | Flutter |
+| --- | --- | --- | --- | --- |
+| C1 | Enter page `20`, press *Go*. Drag across half a line. **Ctrl + C**; paste into Notepad | Exactly the words you dragged over | | |
+| C2 | Double-click a word | That word is selected. *In automatic tests Flutter selected nothing* | | |
+| C3 | Drag from the last line of page 20 into the first line of page 21. Copy; paste into Notepad | The words, with a gap where the pages meet. *In automatic tests Flutter's had none* | | |
+| C4 | Click in the text. Use **Page Down**, the arrow keys, the mouse wheel, and **Ctrl** with the wheel | It scrolls and zooms as you'd expect | | |
+| C5 | Scroll somewhere memorable. Choose *recipe* at the top, then *book* again | You're where you were | | |
+| C6 | Find `butter`. Press *Find* again | It goes to a match, then the next | | |
+
+**C7. Overall**: which book would you rather read for an hour?
 
 ## B. Narrator
 
@@ -76,27 +101,6 @@ A5 to A7 replace what's on your clipboard.
 | --- | --- | --- | --- | --- |
 | B12 | Tab to *library* at the top, press it. Tab to *Search*, type `butter` | You can tell that results came | | |
 | B13 | Read through the results | Names, then book passages; you can tell which is which | | |
-| B14 | Go to *book*. Enter page `20`, press *Go*. Try to read that page | It reads the page's words | | |
+| B14 | Go to *book*. Enter page `20`, press *Go*. Turn scan mode on and read down the page; off again at the end | It reads the page's words, line by line, in order. You can tell which page you're on | | |
 
 **B15. Overall**: which app would you rather use this way, and why?
-
-## C. The Flutter PDF viewer
-
-**What's needed**: Windows **Developer Mode**, which only you can turn on. Flutter connects add-ons to a Windows app by making file links, and Windows allows that only in Developer Mode or to an administrator.
-
-**What it changes**: any program you run may make such links, and apps may be installed from outside the Store. That's a modest loosening. The other switches on that page (Device Portal, remote access) *stay off*. It's needed only for **building**, so you can turn it off when I've finished. On its own it neither costs anything nor needs an account.
-
-**If you approve**: Settings, search for *developer settings*, turn on **Developer Mode** only. Tell me. Afterwards, turn it off.
-
-**Then I'd do, off-screen, within 1½ hours:**
-
-| Compared | Tauri: pdf.js (built) | Flutter: pdfrx (its engine is already in use) |
-| --- | --- | --- |
-| Select a word, a line, a paragraph, and across two pages | ✓ | ✓ |
-| Copied words match the book's | ✓ | ✓ |
-| Contents list, page jump, search in the book | ✓ | ✓ |
-| Place kept on switching windows and after a restart | ✓ | ✓ |
-| First page, jump and memory, as W4.4 | ✓ | ✓ |
-| What Narrator is offered | ✓ | ✓ |
-
-Selection is checked inside each app. **Copying through the real clipboard needs your permission**, or two minutes of your time. The viewer is used as it comes: no custom viewer.

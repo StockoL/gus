@@ -1,72 +1,101 @@
-# Proposed Review 06B.5: a physical Android tablet
+# Review 06B.5: the borrowed Pixel Tablet
 
-**Status**: proposal, 8 Dec 2026. **Nothing has begun.** Android only: Apple devices, accounts and spending stay unauthorised.
+**Status**: prepared, 8 Dec 2026. **Nothing is installed. Waiting for Louis to confirm the owner's permission, the exact model and the dates.** Android only.
 
 **The question**: do Tauri and Flutter hold up on a real tablet? Above all, *how often does Tauri's page die by itself?*
 
-## 1. The tablet
+## 1. What this tablet can and can't show
 
-| | At least | Why |
+| Expected (Google's published figures; the first step records the real ones) | |
+| --- | --- |
+| Memory | 8 GB |
+| Processor | Google Tensor G2 |
+| Screen | 10.95 inches, 2560 × 1600, 60 Hz |
+
+**It doesn't represent the intended hardware**, a modest tablet with about 4 GB. So:
+- **A failure here counts**, and would be serious.
+- **A pass counts for this tablet only.** The 4 GB question stays open until Louis buys a kitchen tablet, after Christmas.
+
+## 2. Rules for a borrowed household device
+
+| Rule | How it's kept |
+| --- | --- |
+| Invented data only | The apps start empty and are filled by the tests |
+| No personal files, accounts or other apps | `tablet.mjs` refuses any command that isn't on a short list. Commands that end or clear an app accept only the two test apps |
+| Not rooted, unlocked or reset; parental controls untouched | Nothing needs any of these. If a parental control refuses *USB debugging* or the installation, **we stop** |
+| No device-wide changes without approval | Only those in §3 |
+| Everything removed afterwards | `tablet.mjs remove`, then §3 in reverse |
+
+## 3. Changes to the tablet, for approval
+
+| Change | Why | Undone by |
 | --- | --- | --- |
-| Type | A real Android tablet, 8 to 11 inches, with Google Play | Tauri uses the system's web view, updated through Play |
-| Age | Android 10 or later, 64-bit ARM | Builds are made for this; most from 2019 onwards |
-| Memory | **3 or 4 GB** | *A fast tablet would prove less*: a modest one is likelier to kill the page |
-| Free space | 5 GB | Two apps and a synthetic library |
-| Also | A USB cable that carries data; a charger | |
+| Developer options and **USB debugging** on; this computer trusted | Nothing can be tested without it | *Revoke USB debugging authorisations*, then Developer options off |
+| *Stay awake* while charging | The four-hour session | Turned off with Developer options; check it |
+| Two test apps installed | | `tablet.mjs remove` |
+| **TalkBack** on, for test 9 only | | Louis turns it off |
 
-**Not a work device**, and preferably borrowed for two days, because the endurance runs are long. The owner should know that:
-- *USB debugging* is turned on, then off again (a tablet setting, not the Windows one);
-- two test apps are installed, then removed;
-- nothing else is read or changed. A spare user profile or a reset tablet is best.
+Two things to know. While debugging is on, this computer *could* read more than the tests do, which is why the script's list exists. And notifications from the owner's other apps may appear on screen during the tests; none is opened or recorded.
 
-## 2. What's tested
+## 4. Tests
 
-Both apps are optimised builds for the same processor, from the same commit, with the same synthetic data. A coin decides which goes first. The tablet restarts between them.
+Optimised builds of both, from the same commit. A coin decides which goes first.
 
-| # | Test | Criterion | Who |
+| # | Test | Criterion | Command: `node harness2/tablet.mjs …` |
 | --- | --- | --- | --- |
-| 1 | **Install** both; sizes; first opening | W8 | Louis plugs in; 15 min |
-| 2 | **Tap to confirmation**, 1,000 real touch events, from the touch to the app's confirmation | W1.7: p95 ≤ 100 ms (T) | Unattended |
-| 3 | **Tap to what the eye sees**: 20 taps each, filmed on the iPhone in slow motion | R. *Kept apart from test 2* | Louis; 20 min |
-| 4 | **Cold start and recovery**, 10 each | W1.8: ≤ 3 s (T) | Unattended |
-| 5 | **Four hours, uninterrupted**, each app | W1.9 (**M**), W1.10 | Unattended; 8 h, hands off |
-| 6 | **Deliberate interruptions**, *only after test 5*: page killed, app killed, another app, rotation, memory filled by other apps | W7.3 (M) | Unattended; 1 h |
-| 7 | **Real sleep**: 1, 30 and 120 minutes, unplugged | W7.1 (M), W7.6 | Louis unplugs and returns; 10 min in all |
-| 8 | **Background**: a long index behind another app and with the screen off; reminders | W11.4, W7.5 (R) | Unattended |
-| 9 | **TalkBack**, tasks A1–A3 | W6.3 (**M**) | Louis; 40 min |
+| 0 | **Facts**: model, Android, WebView, memory, storage | R | `facts` |
+| 1 | **Install** and open | W8 | `install` |
+| 2 | **Tap to the app's confirmation**, 1,000 | W1.7: p95 ≤ 100 ms (T) | `taps <app> 1000` |
+| 3 | **Tap to what the eye sees**: 20 each, filmed in slow motion | R. *Kept apart from test 2* | Louis |
+| 4 | **Cold start**, 10 | W1.8: ≤ 3 s (T) | `starts <app>` |
+| 5 | **Four hours, uninterrupted** | W1.9 (**M**), W1.10 | `endure <app> 4` |
+| 6 | **Deliberate interruptions**, *only after test 5* | W7.3 (M) | `interrupt <app>` |
+| 7 | **Real sleep**: 1, 30 and 120 minutes, unplugged | W7.1 (M), W7.6 | `sleep <app> <minutes>` |
+| 8 | **Files**: a 100 MB backup chosen through Android's file picker | R | Louis, with a file we make |
+| 9 | **TalkBack**, tasks A1–A3 | W6.3 (**M**) | Louis |
 
-**The four-hour session**: an order every few seconds, a stock check every ten minutes, a book opened and searched every half hour; screen on, plugged in, untouched. Memory and tap time are recorded every five minutes. At the end, the database must match the expected state exactly.
+**The four-hour session**: an operation every 8 seconds, a stock check every ten minutes, the library and book every half hour. The script never ends or hides the app. Memory and times are recorded every five minutes; at the end the database must match exactly.
 
-## 3. How failures count
+Reminders and background indexing aren't repeated: the emulator showed neither separates the two.
 
-- **Any spontaneous failure counts**: an app crash, a freeze, or Tauri's page dying, *even if it reopens by itself with nothing lost*. Proposed, for approval: that's a failure of W1.9, with the recovery recorded beside it.
-- Deliberate failures (test 6) are recorded apart, and never mixed in.
-- A lost or doubled confirmed order stops that candidate's testing at once.
-- A fault of the tablet, cable or test is recorded, and that run is repeated once.
+## 5. Memory pressure
 
-**What four clean hours can show**: with 95% confidence, only that failures come less often than about every 80 minutes. *It can reveal a bad problem. It can't prove there's none.* More nights would tighten that at no cost in Louis's time.
+*None of this equals a 4 GB tablet.*
 
-## 4. Time
+| | Affects | Status |
+| --- | --- | --- |
+| Android's "memory is short" messages, sent to our app | Our app only | In test 6 |
+| Our app ended by Android while hidden; its process killed | Our app only | In test 6 |
+| Tauri's page crashed, or filled until Android ends it | Our app only | In test 6 |
+| A third app of ours taking several GB, so both compete for what's left | **The whole tablet**: Android may close the owner's other apps | *Not prepared. Needs the owner's approval*; I'd leave it out |
 
-| | Hours |
-| --- | --- |
-| Preparing builds and scripts, checked on the emulator *before the tablet comes* | 3 |
-| Running, analysis, report | 3 |
-| **Active ceiling** (the plan's 8, less 1 for the PWA) | **7** |
-| Louis | About 1½ |
-| Tablet busy | About 18, over two days |
+Android can't limit one app to 4 GB without root.
 
-| | |
-| --- | --- |
-| **Day 1** | Install, film taps (Louis, 35 min). Tests 2 and 4. First four-hour session overnight |
-| **Day 2** | TalkBack (Louis, 40 min). Second four-hour session. Interruptions, background. Sleep, both apps together |
+## 6. How failures count
 
-## 5. If time with the tablet is short
+- **Any spontaneous failure counts** in test 5: a crash, a freeze, or Tauri's page dying, *even if it reopens with nothing lost*. Its recovery is recorded beside it.
+- If the household uses the tablet mid-run, the run is void, not failed.
+- Deliberate failures (test 6) are never mixed in.
+- A lost or doubled confirmed operation stops that app's testing at once.
+- A fault of the tablet, cable or test is recorded, and that run repeated once.
 
-In order: 5, 2 and 4, 9, 7, 6, 3, 8. **If it's only one day**: install, both four-hour sessions, TalkBack.
+**Four clean hours show only** that failures probably come less often than about every 80 minutes (95% confidence). *It can reveal a bad problem. It can't prove there's none.*
 
-## 6. Approval needed
+## 7. Sequence
 
-1. The scope and ceiling above.
-2. The rule in §3 that a page death counts as a failure even if it recovers.
-3. The tablet itself. **Preparation (3 h) could be authorised first**, so no borrowed time is wasted.
+| When | What | Louis |
+| --- | --- | --- |
+| Before | Owner agrees to §2 and §3. Tell me the model | 5 min |
+| Day 1 | Turn debugging on and plug in. Tests 0 and 1. Film taps. Unattended: 2 and 4. **First four-hour session, evening** | 35 min |
+| Day 2 | **Second four-hour session.** Then 6. TalkBack and the file picker. Sleep | 1 h |
+| End | `remove`; §3 in reverse; check together that nothing is left | 10 min |
+
+**If there's only one day**: 0, 1, both sessions of 5, TalkBack, remove.
+
+Agent time ceiling: **7 hours**, as proposed before, including preparation.
+
+## 8. Needed from Louis
+
+1. Confirmation that **the owner agrees** to §2 and §3.
+2. **The exact model** (Settings, *About tablet*), and the dates.
+3. Agreement that a page death counts as a failure even if it recovers (§6).

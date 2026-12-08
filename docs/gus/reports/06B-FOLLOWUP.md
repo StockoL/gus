@@ -26,7 +26,7 @@
 | App force-stopped by the user | **Not shown** | **Not shown** |
 | After the device restarted | 1 of 2 tries | 1 of 1 |
 
-Android cancels a force-stopped app's reminders, whichever framework it uses. Tauri's missed one is *unexplained*. The code is identical and the next try worked; the test had force-stopped the app just before, which Android may still have remembered. Windows wasn't tested: its notifications would appear on Louis's screen.
+Android cancels a force-stopped app's reminders, whichever framework it uses. Tauri's missed one is **unexplained and unresolved**: no cause was established. Windows wasn't tested: its notifications would appear on Louis's screen.
 
 **Indexing behind another app (W11.4).** A job of about 12 seconds finished normally. With ten times the text:
 

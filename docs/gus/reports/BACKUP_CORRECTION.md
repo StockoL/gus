@@ -23,6 +23,13 @@ Each file below was backed up and restored by the old code:
 
 **Photos could fail too, by chance.** The markers are four bytes long, so in random data about **half of backups with 1 GB of photos** would hold one, and about one in fifteen with 100 MB. *That's arithmetic, not a test.*
 
+**Demonstrated and estimated, kept apart:**
+
+| | |
+| --- | --- |
+| **Demonstrated** | The refusals in the table above, each reproduced with the old code. They're now regression tests |
+| **Estimated** | How often photo backups would fail. No real or large photo backup was tried, and real photos aren't quite random data |
+
 ## 3. Correction
 
 `src/data/backup/readZip.ts` reads the ZIP's own index, which records every size. No new dependency, no change of backup format, and no check removed.
