@@ -26,7 +26,7 @@
 | `../reports/06B-FOLLOWUP.md` | **The latest report**: follow-up tests, and what waits for Louis |
 | `../reports/BACKUP_CORRECTION.md` | The backup defect: cause, fix, verification |
 | `06B_DESKTOP.md` | Louis's desktop checks, and the PDF viewer's prerequisite |
-| `PLATFORM_AMENDMENTS.md` | Platform priorities: **proposed** D144–D147, not approved |
+| `PLATFORM_AMENDMENTS.md` | Platform priorities, **approved** (D144–D147), and what they mean for each candidate |
 | `06B5_PROPOSAL.md` | Proposed physical tablet tests. **Not authorised** |
 | `../reports/06B.2-4.md` | Comparison of the candidates |
 | `../reports/06B.2.md`, `06B.3.md`, `06B.4.md` | Each stage |

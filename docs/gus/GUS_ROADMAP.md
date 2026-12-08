@@ -5,6 +5,8 @@
 
 Part of `docs/gus/`.
 
+> **Platform order (D144–D145, 8 Dec 2026)**: Windows and Android first. Wherever this roadmap asks for iOS or iPadOS, that requirement stands, **iPhone capture included**, but may be met after First Professional Use. macOS, Linux and browser delivery are deferred. What First Professional Use includes is settled after selection (D143).
+
 ## 1. Principles
 
 - **Build incrementally, verify continuously, release holistically.**

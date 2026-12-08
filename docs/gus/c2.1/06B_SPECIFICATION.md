@@ -48,13 +48,14 @@ An open issue report is a reason to test, never a result.
 | **E2** | Emulator or simulator | Reject, or continue provisionally. Timings are never compared with targets |
 | **E3** | Physical device of the platform in question | Pass |
 
-Windows results on Louis's desktop are E3 for Windows. An iPad result is E3 for iPadOS and says nothing about Android. **Final selection needs E3 on Android.**
+Windows results on Louis's desktop are E3 for Windows. An iPad result is E3 for iPadOS and says nothing about Android. **Selection needs E3 on Android.** A selection made without Apple evidence is *provisional*; final confirmation needs the chosen foundation working on physical Apple mobile hardware (D145).
 
 ### Kinds of criterion
 
 - **Mandatory (M)**: one failure attributed to the framework, with no contained fix, leads to a recommendation to reject. A *contained fix* lives in our own code or a small plugin; a fork of the framework isn't one.
 - **Target (T)**: provisional. A miss is reported and weighed.
 - **Recorded (R)**: measured, with no threshold.
+- **Secondary (S)**: considered only among candidates with no mandatory failure, after recorded differences in reliability, accessibility and editing. Described, never scored (D147).
 
 **Louis decides every rejection.**
 
@@ -259,10 +260,11 @@ The clock method: store both universal wall time and the device's uptime clock. 
 | # | Question | Kind |
 | --- | --- | --- |
 | W8.1 | An installed Windows build updates in place and keeps its data | M |
-| W8.2 | The same on a physical device for each other platform reached | M (E3) |
+| W8.2 | The same on a physical Android device; on Apple when that platform is delivered (D144) | M (E3) |
 | W8.3 | How each platform is built, signed, installed and debugged from Louis's equipment, at what cost | R |
 | W8.4 | Package size, and what a warning or store review would show the user | R |
 | W8.5 | D138: what still works if the store, the certificate or the developer disappears | R |
+| W8.6 | Can someone else build and test it from the repository alone (D146)? Answered from existing evidence | R |
 
 ### W9. Engine portability
 
@@ -302,6 +304,6 @@ Index FX-LIB's literature passages as one long job. Not the literature system.
 
 ## 6. What the comparison will report
 
-For every candidate and criterion: passed, failed, not tested or blocked; the level of evidence; the cause code; and where the raw results are. Then effort by category, and open risks.
+For every candidate and criterion: passed, failed, not tested or blocked; the level of evidence; the cause code; and where the raw results are. Then effort by category, open risks, and transferable skills (S).
 
 There's **no weighted total**. A mandatory failure isn't offset by speed elsewhere.

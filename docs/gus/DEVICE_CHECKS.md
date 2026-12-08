@@ -2,6 +2,8 @@
 
 **Status**: created in S0 (1 Dec 2026), as GUS_ROADMAP §6 requires. **No device check has been run yet.** Browser automation (Playwright) isn't device evidence. These checks are run by hand on real devices.
 
+> **D144 (8 Dec 2026)**: Windows and Android come first. These checks belong to the accepted web application. The iOS checks return, for the native app, when iOS is delivered.
+
 **When**:
 - at C1;
 - at C4;

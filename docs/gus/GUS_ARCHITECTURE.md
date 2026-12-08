@@ -17,7 +17,7 @@ Part of `docs/gus/`. The current state of Mep is in `ARCHITECTURE_BASELINE.md`. 
 
 ## 1. Shape of the system (Approved)
 
-> **D137 and D138 (7 Dec 2026)**: Gus becomes native-first, on five platforms, with the technology under comparison (`c2.1/README.md`). This document describes the accepted web application, which stays the behavioural reference. It's rewritten once a technology is chosen.
+> **D137 and D138 (7 Dec 2026), amended by D144–D147 (8 Dec 2026)**: Gus becomes native-first, on Windows and Android and then iOS and iPadOS, with the technology under comparison (`c2.1/README.md`). This document describes the accepted web application, which stays the behavioural reference. It's rewritten once a technology is chosen.
 
 Gus is a local-first web app, not a local-only one (D97).
 
