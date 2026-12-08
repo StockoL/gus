@@ -1,6 +1,6 @@
 # Review 06B.5: the borrowed Pixel Tablet
 
-**Status**: prepared, 8 Dec 2026. **Nothing is installed. Waiting for Louis to confirm the owner's permission, the exact model and the dates.** Android only.
+**Status**: approach accepted by independent review, 8 Dec 2026. **Nothing is installed.** Waiting for the owner's permission, the exact model, the dates, *and explicit authorisation to begin*. Android only.
 
 **The question**: do Tauri and Flutter hold up on a real tablet? Above all, *how often does Tauri's page die by itself?*
 
@@ -21,10 +21,28 @@
 | Rule | How it's kept |
 | --- | --- |
 | Invented data only | The apps start empty and are filled by the tests |
-| No personal files, accounts or other apps | `tablet.mjs` refuses any command that isn't on a short list. Commands that end or clear an app accept only the two test apps |
+| No personal files, accounts or other apps | The lists in *What the script can do*, below. The test apps opt out of Android's backup to the owner's Google account. They're installed on the main profile only, not the household's other ones |
 | Not rooted, unlocked or reset; parental controls untouched | Nothing needs any of these. If a parental control refuses *USB debugging* or the installation, **we stop** |
 | No device-wide changes without approval | Only those in §3 |
 | Everything removed afterwards | `tablet.mjs remove`, then §3 in reverse |
+
+### What the script can do
+
+**A correction.** This plan and the script first said that every device command had to be on the list. *That was wrong*: only `shell` commands were checked. Nine other `adb` calls (install, uninstall, push, reading our database, port forwarding) went round it. They were all fixed, and touched only our apps and files. Now **every `adb` call is checked**, and anything else stops the script.
+
+| Reach | Operations |
+| --- | --- |
+| **Our two apps only** | Install, remove, start, stop, clear, end; read and write their own files; read their own memory and log; send them memory messages; connect to their test ports |
+| **Temporary files**, named `gus-…` | Three copied on, and removed at the end |
+| **The whole tablet, reading** | Model, Android and web view versions, memory, free space, battery, screen; and *which app is in front*. That last answer names other apps: it's used at once and not kept |
+| **The whole tablet, acting** | **Home, screen off and screen on**, in tests 6 and 7. Nothing else |
+
+- Taps are now made *inside* the test apps. They used to be made by Android for Tauri, and could have landed on one of the owner's notifications.
+- If someone opens another app during the long session, **the script stops rather than taking the screen back**.
+- If the tablet is on another person's profile, it does nothing.
+- The project's other test scripts change settings and use root. They're now fixed to the emulator, so running one by mistake can't reach the tablet.
+
+`node harness2/tablet.mjs check` tries the lists without a device. **These corrections haven't been run on Android.** A short emulator rehearsal (about 20 minutes) is needed before connecting the tablet, as part of the authorisation to begin.
 
 ## 3. Changes to the tablet, for approval
 
@@ -55,7 +73,7 @@ Optimised builds of both, from the same commit. A coin decides which goes first.
 
 **The four-hour session**: an operation every 8 seconds, a stock check every ten minutes, the library and book every half hour. The script never ends or hides the app. Memory and times are recorded every five minutes; at the end the database must match exactly.
 
-All the scripts were rehearsed on the emulator, without root. Three cautions:
+The scripts were rehearsed on the emulator, without root, *before the corrections in §2*. Three cautions:
 - **Test 2 isn't exactly equal.** Tauri's time starts when the finger lifts; Flutter's starts slightly later, when its button responds. Test 3 is the fair comparison.
 - In test 6, crashing Tauri's page worked in one rehearsal of two, and filling its memory provoked nothing. *A pass there may mean nothing happened*; the log shows which.
 - Memory readings for Tauri leave out its page, which runs in a process the script can't see without root.
@@ -71,16 +89,17 @@ Android's file picker isn't tested: neither prototype has one. Reminders and bac
 | Android's "memory is short" messages, sent to our app | Our app only | In test 6 |
 | Our app ended by Android while hidden; its process killed | Our app only | In test 6 |
 | Tauri's page crashed, or filled until Android ends it | Our app only | In test 6 |
-| A third app of ours taking several GB, so both compete for what's left | **The whole tablet**: Android may close the owner's other apps | *Not prepared. Needs the owner's approval*; I'd leave it out |
+| A third app of ours taking several GB | **The whole tablet** | **Excluded** (independent review) |
 
 Android can't limit one app to 4 GB without root.
 
 ## 6. How failures count
 
 - **Any spontaneous failure counts** in test 5: a crash, a freeze, or Tauri's page dying, *even if it reopens with nothing lost* (Louis, 8 Dec 2026).
-- **Three outcomes, recorded separately**: *endurance* (did anything fail by itself?), *recovery* (did it come back, and how fast?) and *data integrity* (was everything stored exactly once?). The script logs all three facts but gives one count of failures, so it must be changed to separate them before test 5.
+- **Three outcomes, recorded separately**: *endurance* (did anything fail by itself?), *recovery* (did it come back, and how fast?) and *data integrity* (was everything stored exactly once?). The script now reports them apart.
 - **A spontaneous failure is investigated, and its original evidence kept.** It doesn't by itself authorise rejecting a candidate.
-- If the household uses the tablet mid-run, the run is void, not failed.
+- **A freeze qualifies** if the app confirms nothing for 15 seconds. *Proposed.*
+- If the household uses the tablet mid-run, or the cable fails, the run is void, not failed.
 - Deliberate failures (test 6) are never mixed in.
 - A lost or doubled confirmed operation stops that app's testing at once.
 - A fault of the tablet, cable or test is recorded, and that run repeated once.

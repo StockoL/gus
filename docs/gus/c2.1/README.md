@@ -56,7 +56,7 @@
 | 9. Reviews 06B.2–06B.4 | Accepted as preliminary; Louis's desktop checks outstanding |
 | 10. Reviews 06B.5–06B.6 | Not authorised |
 
-**Next**: independent review of the follow-up package; Louis's desktop session; the tablet owner's permission, then dates. *No more experiments are authorised meanwhile.*
+**Next**: Louis's desktop session; the tablet owner's permission, then dates. *No more experiments are authorised meanwhile.*
 
 ## Unresolved items
 
@@ -67,7 +67,21 @@ Kept open by Louis, 8 Dec 2026. Evidence: `../reports/06B-FOLLOWUP-2.md`.
 | **Web view compatibility** (Tauri) | One instance found and worked around. No lowest version is set, or tested against |
 | **Missed reminder** (Tauri) | One of two, after a device restart. Unexplained |
 | **Android's file picker** (both) | Not built into either prototype. Opening a chosen file is unproven |
-| **Reproducible builds** (both; D146) | Building from the repository alone is unproven |
+| **Reproducible builds** (both; D146) | Building from the repository alone is unproven. **For Tauri it would fail today**: its Android project, which holds the page-recovery fix, is a generated folder that git ignores. So the fix isn't in the review archive either |
+| **Two-column pages** (both) | Text comes out mixed. To be made right when literature is permanently built |
+| **Apple** | After provisional selection (D145) |
+| **Desktop editing and accessibility; physical Android** | Planned; both needed before provisional selection |
+
+**Independent review of the follow-up, 8 Dec 2026**: findings accepted, neither candidate selected or rejected. The reviewer's *provisional preference* is Tauri, subject to the mandatory evidence outstanding. No more broad comparisons.
+
+**For permanent implementation, if Tauri is selected.** The Rust file experiment is evidence, not production code. Still to do:
+- cancelling and progress that belong to one operation (the experiment shares one switch between all);
+- safe file access (it opens any path it's given);
+- documents that can't be read twice or out of order (its import reads twice, and a ZIP's index is at the end);
+- limits on size and memory;
+- clearing up after an interruption (an unfinished backup file is left behind until the next one);
+- a web view compatibility policy;
+- Android's file picker, *early in the foundation work* if still unproven.
 
 ## Method and evidence labels
 
