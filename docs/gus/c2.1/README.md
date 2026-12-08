@@ -4,7 +4,7 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Now**: Reviews 06B.2–06B.4 were authorised together and are **done, stopped for independent review**. Start with `../reports/06B.2-4.md`. `Gus-Review-06B.2-4.zip` is in Louis's Downloads. Tauri and Flutter continue provisionally; the PWA is the control; Compose is in reserve and not to be installed; Avalonia is excluded. *No 06B.5, 06B.6 or 06C, implementation, selection, purchases, accounts, push or deployment.*
+**Now**: Reviews 06B.2–06B.4 are **accepted as substantial preliminary evidence** (8 Dec 2026). Start with `../reports/06B-FOLLOWUP.md`. The backup defect is fixed, locally. Tauri and Flutter continue provisionally; **the PWA's experiments are concluded** (W7.1 failed under simulation; no more PWA work); Compose is in reserve and not to be installed; Avalonia is excluded. *No 06B.5, 06B.6 or 06C, implementation, selection, purchases, accounts, push or deployment.*
 
 **Authorised earlier, and complete**: Review 06B.1 (accepted); closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
 
@@ -23,7 +23,11 @@
 | `DEPENDENCY_ASSESSMENT.md` | Read-only dependency security findings (7 Dec 2026) |
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
-| `../reports/06B.2-4.md` | **The latest report**: comparison, outstanding work, decisions for Louis |
+| `../reports/06B-FOLLOWUP.md` | **The latest report**: follow-up tests, and what waits for Louis |
+| `../reports/BACKUP_CORRECTION.md` | The backup defect: cause, fix, verification |
+| `06B_DESKTOP.md` | Louis's desktop checks, and the PDF viewer's prerequisite |
+| `06B5_PROPOSAL.md` | Proposed physical tablet tests. **Not authorised** |
+| `../reports/06B.2-4.md` | Comparison of the candidates |
 | `../reports/06B.2.md`, `06B.3.md`, `06B.4.md` | Each stage |
 | `../reports/06B.1.md` | Feasibility results |
 | `../reports/EARLY_ACCESS.md` | Early professional use: accepted and **closed** (D143). Revisit the delivery sequence only after architecture selection |
@@ -46,10 +50,10 @@
 | 6. Report and 06B scope | Done; accepted with amendments |
 | 7. Review 06B.0: specification | Done; accepted as the working basis |
 | 8. Review 06B.1: feasibility | Done; accepted |
-| 9. Reviews 06B.2–06B.4 | Automated work done; manual tests outstanding; awaiting review |
+| 9. Reviews 06B.2–06B.4 | Accepted as preliminary; Louis's desktop checks outstanding |
 | 10. Reviews 06B.5–06B.6 | Not authorised |
 
-**Next**: Louis's review of 06B.2–06B.4.
+**Next**: Louis's desktop checks, and decisions on Developer Mode, the tablet and the Rust file experiment.
 
 ## Method and evidence labels
 

@@ -21,7 +21,7 @@ Each file below was backed up and restored by the old code:
 
 **It's the markers, not the document type.** Every ZIP with anything in it begins with one, which is why EPUB and DOCX failed.
 
-**Photos could fail too, by chance.** The markers are four bytes long, so in random data about **half of backups with 1 GB of photos** would hold one, and one in fourteen with 100 MB. *That's arithmetic, not a test.*
+**Photos could fail too, by chance.** The markers are four bytes long, so in random data about **half of backups with 1 GB of photos** would hold one, and about one in fifteen with 100 MB. *That's arithmetic, not a test.*
 
 ## 3. Correction
 
