@@ -42,7 +42,7 @@
 - If the tablet is on another person's profile, it does nothing.
 - The project's other test scripts change settings and use root. They're now fixed to the emulator, so running one by mistake can't reach the tablet.
 
-`node harness2/tablet.mjs check` tries the lists without a device. **These corrections haven't been run on Android.** A short emulator rehearsal (about 20 minutes) is needed before connecting the tablet, as part of the authorisation to begin.
+`node harness2/tablet.mjs check` tries the lists without a device. The safeguards were then **verified on the emulator** (8 Dec 2026), except a before-and-after comparison of settings: `D146_REPOSITORY.md` §7. That comparison, and test apps rebuilt from a recorded revision, come before connecting the tablet.
 
 ## 3. Changes to the tablet, for approval
 
@@ -73,7 +73,7 @@ Optimised builds of both, from the same commit. A coin decides which goes first.
 
 **The four-hour session**: an operation every 8 seconds, a stock check every ten minutes, the library and book every half hour. The script never ends or hides the app. Memory and times are recorded every five minutes; at the end the database must match exactly.
 
-The scripts were rehearsed on the emulator, without root, *before the corrections in §2*. Three cautions:
+The scripts were rehearsed on the emulator, without root. Three cautions:
 - **Test 2 isn't exactly equal.** Tauri's time starts when the finger lifts; Flutter's starts slightly later, when its button responds. Test 3 is the fair comparison.
 - In test 6, crashing Tauri's page worked in one rehearsal of two, and filling its memory provoked nothing. *A pass there may mean nothing happened*; the log shows which.
 - Memory readings for Tauri leave out its page, which runs in a process the script can't see without root.

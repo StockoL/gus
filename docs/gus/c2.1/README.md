@@ -27,6 +27,7 @@
 | `../reports/06B_PDF.md` | The PDF viewers compared |
 | `../reports/06B-FOLLOWUP.md` | Follow-up tests, first part |
 | `../reports/BACKUP_CORRECTION.md` | The backup defect: cause, fix, verification |
+| `D146_REPOSITORY.md` | What version control lacks, the proposed correction, and the tablet safeguards' results |
 | `06B_DESKTOP.md` | Louis's desktop session |
 | `PLATFORM_AMENDMENTS.md` | Platform priorities, **approved** (D144–D147), and what they mean for each candidate |
 | `06B5_PROPOSAL.md` | The borrowed Pixel Tablet: prepared. **Await permission before installing** |
@@ -56,7 +57,7 @@
 | 9. Reviews 06B.2–06B.4 | Accepted as preliminary; Louis's desktop checks outstanding |
 | 10. Reviews 06B.5–06B.6 | Not authorised |
 
-**Next**: Louis's desktop session; the tablet owner's permission, then dates. *No more experiments are authorised meanwhile.*
+**Next**: approval of `D146_REPOSITORY.md` §6 (Part A is needed before the tablet); Louis's desktop session; the tablet owner's permission, then dates. *No more experiments are authorised meanwhile.*
 
 ## Unresolved items
 
@@ -67,7 +68,7 @@ Kept open by Louis, 8 Dec 2026. Evidence: `../reports/06B-FOLLOWUP-2.md`.
 | **Web view compatibility** (Tauri) | One instance found and worked around. No lowest version is set, or tested against |
 | **Missed reminder** (Tauri) | One of two, after a device restart. Unexplained |
 | **Android's file picker** (both) | Not built into either prototype. Opening a chosen file is unproven |
-| **Reproducible builds** (both; D146) | Building from the repository alone is unproven. **For Tauri it would fail today**: its Android project, which holds the page-recovery fix, is a generated folder that git ignores. So the fix isn't in the review archive either |
+| **Reproducible builds** (both; D146) | Some tested Android configuration isn't in version control, and test builds can't be traced to a revision. Correction proposed, *not yet approved*: `D146_REPOSITORY.md`. (The page-recovery fix **is** in version control; an earlier statement here that it wasn't was wrong.) |
 | **Two-column pages** (both) | Text comes out mixed. To be made right when literature is permanently built |
 | **Apple** | After provisional selection (D145) |
 | **Desktop editing and accessibility; physical Android** | Planned; both needed before provisional selection |
