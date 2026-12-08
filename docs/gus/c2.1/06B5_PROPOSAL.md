@@ -123,7 +123,15 @@ Android can't limit one app to 4 GB without root.
 
 Agent time ceiling: **7 hours**, as proposed before, including preparation.
 
-## 8. Needed from Louis
+## 8. Before the tablet is connected
+
+Required by the independent review (8 Dec 2026). **Not built yet**: part of the preparation, once authorised.
+
+- **The agreement names the device's serial number** as well as its model. Clearing up outside the agreed time works only on that device.
+- **Each test must fit in the time left.** One that doesn't isn't started.
+- **If the cable comes out**: the run is over. It's kept as *not passed*, never resumed, and repeated from the start if there's time. To clear up, reconnect and run `remove`. If it can't be reconnected, Louis uninstalls both apps by hand, and the temporary files are noted as left until it can.
+
+## 9. Needed from Louis
 
 1. Confirmation that **the owner agrees** to §2 and §3.
 2. **The exact model** (Settings, *About tablet*), and the dates.

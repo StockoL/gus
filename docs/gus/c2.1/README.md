@@ -69,7 +69,8 @@ Kept open by Louis, 8 Dec 2026. Evidence: `../reports/06B-FOLLOWUP-2.md`.
 | **Web view compatibility** (Tauri) | One instance found and worked around. No lowest version is set, or tested against |
 | **Missed reminder** (Tauri) | One of two, after a device restart. Unexplained |
 | **Android's file picker** (both) | Not built into either prototype. Opening a chosen file is unproven |
-| **Reproducible builds** (both; D146) | **Rebuilt from a clean copy on this computer**, 8 Dec 2026: `../reports/D146_COMPLETION.md`. Another developer on another machine: deferred |
+| **Reproducible builds** (both; D146) | **Accepted by independent review**, 8 Dec 2026; nothing more is needed before selection: `../reports/D146_COMPLETION.md`. Another developer on another machine: deferred |
+| **Tap times on the emulator** (Tauri) | An observation, *not a failure or a benchmark*. Nine taps, to saved: Tauri's median was 312 ms in one run and 46 in another; Flutter's 6 and 14. The physical tablet must show the real figures |
 | **Two-column pages** (both) | Text comes out mixed. To be made right when literature is permanently built |
 | **Apple** | After provisional selection (D145) |
 | **Desktop editing and accessibility; physical Android** | Planned; both needed before provisional selection |

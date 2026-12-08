@@ -1,6 +1,6 @@
 # D146 corrective work: completion
 
-8 Dec 2026. Follows `../c2.1/D146_REPOSITORY.md`. No physical device was connected. No technology is selected or rejected.
+8 Dec 2026. **Accepted by independent review.** Follows `../c2.1/D146_REPOSITORY.md`. No physical device was connected. No technology is selected or rejected.
 
 ## 1. Outcome
 
