@@ -5,18 +5,22 @@
 
 Part of `docs/gus/`.
 
+> **Releases (D148–D155, 10 Dec 2026)**: Gus is adopted in permanent stages on one architecture and one authoritative notebook: the **Notebook release** (first permanent professional adoption), then **FPU** (the first complete professional working environment), then the **complete agreed scope** (§2.1). The route to FPU is §5a. Detail and rationale: `FPU_RECONCILIATION.md` (revision 2).
+>
 > **Platform order (D144–D145, 8 Dec 2026)**: Windows and Android first. Wherever this roadmap asks for iOS or iPadOS, that requirement stands, **iPhone capture included**, but may be met after First Professional Use. macOS, Linux and browser delivery are deferred. What First Professional Use includes is settled after selection (D143).
 
 ## 1. Principles
 
 - **Build incrementally, verify continuously, release holistically.**
 - **Slices are engineering and verification milestones, not product releases** (directive §3).
-- They're ordered by technical dependency, architectural coherence and engineering merit. They aren't ordered for early professional adoption.
-- **Mep stays the working app** until the controlled professional trial (S10c).
-- **The first release is the complete agreed scope (§2), not an MVP.** Operational parity with Mep is necessary but not sufficient.
+- They're ordered by technical dependency, architectural coherence and engineering merit. *Amended by D150 (10 Dec 2026)*: the route to FPU (§5a) is also ordered to reach **permanent professional adoption** sooner, without weakening any foundation.
+- **Mep isn't resumed** (D143). Until the Notebook release, Louis works without either application.
+- *Amended by D149, D150*: **releases are permanent and staged** (§2.1), never an MVP or a transitional application. Each meets every applicable foundational requirement and needs explicit acceptance before adoption. Operational parity with Mep is necessary for FPU but not sufficient.
 - **Writing every planned piece of code isn't release readiness** (directive §70).
 
-## 2. Initial-release scope (directive §4; D108)
+## 2. Agreed scope (directive §4; D108)
+
+*D149 (10 Dec 2026): this is the **complete agreed scope**. It is delivered across the releases in §2.1; none of it is dropped.*
 
 | Area | Included |
 | --- | --- |
@@ -38,6 +42,22 @@ Part of `docs/gus/`.
 - Contexts for the formulation in force other than the kitchen, unless shown to be necessary.
 
 Proportionate boundaries for these are defined now. No speculative infrastructure is built.
+
+### 2.1 Releases (D149–D155)
+
+| Area | Notebook release | FPU adds | Complete agreed scope adds |
+| --- | --- | --- | --- |
+| Foundations | Native foundation (Windows, Android); storage, integrity, backup, recovery, restriction, change metadata; non-destructive updates | | iOS and iPadOS (D144, D145) |
+| Migration | Every Mep record accounted for; legacy area (D152) | | Legacy records mapped into their features as they arrive, never by re-import |
+| Library core and knowledge | Accepted S1–S2.1 behaviour; menus and dish lines; ingredients, products; search | Techniques and reference notes as records | Concepts, subjects, collections beyond what search needs; workplace practices in full |
+| Capture | Text, photo, dictation, audio on the tablet; titles, descriptions, association; originals; Inbox; manual interpretation; collection import | | Automatic photograph recognition (D154); iPhone capture (D144) |
+| Reflection and enquiry | | Journal, clarifications, experiments, investigations, reasons (F8; possibly the first update) | |
+| Literature | | Limited local PDF and EPUB (D153) | Extraction, indexing, passages, annotation, assisted research (D115) |
+| Work | | Sheets, working recipes, advisory Plan, active and process time, multi-day production, service with assembly guidance, closing and handover (D155) | Advanced scheduling |
+| Kitchen | | Readiness and observations, ingredient requests, allergens, batches, labels | Costing and GP, supplier administration, waste (D152) |
+| Cross-device | Checked transfer of editing authority (D151) | | Seamless encrypted continuity (D116) |
+
+**From the Notebook release, the authoritative notebook is production data** (D150): development, experimental migrations, migration rehearsals and destructive tests stay isolated from it, and every later release upgrades it in place, verified and non-destructively.
 
 ## 3. C0: baseline and reconstruction preparation
 
@@ -211,6 +231,29 @@ Provisionally before S3, because capture, notifications and timers are where nat
 - **Form**: a feasibility prototype with synthetic data only, investigating the questions in GUS_ARCHITECTURE §13. The likely shape is an Android build of the same application (Capacitor or an equivalent), installed directly, with no store.
 - **Constraints**: no expenditure, accounts or native dependencies before authorisation.
 - **Outcome**: a report of measured results, costs and risks, and a recommendation: adopt for Android, defer, or stay web-only.
+
+### 5a. The route to FPU (D149–D151; 10 Dec 2026)
+
+*For the route to FPU this replaces the order of S3 to S10.* Each step reuses the content of the slices named; their acceptance criteria and §7 still apply. Details: `FPU_RECONCILIATION.md` §7.
+
+| Step | Content | Slices reused | Depends on | Release |
+| --- | --- | --- | --- | --- |
+| F0 | Technology selection and authorisation (separate process) | | | |
+| F1 | Native foundation, update path, build provenance | S0 | F0 | Notebook |
+| F2 | Library and migration with the legacy area; menus; search | S1, S2, S4 (search) | F1 | Notebook |
+| F3 | Capture and evidence | S3 | F2 | Notebook |
+| F9 | Checked transfer of editing authority; *feasibility investigated during F1–F2* | S9 (in part) | F2 | Notebook |
+| — | **Notebook release**: verification, acceptance, adoption | S10 | F1–F3, F9 | |
+| F8 | Enquiry and limited literature (first update if approved: decision 9) | S5, S8 (in part) | F3 | Update |
+| F4 | Today and production | S6 | F2 | Update |
+| F5 | Section readiness | S7 (in part) | F4 | Update |
+| F6 | Service and assembly | | F4, F2 | Update |
+| F7 | Closing and handover | | **F5 and F6** | Update |
+| — | **FPU**: verification, acceptance | S10 | All | |
+
+**Estimates** (`FPU_RECONCILIATION.md` §8, §11) are **provisional planning ranges, not commitments**. They keep implementation, verification, owner review and elapsed time apart, and give figures for keeping or re-implementing the TypeScript domain code. No saving may waive a technology-selection requirement.
+
+**Acceptance**: every release runs GUS_ROADMAP §8's journeys that apply, plus `FPU_RECONCILIATION.md` §9's S-1 to S-15 that apply.
 
 ### S3: Capture and evidence
 
@@ -441,6 +484,8 @@ Release needs evidence that the whole application works, through these represent
 
 Release also needs: device verification, recovery drills, the completed controlled trial, and **explicit release approval**.
 
+*D149–D150 (10 Dec 2026)*: each permanent release runs the journeys that apply to its scope, plus the integrated scenarios S-1 to S-15 in `FPU_RECONCILIATION.md` §9 that apply. Journeys 7 and 8 apply in full when literature and continuity are complete; their limited forms apply at FPU.
+
 ## 9. Release-blocking defects (directive §69)
 
 **Critical and major defects block release.** Examples:
@@ -503,7 +548,7 @@ A demonstrated browser or platform limitation that blocks an agreed capability i
 - Consequential decisions are documented; ordinary ones are implemented.
 - No new broad proposal per slice.
 - Canonical docs are updated when implementation reveals a meaningful change.
-- **No estimates of total completion time** until the S0 investigations establish the main constraints.
+- *Amended 10 Dec 2026*: estimates are **provisional planning ranges** (`FPU_RECONCILIATION.md` §8, §11), never delivery commitments, keeping implementation, verification, owner review and elapsed time apart.
 
 **Checkpoints**
 
@@ -580,7 +625,9 @@ This keeps requirements from disappearing during reconstruction. Status values:
 | §98–103 Touch, keyboard, accessibility, reflow, appearance, offline | D104 | Each slice; S10 audit | In progress | S0 shell: axe at 320, 390 and 1400 px, light and dark, and at 200 % text; keyboard journeys; 48 px targets; offline reload; strict CSP with no console errors (e2e/shell.spec.ts). iPhone: large text, Reduce Motion, offline fonts and VoiceOver collectively confirmed in the S1 final review (DEVICE_CHECKS §9, F-8 to F-12; f2c1c8a). Compact Android tablet and iPad: physical checks deferred (non-blocking) |
 | §104 Interface language | — | Each slice | Planned | |
 | §114 Migration and preservation | D117 | S1–S7 (C3), S10 | In progress | S1: the culinary part of the importer, staged, verified and recoverable (`importMepBackup.test.ts`); 14 schema fixtures (`fixtures.test.ts`); semantic checks against Mep's own answers (`semantic.test.ts`); local real-backup rehearsal passing with no blocking items. Everything else kept as named temporary legacy |
-| §116–119 Slices, testing, acceptance, release | D108, D119, D120 | All | In progress | C0 complete with the backup waiver (§3); S0 report `reports/C1.md`; CI `gus-ci.yml` |
+| §2 Purposes: Perform, Understand, Develop | D148 | All | Planned | |
+| FPU brief: releases, transfer, deferrals, handover | D149–D155 | §5a | Planned | `FPU_RECONCILIATION.md` |
+| §116–119 Slices, testing, acceptance, release | D108, D119, D120, D150 | All | In progress | C0 complete with the backup waiver (§3); S0 report `reports/C1.md`; CI `gus-ci.yml` |
 
 ## 12. Relationship to Mep's process
 

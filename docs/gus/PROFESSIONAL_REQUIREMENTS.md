@@ -1,7 +1,9 @@
 # Gus: professional section and service requirements
 
 **Status**: requirements consolidated 7 Dec 2026 from Louis's C2.1 supplementary brief. **Canonical** for section management and live service. Nothing here is designed, scheduled or authorised to build.
-**Accepted 7 Dec 2026 as the basis for future design** (D139, D140): requirements, evidence, proposals and questions stay distinct. Initial-release scope and detailed Service Mode design aren't settled.
+**Accepted 7 Dec 2026 as the basis for future design** (D139, D140): requirements, evidence, proposals and questions stay distinct.
+
+**First Professional Use (D149, 10 Dec 2026)**: service, readiness, production, assembly and closing are in FPU's scope. The FPU brief's further requirements, and the amendments refining this document (A-3 to A-5, A-10, A-12: for instance ST-P1's states become separate dimensions), are in `FPU_RECONCILIATION.md`: accepted in principle, with their wording settled when each step is prepared (O-14). Detailed Service Mode design isn't settled.
 
 **Privacy**: this repository is public, so the workplace, its dishes, stock and figures are described in general terms (DEVELOPMENT.md §6).
 

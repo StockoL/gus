@@ -37,6 +37,8 @@ The existing repository name, deployment origin and technical identifiers need n
 
 ## 2. Product definition
 
+> *Amended (D148, 10 Dec 2026): Gus's three connected purposes are **Perform**, **Understand** and **Develop**, with reflection kept within them. The more the chef uses Gus, the more capable they should become of cooking without consulting it. The list below is kept as history.*
+
 Gus is a personal culinary knowledge and workflow system that helps chefs perform their work effectively, understand the craft behind that work, and develop their professional judgement throughout their careers.
 
 It brings together three mutually reinforcing activities:
@@ -714,6 +716,8 @@ Do not fabricate source attribution from contextual association.
 
 ## 36. Global capture
 
+> *Amended (D154): no automatic photograph recognition at First Professional Use; captures can be titled, described, given dictated notes, associated, searched by that text and interpreted by hand. (D151): a device without editing authority still keeps new captures.*
+
 Provide one immediately accessible global multimodal capture surface.
 
 Typing, photography, file attachment and voice are complementary input methods rather than separate compulsory workflows.
@@ -1077,6 +1081,8 @@ It should not be used for ordinary Inbox reminders, study suggestions or engagem
 
 ## 59. Shift continuity
 
+> *Amended (D155): handovers may be shared with people who don't use Gus, under the disclosure safeguards.*
+
 Support deliberate carry-forward of outstanding work and preparation of subsequent sheets.
 
 Do not automatically roll work into another shift without an established rule or deliberate action.
@@ -1121,6 +1127,8 @@ Verify them through real mobile use rather than relying solely on theoretical ta
 # Part X — Literature and assisted reasoning
 
 ## 62. Literature as a first-class capability
+
+> *Amended (D153): at First Professional Use, a limited local capability (sources, locators, imported PDF and EPUB documents opened from associated records); the rest follows, unchanged.*
 
 The chef intends to consult substantial culinary reference works, including:
 
@@ -1349,6 +1357,8 @@ A smaller backup may deliberately exclude reacquirable literature where clearly 
 Search indexes and other derived structures should be regenerable where practical.
 
 ## 74. Local-first architecture
+
+> *Amended (D151): until seamless continuity follows First Professional Use, the tablet and Windows share one notebook by a checked transfer of editing authority.*
 
 > *Amended: seamless, explicitly enabled, end-to-end encrypted continuity is an initial-release requirement (D116); encrypted continuity is a separate permission from any other disclosure (D112).*
 
