@@ -1,6 +1,6 @@
 # First Professional Use: reconciliation and proposed roadmap
 
-**Status**: for review, 10 Dec 2026. A specification and planning exercise only. **No decision is applied**: the amendments in §5 are drafts. No technology is selected; nothing is authorised to build.
+**Status**: revision 1, 10 Dec 2026, after the independent review accepted revision 0 as a sound basis for planning. A specification and planning exercise only. **No decision is applied**: the amendments in §5 are drafts, each needing Louis's approval. No technology is selected; nothing is authorised to build.
 
 **Sources reconciled**: the FPU brief (Louis, 10 Dec 2026); `docs/GUS.md`; `GUS_DECISIONS.md` (to D147); `PROFESSIONAL_REQUIREMENTS.md`; `GUS_ARCHITECTURE.md`; `GUS_ROADMAP.md`; accepted work S0 to S2.1 (`e84e318`) and the C2.1 evidence.
 
@@ -15,9 +15,11 @@
 5. Draft amendments (not applied)
 6. Proposed FPU scope
 7. Dependency-ordered roadmap
-8. Cost, critical path, risks, ways to shorten the route
+8. Cost, critical path, risks
 9. Integrated acceptance scenarios
 10. Decisions needed from Louis
+11. A staged permanent release
+12. Answers to the review
 
 ---
 
@@ -27,13 +29,11 @@
 
 **There is one structural conflict.** The approved roadmap makes the first release the *complete* agreed scope, including literature documents, encrypted continuity and full kitchen administration (D108, GUS_ROADMAP §1–2). The brief asks for a First Professional Use that is permanent but **earlier**. D143 already anticipated revisiting this after selection. §5 drafts the amendment; it needs Louis's approval.
 
-**The critical path** runs through technology selection, then the native foundation, then the operational core: today's work, timers, service and stock. Two choices decide most of the length:
-- whether **FPU needs continuity** between the tablet and Windows;
-- **which candidate is chosen**, because Tauri could keep the accepted TypeScript domain code and Flutter couldn't.
+**The route** (§7–8): after selection, about 17–26 units of agent work and 3 to 5 months elapsed to FPU, depending mostly on the candidate and on whether continuity is in FPU. A **checked transfer of editing authority** (§5.1) can give dependable working between the tablet and Windows without continuity at FPU.
 
-The first is Louis's decision (§10). The second stays with the separate selection process.
+**A staged permanent release** (§11) would give Louis his library, capture and desk organisation in about 6 to 10 weeks after selection, on the same architecture and notebook, for about 2 extra units. It is recommended, on three conditions.
 
-**Seven decisions** are needed from Louis (§10). Everything else can proceed from existing decisions or be settled in slice preparation.
+**Eight decisions** are needed from Louis (§10).
 
 ## 2. How to read this
 
@@ -103,7 +103,7 @@ The brief marks some of its own statements as proposals: the three assembly guid
 | Link questions, observations, hypotheses, sources, experiments, conclusions | R | **Extends** | D106, D111. "Experiments" aren't records yet: Mep's *attempts* are their nearest relative (O-10, S5). Amendment A-6 |
 | Keep using the house formulation while investigating | R | **Met, built** | D100, D122: an experimental formulation is never in force unless deliberately chosen |
 | Preserve formulation history and the reasons for changes | R | **Met, built** | D101, D128 (correction or revision). *Reasons*: an optional note on adoption is **New** (small). Amendment A-6 |
-| Connect literature to practical knowledge | R | **Extends** | D115. At FPU this can be source references and locators (S4) without imported documents: decision 4 |
+| Connect literature to practical knowledge | R | **Extends** | D115. At FPU, a limited local capability (A-7): decision 4 |
 | No compulsory research workflows or automatic proficiency claims | R | **Met** | GUS §11, §47–48 |
 
 ### 3.5 Section readiness
@@ -201,7 +201,7 @@ D139 makes the service workspace a *permission only*. The brief makes it part of
 | # | Conflict | Decisions | Resolution proposed |
 | --- | --- | --- | --- |
 | K-1 | **FPU is earlier than "the complete agreed scope"** | D108; GUS_ROADMAP §1, §2, §5 ordering "not for early professional adoption"; D115, D116 (literature and continuity "in the initial release") | A-2: define FPU as the first *permanent* release, its scope in §6; the complete scope becomes the target of later releases. **No requirement is dropped**: each is given a release |
-| K-2 | **Continuity at FPU** | D116 requires seamless continuity in the initial release; the brief wants capture at work and organisation at the desk | Decision 2. A-8 drafts both answers |
+| K-2 | **Continuity at FPU** | D116 requires seamless continuity in the initial release; the brief wants capture at work and organisation at the desk | Decision 2; A-8 and §5.1 |
 | K-3 | **The service workspace becomes required** | D139 ("permission only, scope not settled") | A-3 |
 | K-4 | **The trial notebook is described in web terms** | D120 (production origin, `gus` database), D109 | A-9: restate for an installed application, without weakening any safeguard. D137 already says the web terms govern only until selection |
 | K-5 | **Handover leaves the device** | D112, D97; Mep DECISION 63 | Decision 6 |
@@ -214,33 +214,88 @@ D139 makes the service workspace a *permission only*. The brief makes it part of
 
 ## 5. Draft amendments (not applied)
 
-Each needs Louis's approval. Wording is a draft.
+Each needs Louis's approval, one by one. Wording is a draft. **Revision 1** refines A-3, A-4, A-5, A-7, A-8, A-9 and A-10 after the independent review, and adds A-13.
 
-**A-1. Purposes (amends B-2, GUS §2).** Gus serves three connected purposes: *Perform* (effective professional work through reliable knowledge, preparation, stock awareness and service), *Understand* (developing culinary knowledge through literature, observation, enquiry and reflection) and *Develop* (applying understanding through experiment, recipe development and better working practice). *Reflect* continues within Understand. The more Gus is used, the less the chef should need to consult it.
+**A-1. Purposes (amends B-2, GUS §2).** Gus serves three connected purposes: *Perform* (effective professional work through reliable knowledge, preparation, stock awareness and service), *Understand* (developing culinary knowledge through literature, observation, enquiry and reflection) and *Develop* (applying understanding through experiment, recipe development and better working practice). Reflection is kept, within Understand and Develop. The more Gus is used, the less the chef should need to consult it.
 
-**A-2. First Professional Use (amends D108, GUS_ROADMAP §1–2; follows D143).** FPU is the first *permanent* release, suitable to become the chef's primary professional notebook. It is built on the permanent foundation, with every durability, recovery, privacy, provenance, disclosure, accessibility and culinary-integrity requirement in force. Its scope is §6 of this document. **The complete agreed scope remains required**, delivered in later releases; a capability outside FPU is *scheduled*, never dropped, and D115 and D116 keep their content. The professional trial (D120) and its approvals apply to FPU.
+**A-2. First Professional Use (amends D108, GUS_ROADMAP §1–2; follows D143).** FPU is the first *permanent* professional release, suitable to become the chef's primary professional notebook. It is built on the permanent foundation, with every durability, recovery, privacy, provenance, disclosure, accessibility and culinary-integrity requirement in force. Its scope is §6. **The complete agreed scope remains required**, delivered in later releases: a capability outside FPU is *scheduled*, never dropped, and D115 and D116 keep their content. Deferring a capability never defers preserving data (A-13). The professional trial (D120) and its approvals apply.
 
-**A-3. Service in FPU (amends D139).** The personal service workspace is part of FPU. It is entered from preparation by one action, never compulsory, and holds called orders and section contributions with every SV, AL and CP requirement. Entering it suspends the chef's active-task timing without stopping process timers, and returning restores the preparation's context. Still excluded: EPOS, kitchen displays, surveillance and business intelligence.
+**A-3. Service in FPU (amends D139).** The personal service workspace is part of FPU. It is entered from preparation by one action, never compulsory, and holds called orders and section contributions with every SV, AL and CP requirement. **Entering service ends the current interval of active preparation time and records an interruption. Process timers continue.** Returning to the preparation *screen* restores its context (position, scaled quantities, progress) but **doesn't by itself resume active time**, because looking isn't working (A-5). No extra interaction is required during service. Still excluded: EPOS, kitchen displays, surveillance and business intelligence.
 
-**A-4. Readiness and replenishment (amends D140; promotes ST-P1).** Stock observations record location and readiness separately: in the section, chilled backup, frozen backup, defrosting, could be produced, unknown. Replenishment may follow rules the chef confirms; no target is required. Checks and collection lists can be organised by location or by dish over the same records. Ingredient checks may be conditional on a preparation being short. Nothing infers safety, thawing or availability from time.
+**A-4. Readiness and replenishment (amends D140; promotes and replaces ST-P1).** What Gus records about an item is kept in separate dimensions, which may coexist and are never collapsed into one state:
 
-**A-5. Production over time (amends D105).** Preparation may be recurring, stock-driven, event-specific or ad hoc, and may deliberately span several working days in stages. Planning uses milestones, deadlines and dependencies the chef sets, and stays advisory. Two kinds of time are kept apart: *the chef's time on a task* (which pauses for interruptions and service) and *a process's time* (curing, chilling, proving, which doesn't). Actual timings are recorded whatever the display shows. Tasks and stages may be marked interruptible.
+| Dimension | Example | Kind |
+| --- | --- | --- |
+| Location | Section fridge; walk-in; freezer | Observed |
+| Physical condition | Frozen; defrosting; chilled | Observed |
+| Quantity | Two tubs; about a third; unknown | Observed: exact, estimated or qualitative |
+| Dates | Made Monday; use by Thursday (from a label) | Observed or recorded |
+| Quality | "Thickening, needs using today" | Observed |
+| Allocation | Kept for Thursday's function | Chef's decision |
+| Readiness | Ready for service; needs finishing; not yet usable | **The chef's assessment** |
+| Required action | Defrost two packs; make more; ask for an order | **The chef's decision**, or a suggestion awaiting it |
+
+**Production potential is not a stock state.** It is an *inference* from ingredient observations and a formulation's yield, shown as an inference with its basis, and never as stock. Observations and inferences stay distinguishable everywhere. Replenishment may follow rules the chef confirms; no target is required. Checks and collection lists can be organised by location or by dish over the same records. Ingredient checks may be conditional on a preparation being short. Nothing infers safety, thawing, quality or availability from elapsed time.
+
+**A-5. Production over time (amends D105).** Preparation may be recurring, stock-driven, event-specific or ad hoc, and may deliberately span several working days in stages. Planning uses milestones, deadlines and dependencies the chef sets, and stays advisory; when a requirement changes (a function moves, the covers change), the affected stages are shown for the chef to revise, never rescheduled silently. **Three things are kept apart:**
+- **Navigation**: which screen is open. It never counts as work.
+- **The chef's active time on a task**: intervals, each begun and ended by something the chef does. Entering service or another task ends an interval. An interval begins again when the chef acts on the task: ticking a step, starting a process timer, or saying "carrying on". If nothing says when work restarted, that time stays *unknown*, never guessed.
+- **A process's time** (curing, chilling, infusing), from durable timestamps, which never pauses for the chef.
+
+Interruptions are kept as history. Actual timings are recorded whatever the display shows. Where elapsed time can't be established, after a reboot or a clock change, it is shown as **uncertain**, never silently wrong (W7.2). Tasks and stages may be marked interruptible.
 
 **A-6. Clarifications, experiments and reasons (amends D106; settles part of O-10).** The Journal gains two record kinds: a **clarification** (a question about an existing instruction, with who answered, when, and the answer) and an **experiment** (an attempt with its formulation, what was varied and the outcome, linked to an investigation if there is one). Adopting a revision may carry an optional *reason*. None of these changes a workplace formulation, and none is compulsory.
 
-**A-7. Literature at FPU (amends D115's timing only; decision 4).** At FPU: bibliographic sources, references with locators, and their links to knowledge. Imported documents, extraction and passages follow in a later release, with every D115 capability kept.
+**A-7. Literature at FPU (amends D115's timing only).** At FPU, a **limited local capability**:
+- bibliographic sources and locators;
+- importing a reference document (PDF or EPUB, DRM-free, permitted) into local storage, keeping the original and its provenance;
+- opening it, at a locator where there is one, from an enquiry or knowledge record it is associated with;
+- documents in backups (complete kind) and restriction like any other record.
 
-**A-8. Continuity at FPU (amends D116's timing only; decision 2).** Either (a) continuity is in FPU, as D116 specifies; or (b) FPU has one authoritative notebook on the tablet, and the Windows application opens the *same* notebook only by a deliberate, checked transfer until continuity follows. (b) keeps D116's content and never offers routine manual transfer as the permanent design.
+Extraction, full-text indexing, passages, advanced annotation and assisted research follow in later releases, with every D115 capability kept. The limited capability is designed so that the later system **adds to it** rather than replacing it: the same source, document and locator records.
 
-**A-9. The authoritative notebook on installed applications (amends D120, D109 after selection).** The trial notebook is created from the verified final Mep backup in the installed application that will be promoted, so promotion keeps the same installation and notebook. Experimental builds and destructive tests use separately identified installations and storage that can never open the authoritative notebook. Application rollback, data recovery and product rollback to Mep stay distinct.
+**A-8. Cross-device working at FPU (amends D116's timing only).** Seamless continuity (D116) may follow FPU **only if** FPU has dependable, bidirectional working between the tablet and Windows: a **checked transfer of editing authority** over the one notebook (§5.1). Otherwise continuity is in FPU. Either way, D116's content and the continuity architecture (D121's change metadata) are unchanged, and nothing built for transfer is thrown away when continuity arrives.
 
-**A-10. Assembly guidance (new).** Assembly specifications are ordered stages with optional stage and finished photographs. Guidance can be reduced as the chef becomes proficient, by the chef's choice, per dish. Reduced guidance never hides safety-critical content: allergy boundaries on the serving, and anything the specification marks as critical. **A specification that changes since the chef reduced its guidance is shown in full, with the change marked**, until the chef reduces it again. Ticking stages is optional and never needed to record a plate done.
+**A-9. The authoritative notebook on installed applications (amends D120, D109 after selection).** The trial notebook is created from the verified final Mep backup, in the installed application that will be promoted, so later releases keep the same installation and notebook. **Updates never replace the notebook**: each new version upgrades it in place, after a rehearsal on a copy, with an automatic pre-upgrade backup and the refusal of newer notebooks by older builds (D136). Experimental builds and destructive tests use separately identified installations and storage that can never open the authoritative notebook. Application rollback, data recovery and product rollback to Mep stay distinct.
 
-**A-11. Sources holding many things, and imported collections (new; extends D111, D114, D117).** One original (a photograph of a notebook page, an imported note, a document) may give rise to several interpreted items: formulations, assembly specifications, practices, observations. Each points back to the same original and to the part it came from. Probable repeats are suggested, never merged. Neither later date nor position in a source establishes authority. Collections exported from other applications as text and images can be imported, keeping originals, dates and provenance, and the imported material stays usable before it is interpreted. No direct integration with another application is built.
+**A-10. Assembly guidance (new).** Assembly specifications are ordered stages with optional stage and finished photographs. Guidance can be reduced as the chef becomes proficient, by the chef's choice, per dish. Reduced guidance never hides safety-critical content: allergy boundaries on the serving, and anything the specification marks as critical, shown **independently of any preference**. Whether a change cancels a reduced-guidance preference follows D128's existing choice at adoption:
+- a **revision** (the specification changed) shows it in full, with the change marked, until the chef reduces it again;
+- a **correction** (it was recorded wrongly, such as a spelling) doesn't, **unless** it touches safety-critical content, which is always shown.
 
-**A-12. Handover (new; decision 6).** A handover is an editable draft built from completed, outstanding and deliberately deferred work. Sending or printing it is a disclosure: it passes the actual-payload check (D112) for its purpose, and its workplace material is shown before it leaves.
+Ticking stages is optional and never needed to record a plate done.
 
-**Consequent edits**, once approved: `PROFESSIONAL_REQUIREMENTS.md` (promote ST-P1; add the new rows from §3 as R); `GUS_ROADMAP.md` §1, §2, §5, §8, §11; `GUS.md` §2 note; the register's §5 (new open questions from §10).
+**A-11. Sources holding many things, and imported collections (new; extends D111, D114, D117).** One original (a photograph of a notebook page, an imported note, a document) may give rise to several interpreted items: formulations, assembly specifications, practices, observations. Each points back to the same original and to the part it came from. Probable repeats are suggested, never merged. Neither later date nor position in a source establishes authority. Collections exported from other applications as text and images can be imported, keeping originals and provenance. **An unknown date is recorded as unknown**, never replaced by the import date. The import is resumable: an interruption leaves what was imported complete and identified, and nothing half-written. Imported material stays usable before it is interpreted, and is searchable by its text, title and description. No direct integration with another application is built.
+
+**A-12. Handover (new).** A handover is an editable draft built from completed, outstanding and deliberately deferred work, including **ingredient requests**. Sending or printing it is an external disclosure under the existing purpose-specific safeguards (D97, D112): the actual payload is checked for that purpose, workplace material is shown before it leaves, and what may not leave isn't sent.
+
+**A-13. Preserving data whose features are deferred (new; extends D117).** Every Mep record is accounted for at import, whether or not Gus has its feature at FPU: *mapped*, *mapped with uncertainty*, *legacy*, *intentionally omitted* (with the reason), or *blocking*. **Legacy** records (for example costing, supplier prices, waste, order history, checklist runs) keep their content, provenance, original ids and relationships, are readable in a *From Mep* area, travel in every complete backup, and are mapped into their Gus feature later **from the preserved legacy record**, never by re-importing Mep. The import report lists everything unsupported or uncertain. Nothing is omitted silently, and no history is invented.
+
+### 5.1 The checked transfer of editing authority (A-8)
+
+**One notebook, one writer.** At any moment exactly one device holds *editing authority*. The other keeps a **read-only copy** marked with the transfer it came from, so it stays useful for consultation and never edits by accident.
+
+| Step | What happens |
+| --- | --- |
+| **Hand over** | On the device with authority, Louis taps *Hand over to the desk* (or *to the tablet*). Gus writes a transfer package: the notebook's changes since the last transfer, the transfer number *n*, the notebook's identity and version vector (D121), and a manifest with hashes (D118). From that moment this device is **read-only, awaiting confirmation**. Nothing is deleted |
+| **Carry** | By a local route that needs no external service: a USB cable or a folder both devices can reach. A cloud folder would be an external service needing its own approval (D97) and encryption |
+| **Receive** | The other device checks: the same notebook; number *n* follows its own last; every hash; schema compatibility; that its own state is an ancestor of the package (version vectors). Only then does it apply the changes, in one transaction, and take authority. Restriction is carried, never loosened (D112) |
+| **Confirm** | The receiving device shows a short confirmation code. Entering it, or the next package arriving, releases the waiting device's copy to the new state |
+
+**Failures**
+
+| Case | Behaviour |
+| --- | --- |
+| Interrupted transfer | Nothing applies until every hash checks. Authority stays with the sender |
+| Lost package | The sender can **take authority back** deliberately. That raises the number, so the lost package is refused if it turns up |
+| Stale copy | A package based on an older state is refused, with an explanation. Nothing is overwritten |
+| Both devices edited (after a take-back and a late package) | Detected by the version vectors. **Nothing is combined automatically**: both states are kept, and the chef chooses, as in D133 |
+| Device lost or broken | The other device's last confirmed state, plus backups. Recovery uses the existing backup path |
+
+**Daily practicality.** About two hand-overs a day (tablet to desk in the evening, back in the morning), each under a minute. *To verify in F9.*
+
+**Why not backup and restore**: restore replaces a notebook and could overwrite work. Transfer applies changes only onto a known ancestor, checks authority and refuses anything stale.
+
+**Continuity later** replaces the *carry* step and the single-writer rule with D116's mechanism. The packages, version vectors and checks are reused.
 
 ## 6. Proposed FPU scope
 
@@ -248,138 +303,213 @@ FPU is the smallest *permanent* release that lets Gus become Louis's primary pro
 
 | Area | In FPU | After FPU |
 | --- | --- | --- |
-| Foundation | Native foundation for both platforms; storage, integrity, backup format v1, recovery, restriction, change metadata (D121) | iOS and iPadOS (D144, D145) |
-| Library | Everything accepted in S1 to S2.1; search; menus with dish lines; ingredients and products; techniques and reference notes as *records* | Concepts, subjects and collections beyond what search needs |
-| Capture | Text, photo, dictation, audio on the tablet; original evidence; Inbox; association; interpretation into drafts; sources holding many items; collection import (A-11) | iPhone capture (D144); handwriting recognition; AI interpretation |
-| Enquiry | Journal kinds, clarifications, experiments, investigations, reasons for revisions (A-6); source references | Imported literature documents (decision 4) |
-| Readiness | Locations, readiness states, observations, checks and collection lists, conditional checks, confirmed rules (A-4) | Orders to suppliers |
-| Production | Sheet, quick add, working recipe, advisory Plan, two kinds of timer, multi-day and staged production, interruptions (A-5) | Advanced scheduling |
-| Service | Service workspace with prep integration (A-3); section contributions; allergy boundaries | Weekly summaries (SH-R1, optional) |
+| Foundation | Native foundation for both platforms; storage, integrity, backup format v1, recovery, restriction, change metadata (D121); non-destructive updates (A-9) | iOS and iPadOS (D144, D145) |
+| Migration | All Mep data accounted for; legacy area (A-13) | Mapping legacy records into their features as they arrive |
+| Library | Everything accepted in S1 to S2.1; search; menus with dish lines; ingredients and products; techniques and reference notes as records | Concepts, subjects and collections beyond what search needs |
+| Capture | Text, photo, dictation, audio on the tablet; quick title, description and association; original evidence; Inbox; interpretation into drafts; sources holding many items; collection import (A-11) | Automatic photograph recognition; iPhone capture (D144); AI interpretation |
+| Enquiry | Journal kinds, clarifications, experiments, investigations, reasons (A-6) | |
+| Literature | Limited local capability (A-7) | Extraction, indexing, passages, assisted research |
+| Readiness | Separate dimensions, observations, checks and collection lists, conditional checks, confirmed rules (A-4); ingredient requests | Supplier administration and orders |
+| Production | Sheet, quick add, working recipe, advisory Plan, active and process time, multi-day and staged production, interruptions (A-5) | Advanced scheduling |
+| Service | Service workspace with preparation integration (A-3); section contributions; allergy boundaries | Weekly summaries (SH-R1, optional) |
 | Assembly | Stages, photographs, diminishing guidance (A-10) | |
-| Closing | Delta reassessment, advance processes, handover (A-12), carry-forward with deferred work | |
+| Closing | Change-only reassessment, advance processes, handover with ingredient requests (A-12), carry-forward with deferred work | |
 | Food safety | Allergens, batches, labels against recorded rules only | |
-| Migration | Mep import of everything FPU uses; legacy area for the rest | Remaining Mep tables before the complete release |
-| Continuity | Decision 2 | Complete continuity (D116) |
+| Cross-device | Checked transfer of editing authority (§5.1), unless continuity is chosen for FPU | Seamless continuity (D116) |
 
-**Deliberately after FPU** (no decision superseded):
-- costing and GP, orders, suppliers' prices, waste;
-- literature documents and extraction;
-- AI providers;
-- Apple Notes integration;
-- forecasting;
-- detailed analytics.
-
-**A judgement for Louis inside decision 3**: whether costing, orders and waste can wait. Mep has them, so their absence is a regression for anyone using them. The brief doesn't mention them.
+**Deliberately after FPU** (no decision superseded): costing and GP; supplier administration; waste analytics; literature extraction and research; AI providers; automatic photograph recognition; Apple Notes integration; forecasting; detailed analytics.
 
 ## 7. Dependency-ordered roadmap
 
-This replaces the order of S3 to S9 for the route to FPU. **S0 to S2.1 stay accepted**: their semantics (quantities, formulations, revisions, adoption, restriction, backup, import) are kept in every case. How much of their *code* is kept depends on the candidate: see §8.
+This replaces the order of S3 to S9 for the route to FPU. **S0 to S2.1 stay accepted**: their semantics (quantities, formulations, revisions, adoption, restriction, backup, import) are kept whatever the candidate. How much of their *code* is kept depends on the candidate (§8).
 
-| Step | Content | Depends on | Ends with |
-| --- | --- | --- | --- |
-| F0 | **Selection and authorisation** (separate process): desktop session, physical tablet, provisional choice | | Explicit authorisation |
-| F1 | **Native foundation**: application shell on both platforms; storage and lifecycle; backup and recovery; restriction; device identity; build provenance (D146) | F0 | Accepted S0–S2 tests pass on the new foundation |
-| F2 | **Library on the foundation**: S1 and S2.1 behaviour; Mep import; menus and dish lines; search (from S4) | F1 | Library journeys on both platforms; real-backup rehearsal |
-| F3 | **Capture and evidence** (S3 with A-11): media, dictation and audio, Inbox, association, interpretation, sources holding many things, collection import | F2 | Capture to draft to adoption |
-| F4 | **Today and production** (S6 with A-5): sheet, working recipe, timers, Plan, multi-day and staged production, interruptions, labels and batches | F2; minimal kitchen and food-safety pieces | Preparation journeys on the tablet |
-| F5 | **Section readiness** (part of S7 with A-4): locations, states, observations, checks, collection lists, rules | F4 | Readiness journeys |
-| F6 | **Service and assembly** (A-3, A-10): orders, servings, allergy boundaries, contributions, prep integration, assembly guidance | F4 (timers, prep context); F2 (menus) | Service journeys, including interruption and restart |
-| F7 | **Closing and handover** (A-12) | F5, F6 | Closing journeys |
-| F8 | **Enquiry** (S5 with A-6): journal kinds, clarifications, experiments, investigations, source references | F3 | Enquiry journeys |
-| F9 | **Continuity or transfer** (decision 2) | F2 onwards | Tablet and desk journeys |
-| F10 | **FPU verification and trial** (S10 for FPU): integrated scenarios (§9), devices, recovery drills, controlled trial | All | Explicit approval to adopt |
-
-F3 and F4 can run in parallel after F2. F8 can move earlier or later without blocking the operational path.
-
-**Checkpoints**: after F2 (foundation and Library), after F6 (operational core) and at F10. The existing rules apply: mandatory stop after each step, the standard report, and escalation for material changes (D119).
-
-## 8. Cost, critical path, risks, ways to shorten the route
-
-### Cost
-
-GUS_ROADMAP §10 forbade total estimates until S0 had established the main constraints. S0 and C2.1 have, so a **range** is given here. It is in *slice units*: one unit is about the work of S2 and S2.1 together, which took about four days of elapsed time including Louis's reviews. **These are planning ranges, not commitments.**
-
-| Step | Units if the accepted code is largely kept | Units if the domain is re-implemented |
+| Step | Content | Depends on |
 | --- | --- | --- |
-| F1 Foundation | 1–2 | 2–3 |
-| F2 Library | 0.5–1 | 2–3 |
-| F3 Capture | 1.5–2.5 | 1.5–2.5 |
-| F4 Today and production | 2–3 | 2–3 |
-| F5 Readiness | 1–1.5 | 1–1.5 |
-| F6 Service and assembly | 2–3 | 2–3 |
-| F7 Closing | 0.5–1 | 0.5–1 |
-| F8 Enquiry | 1–1.5 | 1–1.5 |
-| F9 Continuity | 3–5, or 0.5 for the transfer of A-8 (b) | same |
-| F10 Verification and trial | 1.5–2, plus the trial itself | same |
-| **Total** | **about 11–17 units** with transfer; 14–22 with continuity | **about 14–21** with transfer; 17–26 with continuity |
+| F0 | **Selection and authorisation** (separate): desktop session, physical tablet, provisional choice | |
+| F1 | **Native foundation**: shell on both platforms; storage and lifecycle; backup and recovery; restriction; device identity; non-destructive update path; build provenance (D146) | F0 |
+| F2 | **Library and migration**: S1 and S2.1 behaviour; Mep import with the legacy area (A-13); menus and dish lines; search | F1 |
+| F3 | **Capture and evidence** (S3 with A-11) | F2 |
+| F4 | **Today and production** (S6 with A-5) | F2; minimal kitchen and food-safety pieces |
+| F5 | **Section readiness** (A-4) | F4 |
+| F6 | **Service and assembly** (A-3, A-10) | F4; F2 (menus) |
+| F7 | **Closing and handover** (A-12) | F5, F6 |
+| F8 | **Enquiry and limited literature** (S5 with A-6, A-7) | F3 |
+| F9 | **Checked transfer** (§5.1), or continuity | F2 onwards |
+| F10 | **FPU verification and trial**: scenarios (§9), devices, recovery drills, controlled trial | All |
 
-The left column fits a candidate that keeps TypeScript. That isn't a recommendation: selection stays separate.
+F3 and F4 can run in parallel after F2. Checkpoints after F2, after F6, and at F10, with the existing stop, report and escalation rules (D119).
 
-**Louis's time** is spent mostly at checkpoints and on devices: about an hour or two per step, more for F6 and F10, which need real kitchen use.
+## 8. Cost, critical path, risks
 
-### Critical path
+### 8.1 The unit, and its uncertainty
 
-F0 → F1 → F2 → F4 → F6 → F7 → F10. F9 joins it if continuity is in FPU, and is then the longest single item.
+One **unit** is the implementation work of S2 and S2.1 together. Its elapsed time was about four days, *including* Louis's reviews and physical checks, so it isn't pure implementation.
 
-### Risks
+**Why it's uncertain**: S2 was domain logic and editing on a familiar web stack, built on S1. Later steps differ in kind:
+- native platform work (F1, F9) has more unknowns than S2;
+- service, readiness and assembly (F5, F6) are new design, whose interaction will need iteration after real use;
+- F2 and part of F4 port existing, tested logic, and are more predictable.
+
+**Treat every figure as ±50 %.** They are for comparing options, not for promising dates.
+
+### 8.2 Estimates by step
+
+Implementation in units; *verification* is automated and device testing by the agent; *Louis* is his review and device time. Two columns for implementation: candidate keeps TypeScript (**keep**), or domain re-implemented (**redo**).
+
+| Step | Implementation, keep | Implementation, redo | Verification | Louis | External dependency |
+| --- | --- | --- | --- | --- | --- |
+| F1 Foundation | 1–2 | 2–3 | 0.5 | 2–3 h | Selection (F0) |
+| F2 Library and migration | 1–1.5 | 2.5–3.5 | 0.5 | 2 h | A verified final Mep backup for the rehearsal |
+| F3 Capture | 1.5–2 | 1.5–2 | 0.5 | 2 h | The tablet (camera, microphone) |
+| F4 Today and production | 2–2.5 | 2–2.5 | 0.5 | 3 h | The tablet |
+| F5 Readiness | 1–1.5 | 1–1.5 | 0.25 | 2 h | |
+| F6 Service and assembly | 2–2.5 | 2–2.5 | 0.5 | 4–6 h, some in the kitchen | Permission to use the tablet at work (EV-Q1) |
+| F7 Closing and handover | 0.5–1 | 0.5–1 | 0.25 | 1 h | |
+| F8 Enquiry and limited literature | 1.5–2 | 1.5–2 | 0.25 | 2 h | |
+| F9 Checked transfer | 1.5–2 | 1.5–2 | 0.5 | 2 h | |
+| F9 *instead*: continuity | *3–5* | *3–5* | *1* | *3 h* | *An external service, approved (D97)* |
+| F10 Verification and trial | — | — | 1.5–2 | 6–10 h, then the trial | Explicit approval |
+
+**Totals** (steps added; ranges added end to end):
+
+| | Keep | Redo |
+| --- | --- | --- |
+| Implementation, with checked transfer | 12–17 | 14.5–20 |
+| Verification | 5.25–5.75 | same |
+| **Agent work, with transfer** | **about 17–23** | **about 20–26** |
+| With continuity instead of transfer | add about 2–3.5 | same |
+| Louis | about 26–33 hours, plus the trial | same |
+
+### 8.3 Elapsed time
+
+Elapsed time is longer than work, for three reasons. Every step stops for Louis's review (D119). Some steps wait for something outside the work. And two steps can overlap only after F2. With one agent working in sessions, and reviews taking a few days each:
+
+| Stage | Elapsed, roughly |
+| --- | --- |
+| Selection (F0) | Waits for the desktop session and the tablet owner |
+| F1 to F2 | 3–5 weeks |
+| F3 to F7 | 6–10 weeks, with F3 alongside F4 |
+| F8, F9 | 2–4 weeks, partly alongside |
+| F10 before the trial | 1–2 weeks |
+| **Total, after selection** | **about 3 to 5 months**, then the trial |
+
+**Critical path**: F0 → F1 → F2 → F4 → F6 → F7 → F10. Continuity instead of transfer would make F9 the longest item.
+
+### 8.4 Risks
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
-| Selection takes longer than expected | Everything waits | The desktop session and tablet permission are the only open inputs |
-| Continuity in FPU | Longest and least certain item; needs an external service approved | Decision 2 |
-| Service and preparation integration is new design | Interaction errors at the worst moment | Design and test F6 with synthetic service journeys before kitchen use (§9, S-4 and S-5) |
-| Background timers and alerts on Android | A process reminder missed while in service | Keep the app in front during service; verify on the physical tablet; never promise alerts not shown |
+| Selection takes longer | Everything waits | The desktop session and tablet permission are the only open inputs |
+| Checked transfer proves awkward daily | Desk organisation unused | Verify the daily cycle early in F9; continuity stays required and next |
+| Service and preparation integration is new design | Errors at the worst moment | Synthetic service journeys before any kitchen use (S-4, S-5) |
+| Background alerts on Android | A process reminder missed | The app stays in front in service; verified on the tablet; limits stated honestly |
 | Collection import meets odd formats | Stalls F3 | Plain text and common images first; the rest kept as unread originals |
-| Scope grows during the design of new areas | Delay | Each new area starts from its amendment only; D119 escalation |
-| The tablet in the kitchen (EV-Q1) | FPU's operational half unusable | Ask permission early; phone fallback isn't in FPU (iOS follows) |
+| Scope grows in new areas | Delay | Each area starts from its amendment; D119 escalation |
+| Tablet not permitted at work (EV-Q1) | FPU's operational half unusable | Ask early |
+| Updates on a live notebook (A-9) | Data at risk on every release | Rehearsal on a copy, pre-upgrade backup, refusal of newer notebooks (D136) |
 
-### Ways to shorten the route
+### 8.5 Ways to shorten the route
 
-1. **Keep the accepted domain code**, if the chosen candidate allows it. This is the biggest single saving (about 3 units).
-2. **Transfer instead of continuity at FPU** (decision 2, option b): saves about 3–4 units, at a cost in convenience.
-3. **Defer costing, orders and waste** (decision 3): saves about 1–2 units.
-4. **Port Mep's working logic** rather than redesign it: the scheduler, prep progress, learned timings, par top-up, checklists and labels already have tests.
-5. **Text-only search of captures at FPU** (decision 5): saves on-device recognition work.
-6. **Extend the Mep importer** accepted in S1 (culinary records) to the other tables FPU uses, rather than writing a new one.
+1. **Keep the accepted domain code**, if the chosen candidate allows it: about 2.5–3 units.
+2. **Checked transfer instead of continuity at FPU**: about 2–3.5 units, and no external service at FPU.
+3. **Defer costing, GP, supplier administration and waste**: about 1–2 units.
+4. **Port Mep's working logic**: scheduler, prep progress, learned timings, par top-up, checklists and labels already have tests.
+5. **Extend the accepted Mep importer** rather than write a new one.
+6. **A staged permanent release** (§11).
 
 ## 9. Integrated acceptance scenarios
 
-Synthetic: an invented brasserie, *The Lantern*, with a larder section. Each scenario runs automated **and** on the devices, and is repeated after a forced restart at the marked point (†).
+Synthetic: an invented brasserie, *The Lantern*, with a larder section. Each runs automated **and** on the devices. (†) marks a forced restart at that point, repeated as a separate run. **These supplement GUS_ROADMAP §8 and every existing acceptance requirement; none is replaced.**
 
-**S-1. Capture at work, organised at the desk.** At 10:05 Louis photographs a notebook page holding two recipes and a plating note, and dictates "pickled shallots: chef says 24 h minimum". On Windows that evening, the page yields three items: a formulation draft for *pickled shallots*, one for *herb oil*, and an assembly note for *smoked mackerel starter*. Each points to its part of the photograph. A second photograph of the same recipe is suggested as a probable repeat; both are kept. Nothing is adopted until Louis adopts it. (†) after the photograph, and mid-interpretation.
+**S-1. Capture at work, organised at the desk.** At 10:05 Louis photographs a notebook page holding two recipes and a plating note, titles it "page 12" and dictates "pickled shallots: chef says 24 h minimum". In the evening, after a hand-over to the desk (S-10), the page yields three items: drafts for *pickled shallots* and *herb oil*, and an assembly note for *smoked mackerel starter*, each pointing to its part of the photograph. A second photograph of the same recipe is suggested as a probable repeat; both are kept. Nothing is adopted until Louis adopts it. (†) after the photograph, and mid-interpretation.
 
-**S-2. A morning check.** Opening the readiness check, walking order is: section fridge, walk-in, freezer. *Herb oil*: about a third of a tub (estimated), "use today". *Pickled shallots*: none in the section, two tubs chilled. *Mackerel pâté*: one portion short of the confirmed rule, so the check asks about its ingredients. The collection list says "walk-in: two tubs of shallots". Nothing is shown as safe, available or a balance. (†) mid-check.
+**S-2. Observations kept apart from assessments.** In walking order (section fridge, walk-in, freezer), Louis records *herb oil*: about a third of a tub, estimated, quality "use today". *Pickled shallots*: none in the section; two tubs chilled in the walk-in, made Monday. Two packs of *mackerel* frozen, one allocated to Thursday. He assesses the herb oil as *ready for service*; Gus shows that as his assessment, separately from the observations. *Mackerel pâté* is below his confirmed rule, so Gus asks about its ingredients, and shows "could make about 12 portions" **as an inference** from them, never as stock. The collection list says "walk-in: two tubs of shallots". Nothing is shown as safe or as a balance. (†) mid-check.
 
-**S-3. A three-day cure.** On Monday, Louis starts a cure due for Thursday's function. Stage 1 is done on Monday, a process timer runs for 48 h, and Wednesday's sheet shows stage 2 with its deadline. On Wednesday the timer has expired and draws attention, but nothing says it's ready. (†) across days, and after the tablet restarts.
+**S-3. A three-day cure, and a change.** On Monday, Louis starts a cure for Thursday's function. Stage 1 is done; a 48-hour process timer runs. On Tuesday the function moves to Friday and its covers rise. Gus shows the affected stages and the larger quantity **for Louis to revise**, and changes nothing by itself. Wednesday's sheet shows stage 2 with its revised deadline. When the timer expires it draws attention, but says nothing about readiness. (†) across days, and after the tablet restarts.
 
-**S-4. Service interrupts preparation.** At 12:10 Louis is at step 4 of *herb oil*, scaled ×2, with a 6-minute infusion running. Three starters are called. One tap enters service. His task time pauses; the infusion keeps counting. He enters the order: one serving "no dairy". The serving carries its allergy boundary through preparation. Two more orders arrive while he plates. He returns: step 4, ×2, the infusion showing 1 minute left. (†) between orders, and with a part-entered order.
+**S-4. Service interrupts preparation.** At 12:10 Louis is at step 4 of *herb oil*, scaled ×2, with a 6-minute infusion running. Three starters are called. One tap enters service. His active interval on the herb oil ends and an interruption is recorded; the infusion keeps counting. He enters the order, one serving "no dairy", whose boundary stays with that serving throughout. Two more orders arrive while he plates. Afterwards he opens the herb oil screen: step 4, ×2, infusion with 1 minute left. **His active time doesn't restart** until he ticks the step at 12:31; the time between 12:24, when the last plate went, and 12:31 is shown as *unknown*, not counted. (†) between orders, and with a part-entered order.
 
-**S-5. Assembly guidance.** Louis has reduced guidance for *smoked mackerel starter* to reminders. The house changes the garnish. The next time he opens it, the full specification shows with the change marked. A "no dairy" serving shows its boundary even in reminder mode. Recording the plate as done needs no ticks.
+**S-5. Assembly: correction versus revision.** Louis has reduced guidance for *smoked mackerel starter* to reminders. Someone corrects a misspelt garnish and adopts it as a *correction*: his reminders stay. Then the house changes the garnish, adopted as a *revision*: the next time he opens it, the full specification shows with the change marked. A "no dairy" serving shows its boundary in every mode. Recording the plate done needs no ticks.
 
-**S-6. A clarification and an experiment.** Louis records a clarification: "Shallots: 24 h minimum? Asked sous chef, Tues: 'at least 24 h, 48 is better'." Separately, he starts an experiment with a lower-sugar pickle as a personal formulation, linked to an investigation. Service still uses the house formulation throughout. When he later adopts a revision of his own formulation, he writes a reason.
+**S-6. Enquiry with literature.** Louis records a clarification: "Shallots: 24 h minimum? Asked sous chef, Tues: 'at least 24 h, 48 is better'." He starts an investigation into pickling time, links a reference book he has imported as a PDF, and opens it at page 112 from the investigation. Separately, an experiment with a lower-sugar pickle runs as a personal formulation. Service uses the house formulation throughout. When he adopts a revision of his own formulation, he writes a reason. The PDF is in the next complete backup.
 
-**S-7. Closing and handover.** After service, Louis reassesses only what changed: herb oil used, shallots moved to the section. He marks one item deliberately deferred and moves two packs to defrost, with no time set as "ready". Gus drafts a handover: done, outstanding, deferred, defrosting. He edits it and shares it as text, seeing what workplace material it contains before it leaves.
+**S-7. Handover: permitted and restricted.** After service, Louis reassesses only what changed, marks one item deliberately deferred, adds two ingredient requests, and moves two packs to defrost with no time set as "ready". Gus drafts a handover. He adds a line copied from a *personal* formulation note. On *Share*, Gus shows the workplace material the handover contains, and identifies the personal note as personal material in an external disclosure; Louis removes it, and the handover leaves as text. A second handover containing only operational records leaves after the ordinary check.
 
-**S-8. Recovery.** The tablet loses power mid-service. On restart: tickets, servings, allergy boundaries, part-entered order, prep context and timers are exactly as they were, with elapsed times correct. A backup restored on Windows gives the same notebook. (Plus the existing journey 9 of GUS_ROADMAP §8.)
+**S-8. Recovery, with honest uncertainty.** The tablet loses power mid-service. On restart: tickets, servings, allergy boundaries, part-entered order, preparation context and process timers are exactly as they were. Elapsed times are right within the accepted tolerance (W7.1). Then the clock is changed while the tablet is off: on restart, the affected timers say **uncertain**, never a wrong or negative time (W7.2). A backup restored on Windows gives the same notebook, on a separate test installation.
 
-**S-9. Importing a collection.** A folder of 300 notes and 120 photographs exported from another notes app is imported. Each keeps its original and its date. All typed text is searchable at once; nothing is interpreted automatically; workplace restriction is *unknown* until Louis says otherwise.
+**S-9. An interrupted collection import.** A folder of 300 notes and 120 photographs exported from another app is imported. Half-way, the app is closed. On reopening, the 150 already imported are complete and identified; the import resumes without duplicates. Notes with no date say **date unknown**. All typed text is searchable; nothing is interpreted automatically; restriction is *unknown* until Louis says otherwise.
 
-**Existing journeys stand**: GUS_ROADMAP §8, 1 to 6 and 9, at FPU; 7 and 8 when literature and continuity arrive.
+**S-10. A complete day of transfer.** The tablet holds authority. At 22:00 Louis hands over to the desk by USB; the tablet becomes read-only and still shows recipes. On the desk he interprets S-1's page and adopts two drafts. At 08:00 he hands back; the tablet shows the adopted formulations, and the desk becomes read-only. Then, separately: a package interrupted half-way is refused and authority stays put; a stale package from the day before is refused with an explanation; after a deliberate take-back, a late package is refused; and a staged conflict, with both devices edited, keeps both states for Louis to choose. Restriction on every record is unchanged.
+
+**S-11. An update that keeps the notebook.** With the trial notebook in use, a new version is installed. Gus rehearses the upgrade on a copy, makes a backup, upgrades in place, and opens the same notebook with every record, draft, timer and legacy record intact. An older build then refuses the upgraded notebook with an understandable message (D136).
 
 ## 10. Decisions needed from Louis
 
-Seven, in order of their effect on the roadmap. Each has a recommendation.
+The review's seven recommendations, plus one, each needing Louis's explicit approval. None is applied until he gives it.
 
-| # | Decision | Options | Recommendation |
-| --- | --- | --- | --- |
-| 1 | **Adopt FPU as the first permanent release, with the scope in §6** (A-2) | Yes; or keep the complete scope as the first release | **Yes**. It's what D143 anticipated, and no requirement is dropped |
-| 2 | **Continuity at FPU** (A-8) | (a) Continuity in FPU; (b) one authoritative notebook on the tablet, with deliberate checked transfer to Windows until continuity follows | **(b)**, if desk organisation can wait for a transfer. It saves the longest item and needs no external service at FPU. *Choose (a) if working at the desk and on the tablet on the same day matters from the start* |
-| 3 | **Costing, orders and waste after FPU** | After; or in FPU | **After**, unless you use them weekly now |
-| 4 | **Literature at FPU**: references and locators only (A-7) | References only; or imported documents too | **References only** |
-| 5 | **Searching photographed text at FPU** | Typed text and dictation only; or on-device text recognition of photographs too | **Typed and dictated only**, with recognition later. *Choose recognition if most of what you capture is photographs of writing* |
-| 6 | **Handover to people outside Gus** (A-12) | Share or print after a disclosure check; or keep handover inside Gus | **Share or print after the check**. A handover to the next shift is the workplace's own material going to its own staff, but the check still shows what leaves |
-| 7 | **The purposes Perform, Understand, Develop** (A-1) | Adopt; or keep Work, Understand, Reflect | **Adopt** |
+| # | Decision | Review's and this document's recommendation |
+| --- | --- | --- |
+| 1 | FPU as the first permanent professional release (A-2) | **Adopt** |
+| 2 | Seamless continuity after FPU (A-8) | **Defer, only if** the checked transfer in §5.1 gives dependable bidirectional working; otherwise continuity is in FPU |
+| 3 | Costing, GP, supplier administration and waste analytics | **Defer**; keep ordinary ingredient requests and include them in handovers |
+| 4 | Literature at FPU (A-7) | **The limited local capability**, distinct from extraction, indexing and research |
+| 5 | Automatic photograph recognition | **Defer**, provided captures can be titled, described, associated, searched by their text and interpreted by hand quickly |
+| 6 | External handovers (A-12) | **Permit**, under the existing purpose-specific disclosure safeguards |
+| 7 | Purposes (A-1) | **Adopt** Perform, Understand, Develop, keeping reflection within them |
+| 8 | **A staged permanent release** (§11) | **Adopt**, with the conditions in §11 |
 
-**Left for slice preparation**, not for Louis now: the three assembly modes; service layout (SV-P2); readiness states' exact names; collection-list ordering; what counts as safety-critical beyond allergy boundaries (proposed in F6 preparation).
+**Left for step preparation**: the assembly modes; service layout (SV-P2); the names of readiness assessments; collection-list ordering; what counts as safety-critical beyond allergy boundaries.
 
-**Already open, unchanged**: SV-Q1 to Q3, SB-Q1 to Q2, AL-Q1, SH-Q1, CL-Q1, EV-Q1 (tablet permission at work).
+**Already open, unchanged**: SV-Q1 to Q3, SB-Q1 to Q2, AL-Q1, SH-Q1, CL-Q1, EV-Q1.
+
+## 11. A staged permanent release
+
+**The question**: would an earlier permanent release, the **Notebook release**, give Louis professional value sooner, with operational and enquiry capabilities following as non-destructive updates to the same notebook?
+
+**Notebook release**: F1, F2, F3 and F9 (foundations, migration, Library, scaling, search, capture, checked transfer), then a shortened F10. **FPU** follows as updates adding F4 to F8. One architecture, one authoritative notebook throughout. Not a transitional application, and not a Mep release.
+
+| | Single FPU | Staged |
+| --- | --- | --- |
+| Agent work before first professional value | about 17–23 units | about **8.5–11** (F1, F2, F3, F9 and their verification, plus 1.5 for release verification) |
+| Elapsed before first value, after selection | 3–5 months | about **6–10 weeks** |
+| Total agent work to FPU | 17–23 | **about 19–25**: a second verification and trial, and an upgrade rehearsal per release |
+| Louis's extra time | | about 6–8 hours: a second trial start and its review |
+| Migration | Once | **Once.** The trial notebook is created at the Notebook release; FPU upgrades it in place (A-9). Mep's operational records wait in the legacy area until their features arrive (A-13) |
+
+**What value comes sooner**: rapid retrieval of house formulations with correct scaling; capture at work; organisation at the desk; search across the whole library. These are daily needs, and the brief's first two areas.
+
+**What doesn't**: preparation sheets, timers, service, readiness and handover stay on paper until FPU. Mep isn't resumed (D143).
+
+**Risks it adds**
+
+| Risk | Assessment |
+| --- | --- |
+| Every later step updates a live notebook | **The largest.** It is the same discipline FPU needs after its own release, met earlier: A-9's rehearsal, backup and refusal, plus S-11 at every release. Not duplicated work, but more often exercised |
+| Operational design later has to fit a notebook already in use | Small. Operational records are new tables; the culinary core they read is already accepted |
+| Two trials | Adds Louis's time, not risk: the second trial is the FPU trial |
+| Pressure to stay on the Notebook release | Managed by keeping FPU's scope unchanged and scheduled |
+| Paper and Gus side by side for operations | Acceptable; it's today's situation without Mep |
+
+**Duplicated effort**: little. Nothing is built twice. The extra cost is a second verification round and upgrade rehearsals, about 2 units.
+
+**Recommendation: adopt the staged release**, on three conditions:
+1. The Notebook release meets **every** foundational requirement: durability, recovery, backup, restriction, migration with A-13, accessibility and the non-destructive update path proven by S-11.
+2. Its checked transfer passes S-10 in daily use before release.
+3. FPU's scope, decisions and acceptance are unchanged by staging.
+
+**If any condition can't be met** without disproportionate cost, recommend against staging and keep the single FPU.
+
+## 12. Answers to the review
+
+| Review point | Where |
+| --- | --- |
+| Timing: navigation versus physical activity | A-3, A-5; S-4 |
+| Readiness dimensions; production potential as inference | A-4; S-2 |
+| Limited literature, estimated separately | A-7; F8 in §8.2; S-6 |
+| Complete tablet-to-Windows-to-tablet workflow | §5.1; S-10 |
+| Migration of data whose features are deferred | A-13; S-11 |
+| Assembly corrections versus revisions | A-10 (through D128); S-5 |
+| Estimates reconciled; effort types separated; the unit's uncertainty | §8.1–8.3 |
+| Incremental adoption | §11 |
+| Scenarios: the ten listed | S-2 to S-11 |
+| Correction to revision 0 | Its first total (11–17 units) didn't match its own rows (11.5–18). §8.2 replaces all of revision 0's figures |
