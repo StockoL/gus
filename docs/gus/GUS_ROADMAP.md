@@ -5,7 +5,7 @@
 
 Part of `docs/gus/`.
 
-> **Releases (D148–D155, 10 Dec 2026)**: Gus is adopted in permanent stages on one architecture and one authoritative notebook: the **Notebook release** (first permanent professional adoption), then **FPU** (the first complete professional working environment), then the **complete agreed scope** (§2.1). The route to FPU is §5a. Detail and rationale: `FPU_RECONCILIATION.md` (revision 2).
+> **Releases (D148–D156, 10 Dec 2026)**: Gus is adopted in permanent stages on one architecture and one authoritative notebook: the **Notebook release** (first permanent professional adoption), then **FPU** (the first complete professional working environment), then the **complete agreed scope** (§2.1). The route to FPU is §5a. Detail and rationale: `FPU_RECONCILIATION.md` (revision 2).
 >
 > **Platform order (D144–D145, 8 Dec 2026)**: Windows and Android first. Wherever this roadmap asks for iOS or iPadOS, that requirement stands, **iPhone capture included**, but may be met after First Professional Use. macOS, Linux and browser delivery are deferred. What First Professional Use includes is settled after selection (D143).
 
@@ -51,7 +51,7 @@ Proportionate boundaries for these are defined now. No speculative infrastructur
 | Migration | Every Mep record accounted for; legacy area (D152) | | Legacy records mapped into their features as they arrive, never by re-import |
 | Library core and knowledge | Accepted S1–S2.1 behaviour; menus and dish lines; ingredients, products; search | Techniques and reference notes as records | Concepts, subjects, collections beyond what search needs; workplace practices in full |
 | Capture | Text, photo, dictation, audio on the tablet; titles, descriptions, association; originals; Inbox; manual interpretation; collection import | | Automatic photograph recognition (D154); iPhone capture (D144) |
-| Reflection and enquiry | | Journal, clarifications, experiments, investigations, reasons (F8; possibly the first update) | |
+| Reflection and enquiry | | Journal, clarifications, experiments, investigations, reasons (F8: the first update, D156) | |
 | Literature | | Limited local PDF and EPUB (D153) | Extraction, indexing, passages, annotation, assisted research (D115) |
 | Work | | Sheets, working recipes, advisory Plan, active and process time, multi-day production, service with assembly guidance, closing and handover (D155) | Advanced scheduling |
 | Kitchen | | Readiness and observations, ingredient requests, allergens, batches, labels | Costing and GP, supplier administration, waste (D152) |
@@ -242,9 +242,9 @@ Provisionally before S3, because capture, notifications and timers are where nat
 | F1 | Native foundation, update path, build provenance | S0 | F0 | Notebook |
 | F2 | Library and migration with the legacy area; menus; search | S1, S2, S4 (search) | F1 | Notebook |
 | F3 | Capture and evidence | S3 | F2 | Notebook |
-| F9 | Checked transfer of editing authority; *feasibility investigated during F1–F2* | S9 (in part) | F2 | Notebook |
+| F9 | Checked transfer of editing authority; *feasibility investigated during F1–F2, to reduce release risk* | S9 (in part) | F2 | Notebook |
 | — | **Notebook release**: verification, acceptance, adoption | S10 | F1–F3, F9 | |
-| F8 | Enquiry and limited literature (first update if approved: decision 9) | S5, S8 (in part) | F3 | Update |
+| F8 | Enquiry and limited literature: **the first permanent update** (D156) | S5, S8 (in part) | F3 | Update |
 | F4 | Today and production | S6 | F2 | Update |
 | F5 | Section readiness | S7 (in part) | F4 | Update |
 | F6 | Service and assembly | | F4, F2 | Update |
@@ -626,7 +626,7 @@ This keeps requirements from disappearing during reconstruction. Status values:
 | §104 Interface language | — | Each slice | Planned | |
 | §114 Migration and preservation | D117 | S1–S7 (C3), S10 | In progress | S1: the culinary part of the importer, staged, verified and recoverable (`importMepBackup.test.ts`); 14 schema fixtures (`fixtures.test.ts`); semantic checks against Mep's own answers (`semantic.test.ts`); local real-backup rehearsal passing with no blocking items. Everything else kept as named temporary legacy |
 | §2 Purposes: Perform, Understand, Develop | D148 | All | Planned | |
-| FPU brief: releases, transfer, deferrals, handover | D149–D155 | §5a | Planned | `FPU_RECONCILIATION.md` |
+| FPU brief: releases, transfer, deferrals, handover, enquiry first | D149–D156 | §5a | Planned | `FPU_RECONCILIATION.md` |
 | §116–119 Slices, testing, acceptance, release | D108, D119, D120, D150 | All | In progress | C0 complete with the backup waiver (§3); S0 report `reports/C1.md`; CI `gus-ci.yml` |
 
 ## 12. Relationship to Mep's process

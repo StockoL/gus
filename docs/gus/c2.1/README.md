@@ -60,7 +60,7 @@
 
 **Next**: Louis's desktop session; the tablet owner's permission, then dates. *No more experiments are authorised meanwhile.*
 
-**Product direction, 10 Dec 2026**: First Professional Use and a staged permanent release are approved (D148–D155; `../FPU_RECONCILIATION.md`). Technology selection is unchanged and still separate; no saving in those estimates may waive a selection requirement.
+**Product direction, 10 Dec 2026**: First Professional Use and a staged permanent release are approved (D148–D156; `../FPU_RECONCILIATION.md`). Technology selection is unchanged and still separate; no saving in those estimates may waive a selection requirement.
 
 ## Unresolved items
 

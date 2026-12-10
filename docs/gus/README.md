@@ -28,7 +28,7 @@ The directive records the outcome of those reviews. These documents have been re
 | `docs/gus/HOSTING_OPTIONS.md` | Hosting comparison and recommendation (C0 step 8) | Cloudflare Pages approved for testing (O-13); production open (O-1) |
 | `docs/gus/GUS_BACKUP_FORMAT.md` | The backup format, version 1 (D118) | Format contract; the code follows it |
 | `docs/gus/PROFESSIONAL_REQUIREMENTS.md` | Professional section and service requirements (C2.1) | Canonical requirements; accepted as a basis for design (D139, D140), not approved to build |
-| `docs/gus/FPU_RECONCILIATION.md` | First Professional Use: reconciliation, draft amendments, scope and route, revision 2 (10 Dec 2026) | **Decisions approved** (D148–D155); amendments accepted in principle (O-14) |
+| `docs/gus/FPU_RECONCILIATION.md` | First Professional Use: reconciliation, draft amendments, scope and route, revision 3, final (10 Dec 2026) | **Closed.** Decisions approved (D148–D156); amendments accepted in principle (O-14) |
 | `docs/gus/c2.1/` | Technology reassessment: plan, progress, evidence | Start at `c2.1/README.md`; evidence, not decisions |
 | `docs/gus/DEVICE_CHECKS.md` | Device checklist and results (GUS_ROADMAP §6) | Run at each checkpoint |
 | `docs/gus/feasibility/` | S0 investigations: continuity, literature, backup streaming; desk measurements | Evidence, not decisions |

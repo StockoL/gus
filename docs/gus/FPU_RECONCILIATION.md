@@ -1,6 +1,6 @@
 # First Professional Use: reconciliation and proposed roadmap
 
-**Status**: revision 2, 10 Dec 2026. **The eight product decisions in §10 are approved by Louis** and recorded as D148–D155. The thirteen amendments in §5 are **accepted in principle**; revision 2 makes the review's targeted corrections. Their canonical wording is settled when the step that needs each is prepared (O-14). No technology is selected; nothing is authorised to build.
+**Status**: revision 3, final, 10 Dec 2026. **The reconciliation is closed.** The nine product decisions in §10 are approved by Louis and recorded as D148–D156. The thirteen amendments in §5 are **accepted in principle**; revisions 2 and 3 make the reviews' corrections. Their canonical wording is settled when the step that needs each is prepared (O-14). No technology is selected; nothing is authorised to build.
 
 **Sources reconciled**: the FPU brief (Louis, 10 Dec 2026); `docs/GUS.md`; `GUS_DECISIONS.md` (to D147); `PROFESSIONAL_REQUIREMENTS.md`; `GUS_ARCHITECTURE.md`; `GUS_ROADMAP.md`; accepted work S0 to S2.1 (`e84e318`) and the C2.1 evidence.
 
@@ -27,11 +27,11 @@
 
 **Most of the brief is already required.** Of 75 requirements, 29 are already decided or required, often in more detail, and 22 extend existing requirements. 21 are genuinely new. The new ones are almost all about **how the work joins up across a shift**: preparation interrupted by service, production spanning days, assembly guidance that diminishes, handover to people who don't use Gus.
 
-**There is one structural conflict.** The approved roadmap makes the first release the *complete* agreed scope, including literature documents, encrypted continuity and full kitchen administration (D108, GUS_ROADMAP §1–2). The brief asks for a First Professional Use that is permanent but **earlier**. D143 already anticipated revisiting this after selection. §5 drafts the amendment; it needs Louis's approval.
+**There was one structural conflict.** The roadmap made the first release the *complete* agreed scope, including literature documents, encrypted continuity and full kitchen administration (D108). The brief asked for permanent professional use **earlier**, as D143 had anticipated. It is resolved by three terms (D149, D150): the **Notebook release** (first permanent adoption), **FPU** (first complete professional working environment) and the **complete agreed scope** (the rest, later).
 
 **The route** (§7–8): after selection, about 17–26 units of agent work and 3 to 5 months elapsed to FPU, depending mostly on the candidate and on whether continuity is in FPU. A **checked transfer of editing authority** (§5.1) can give dependable working between the tablet and Windows without continuity at FPU.
 
-**Approved** (§10): FPU as the first complete professional working environment; a **Notebook release** first, as permanent adoption (§11); a checked transfer of editing authority instead of continuity at FPU, *provided it proves dependable* (§5.1); and five scope decisions. Recorded as D148–D155. **One sequencing decision remains** (decision 9).
+**Approved** (§10): F8 as the first permanent update (D156); FPU as the first complete professional working environment; a **Notebook release** first, as permanent adoption (§11); a checked transfer of editing authority instead of continuity at FPU, *provided it proves dependable* (§5.1); and five scope decisions. Recorded as D148–D156. **The reconciliation is closed.**
 
 ## 2. How to read this
 
@@ -198,7 +198,7 @@ D139 makes the service workspace a *permission only*. The brief makes it part of
 
 | # | Conflict | Decisions | Resolution proposed |
 | --- | --- | --- | --- |
-| K-1 | **FPU is earlier than "the complete agreed scope"** | D108; GUS_ROADMAP §1, §2, §5 ordering "not for early professional adoption"; D115, D116 (literature and continuity "in the initial release") | A-2: define FPU as the first *permanent* release, its scope in §6; the complete scope becomes the target of later releases. **No requirement is dropped**: each is given a release |
+| K-1 | **FPU is earlier than "the complete agreed scope"** | D108; GUS_ROADMAP §1, §2, §5 ordering "not for early professional adoption"; D115, D116 (literature and continuity "in the initial release") | A-2, D149, D150: the Notebook release is the first permanent adoption; FPU the first complete professional working environment (§6); the complete agreed scope follows. **No requirement is dropped**: each is given a release |
 | K-2 | **Continuity at FPU** | D116 requires seamless continuity in the initial release; the brief wants capture at work and organisation at the desk | Decision 2; A-8 and §5.1 |
 | K-3 | **The service workspace becomes required** | D139 ("permission only, scope not settled") | A-3 |
 | K-4 | **The trial notebook is described in web terms** | D120 (production origin, `gus` database), D109 | A-9: restate for an installed application, without weakening any safeguard. D137 already says the web terms govern only until selection |
@@ -212,7 +212,7 @@ D139 makes the service workspace a *permission only*. The brief makes it part of
 
 ## 5. Draft amendments (not applied)
 
-Each needs Louis's approval, one by one. Wording is a draft. **Revision 1** refines A-3, A-4, A-5, A-7, A-8, A-9 and A-10 after the independent review, and adds A-13.
+**All thirteen are accepted in principle** (10 Dec 2026). Those recorded as decisions are A-1 (D148), A-2 (D149, D150), A-7 (D153), A-8 (D151), A-12 (D155) and A-13 (D152). The canonical wording of the rest is settled when the step that needs each is prepared (O-14). Revision 1 refined A-3, A-4, A-5, A-7, A-8, A-9 and A-10 and added A-13; revisions 2 and 3 corrected A-2, A-5, A-8 and A-10.
 
 **A-1. Purposes (amends B-2, GUS §2).** Gus serves three connected purposes: *Perform* (effective professional work through reliable knowledge, preparation, stock awareness and service), *Understand* (developing culinary knowledge through literature, observation, enquiry and reflection) and *Develop* (applying understanding through experiment, recipe development and better working practice). Reflection is kept, within Understand and Develop. The more Gus is used, the less the chef should need to consult it.
 
@@ -270,7 +270,7 @@ Ticking stages is optional and never needed to record a plate done.
 
 ### 5.1 Cross-device working without continuity (A-8)
 
-*Revision 2.* Revision 1 claimed that taking authority back made a delayed package harmless. **That was wrong**: a device that is offline can't know that the other has taken authority back, so it may accept the earlier package and edit. A transfer number advanced on one device invalidates nothing on another. The design below therefore **aims** at one writer, **detects** when there have been two, and **preserves both branches** with a route to recover each one's legitimate changes. The detailed protocol is settled and tested in F9's preparation; its feasibility is investigated early (§7), so that it can't delay the Notebook release.
+*Revision 2.* Revision 1 claimed that taking authority back made a delayed package harmless. **That was wrong**: a device that is offline can't know that the other has taken authority back, so it may accept the earlier package and edit. A transfer number advanced on one device invalidates nothing on another. The design below therefore **aims** at one writer, **detects** when there have been two, and **preserves both branches** with a route to recover each one's legitimate changes. The detailed protocol is settled and tested in F9's preparation. Its feasibility is investigated early (§7), which **reduces the risk** of it delaying the Notebook release but doesn't rule it out.
 
 **Terms**
 - **Editing authority**: the right to change the notebook. Normally exactly one device holds it.
@@ -291,8 +291,9 @@ Ticking stages is optional and never needed to record a plate done.
 
 | Case | Behaviour |
 | --- | --- |
-| The package is incomplete or damaged | Refused on receipt; nothing applied. The sender still awaits confirmation |
-| Applied, but the confirmation hasn't come back | The sender stays read-only and says so. It never resumes editing by itself |
+| The package is incomplete or damaged | Refused on receipt; nothing applied. The sender stays read-only: **once it has handed over, it holds no authority**, even if the package never arrives. Authority is *in transit* until a receiver applies the package. The sender can resend the same package, which is safe to receive twice, or use exceptional recovery (§c) |
+| Receipt is interrupted part-way | Nothing applies until every hash checks; the receiver applies in one transaction or not at all. The receiver has no authority until it has applied |
+| Applied, but the confirmation hasn't come back | The receiver holds authority. The sender stays read-only and says it awaits confirmation. It never resumes editing by itself |
 | A package based on an older state arrives | Refused, with an explanation; nothing overwritten |
 | The same package arrives twice | The second is recognised and ignored |
 
@@ -321,11 +322,11 @@ No branch has to be discarded to keep the other's work. This is a **review of di
 The case Louis named: authority was handed to the desk in the evening, and not handed back.
 
 - The tablet's **read-only copy** is fully usable for reading, search, scaling and consultation, as of the last transfer.
-- **Capture still works.** New captures go to the tablet's **capture store**: complete, durable records with their own identities, originals and change metadata, independent of the read-only copy and its authority. They can be associated with records in the copy.
+- **Capture still works.** New captures go to the tablet's **capture store**: complete, durable records with their own identities, originals and change metadata, independent of the read-only copy and its authority. They can be associated with records in the copy. **A capture is preserved even if a record it's associated with has since been changed, archived or deleted on the device with authority**: on incorporation, navigational associations follow the current record, evidential ones keep the revision they named (D111), and an association whose record no longer exists or is archived is kept and listed for review, never dropped.
 - When authority returns, the capture store's records are **incorporated** into the notebook as new captures. Being purely additive, they need no reconciliation. A *capture-only package* can also take them to the desk at any time, without any transfer of authority.
 - If Louis needs more than capture that day, he can use exceptional recovery (§c), knowingly creating a branch that he reconciles later (§d).
 
-Whether other additive records, such as stock observations and service tickets, may also be kept this way before FPU's operational steps is **O-15**. Full synchronisation is not introduced to solve this.
+Whether a device without editing authority may record more than captures, so that a forgotten transfer disturbs work as little as reasonably possible, is **O-15**. Three kinds of change are distinguished: **editing established knowledge and configuration** (formulations, menus, rules), which needs authority; **recording new observations and historical events** (stock observations, preparation timings), which may suit independent recording; and **operational sessions with their own lifecycle** (service tickets), which need more care because of their amendments, lifecycle and safety-critical relationships. **No operational record is assumed to be purely additive.** O-15 is investigated in F9's preparation and revisited in F4 to F6. The Notebook release isn't expanded to include deferred operational features or full synchronisation.
 
 **Daily practicality.** About two transfers a day. **"Under a minute" is an unverified usability target**, to be measured with a realistically sized library (the 06B fixtures' large synthetic library at least) in F9.
 
@@ -373,9 +374,9 @@ This replaces the order of S3 to S9 for the route to FPU. **S0 to S2.1 stay acce
 | F9 | **Checked transfer** (§5.1), or continuity | F2 onwards |
 | F10 | **FPU verification and trial**: scenarios (§9), devices, recovery drills, controlled trial | All |
 
-F3 and F4 can run in parallel after F2. **F7 needs both F5 and F6**: F5 is its prerequisite as well as F6, so with one agent working in sequence the operational path is F4 → F5 → F6 → F7. F9's feasibility (§5.1) is investigated early, during F1 and F2, so that the Notebook release can't be delayed by it.
+F3 and F4 can run in parallel after F2. **F7 needs both F5 and F6**: F5 is its prerequisite as well as F6, so with one agent working in sequence the operational path is F4 → F5 → F6 → F7. F9's feasibility (§5.1) is investigated early, during F1 and F2, to **reduce the risk** that it delays the Notebook release.
 
-**Release order** (D150): the Notebook release after F1, F2, F3 and F9; then updates, F8 first if decision 9 is approved, then F4 to F7; FPU when all are accepted.
+**Release order** (D150, D156): the Notebook release after F1, F2, F3 and F9; then **F8 as the first permanent update**; then F4 to F7; FPU when all are accepted. F8 never delays the Notebook release.
 
 Checkpoints at each release and after F6, with the existing stop, report and escalation rules (D119).
 
@@ -482,7 +483,7 @@ Synthetic: an invented brasserie, *The Lantern*, with a larder section. Each run
 
 **S-9. An interrupted collection import.** A folder of 300 notes and 120 photographs exported from another app is imported. Half-way, the app is closed. On reopening, the 150 already imported are complete and identified; the import resumes without duplicates. Notes with no date say **date unknown**. All typed text is searchable; nothing is interpreted automatically; restriction is *unknown* until Louis says otherwise.
 
-**S-10. A complete day of transfer.** The tablet holds authority. At 22:00 Louis hands over to the desk by USB; the tablet becomes read-only and still shows recipes. On the desk he interprets S-1's page and adopts two drafts. At 08:00 he hands back; the tablet shows the adopted formulations, and the desk becomes read-only. Then, separately: a package interrupted half-way is refused and authority stays put; a stale package from the day before is refused with an explanation; after a deliberate take-back, a late package is refused; and a staged conflict, with both devices edited, keeps both states for Louis to choose. Restriction on every record is unchanged.
+**S-10. A complete day of transfer.** The tablet holds authority. At 22:00 Louis hands over to the desk by USB; the tablet becomes read-only and still shows recipes. On the desk he interprets S-1's page and adopts two drafts. At 08:00 he hands back; the tablet shows the adopted formulations, and the desk becomes read-only. Then, separately: a package interrupted half-way is refused, the sender stays read-only with authority in transit, and resending the same package completes the transfer; a package applied twice is recognised and ignored; a stale package arriving at a device **that already holds later changes** is refused with an explanation. *A late package after exceptional recovery is S-13*: the device receiving it may be unable to tell, so it may accept it, and the divergence is detected and both branches kept at the next contact. Restriction on every record is unchanged.
 
 **S-11. An update that keeps the notebook.** With the trial notebook in use, a new version is installed. Gus rehearses the upgrade on a copy, makes a backup, upgrades in place, and opens the same notebook with every record, draft, timer and legacy record intact. An older build then refuses the upgraded notebook with an understandable message (D136).
 
@@ -509,13 +510,13 @@ Synthetic: an invented brasserie, *The Lantern*, with a larder section. Each run
 | 7 | Perform, Understand and Develop, with reflection within them | D148 |
 | 8 | Staged permanent release, under the foundational and verification conditions | D150 |
 
-**Still for Louis**
+**Approved afterwards**
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| 9 | Enquiry and limited literature (F8) as the first update after the Notebook release (§11.1) | **Yes**, unless preparation and service are wanted sooner |
+| 9 | Enquiry and limited literature (F8) as the first permanent update after the Notebook release (§11.1) | **Approved**, 10 Dec 2026: D156 |
 
-**Accepted in principle, wording settled at step preparation**: A-3 to A-6 and A-9 to A-11 (O-14). **Open**: whether additive operational records may be kept like captures on a device without authority (O-15).
+**Accepted in principle, wording settled at step preparation**: A-3 to A-6 and A-9 to A-11 (O-14). **Open**: what a device without authority may record besides captures (O-15, §5.1 e).
 
 **Left for step preparation**: the assembly modes; service layout (SV-P2); the names of readiness assessments; collection-list ordering; what counts as safety-critical beyond allergy boundaries.
 
@@ -575,11 +576,11 @@ The review asked whether F8 (enquiry and limited literature) could come as the *
 | | Effect |
 | --- | --- |
 | On the Notebook release | **None**: F8 starts after it |
-| On FPU | **Later by about 2–2.5 units (2–3 weeks)** if one agent works in sequence, because F8 then sits before F4 on the critical path |
+| On FPU | **Revision 3 correction**: revision 2 said 2–3 weeks later. That was wrong: F8 is part of FPU anyway, so under sequential work reordering it **adds no implementation**. The genuine additions, given separately: one more release verification and acceptance (about 0.5 units of agent work and 1–2 hours of Louis's time, about a week elapsed with review); and, *only if work would otherwise run in parallel*, the lost chance to run F8 alongside F4 to F7. Under one agent in sequence, FPU is later by **about a week** |
 | Gain | Professional enquiry, clarifications and reference documents arrive with the library Louis is already using, weeks or months earlier |
 | Dependency | F8 needs only F3, which the Notebook release includes |
 
-**Recommendation**: make F8 the first update, **unless** Louis wants preparation and service sooner than enquiry. Operations stay on paper meanwhile in either order. It's a sequencing choice inside the approved scope: **decision 9**.
+**Approved by Louis (decision 9; D156)**: F8 is the first permanent update after the Notebook release, which isn't delayed to include it. The staged total to FPU becomes **about 19.5–25.5 units (keep) or 22.5–28.5 (redo)**: the second update's verification adds about 0.5.
 
 ## 12. Answers to the reviews
 
@@ -599,4 +600,5 @@ The review asked whether F8 (enquiry and limited literature) could come as the *
 | **Revision 2**: measured, inferred and unknown time; S-4 corrected; assembly context | A-5, A-10; S-4, S-5 |
 | **Revision 2**: migration failure; legacy incorporation | S-14, S-15 |
 | **Revision 2**: §11 labelled and compared; F5 before F7; F8 early | §11, §11.1, §7, §8.3 |
+| **Revision 3**: decision 9 and its true effect; O-15's three kinds; authority in transit; S-10 reconciled with S-13; captures' associations; terminology; early F9 investigation reduces risk only | §11.1, §5.1 b and e, S-10, A-2, K-1, §5, §7 |
 | Correction to revision 0 | Its first total (11–17 units) didn't match its own rows (11.5–18). §8.2 replaces all of revision 0's figures |
