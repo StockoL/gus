@@ -1,0 +1,163 @@
+/**
+ * The app under test (F1): each test starts the Windows test build with an
+ * empty data folder of its own, off-screen (GUS_QUIET), and drives its window
+ * over WebView2's debugging port, so the journeys run against the real
+ * storage core, IPC and WebView2, not a browser imitation of them.
+ *
+ *   GUS_APP  the test build to run (default: src-tauri/target/release/gus.exe,
+ *            made by `npm run app:build:test`).
+ *
+ * It refuses anything but a test build (identifier ….test, test hooks on), so
+ * it can never touch a development or production notebook.
+ *
+ * Phone widths are the viewport only: WebView2 here is a desktop engine, so
+ * touch and the phone user agent aren't emulated. Phones are checked on the
+ * Android build (F1_PLAN §5.9, D158).
+ */
+
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, test as base, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+export { expect } from '@playwright/test';
+export type { BrowserContext, Locator, Page } from '@playwright/test';
+
+const APP = process.env.GUS_APP ?? fileURLToPath(new URL('../src-tauri/target/release/gus.exe', import.meta.url));
+
+/** What the app says about itself (src-tauri/src/lib.rs → about). */
+type About = { identifier: string; version: string; dataFolder: string; testHooks: boolean };
+
+type Running = { child: ChildProcess; browser: Browser; context: BrowserContext; page: Page; data: string };
+
+let nextPort = 9400 + (process.pid % 200) * 3;
+
+async function launch(): Promise<Running> {
+  const data = mkdtempSync(join(tmpdir(), 'gus-e2e-'));
+  const port = nextPort++;
+  const child = spawn(APP, [], {
+    stdio: 'ignore',
+    // Never a console window on the screen (Windows would show one per launch).
+    windowsHide: true,
+    env: {
+      ...process.env,
+      GUS_DATA_DIR: join(data, 'notebook'),
+      GUS_QUIET: '1',
+      WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview'),
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    },
+  });
+  let browser: Browser | null = null;
+  for (let i = 0; i < 80 && !browser; i++) {
+    try {
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  if (!browser) throw new Error(`The test app didn't open its debugging port (${APP})`);
+  const context = browser.contexts()[0]!;
+  const page = context.pages()[0] ?? (await context.waitForEvent('page'));
+  await page.waitForFunction(() => '__TAURI_INTERNALS__' in window);
+  const about = await invoke<About>(page, 'about');
+  if (!about.testHooks || !about.identifier.endsWith('.test')) throw new Error(`Not a test build: ${JSON.stringify(about)}`);
+  return { child, browser, context, page: await prepare(page), data };
+}
+
+async function stop(running: Running): Promise<void> {
+  await running.browser.close().catch(() => undefined);
+  // WebView2 starts processes of its own: end the whole tree.
+  if (running.child.pid) {
+    try {
+      execFileSync('taskkill', ['/T', '/F', '/PID', String(running.child.pid)], { stdio: 'ignore', windowsHide: true });
+    } catch {
+      // already gone
+    }
+  }
+  for (let i = 0; i < 20; i++) {
+    try {
+      rmSync(running.data, { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+}
+
+/** Scrollbars that take no room, as on phones and tablets (Windows' take 15 px per scrolling region). */
+export async function overlayScrollbars(page: Page): Promise<void> {
+  const css = '* { scrollbar-width: none !important; }';
+  await page.addInitScript((text) => {
+    const add = () => {
+      const el = document.createElement('style');
+      el.textContent = text;
+      document.head.append(el);
+    };
+    if (document.head) add();
+    else document.addEventListener('DOMContentLoaded', add);
+  }, css);
+  await page.addStyleTag({ content: css }).catch(() => undefined);
+}
+
+/** Calls one of the app's commands from the page. */
+export function invoke<T>(page: Page, command: string, args: Record<string, unknown> = {}): Promise<T> {
+  return page.evaluate(
+    ([c, a]) => (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke(c, a),
+    [command, args] as const,
+  ) as Promise<T>;
+}
+
+/** Readies a window's page for a test. */
+async function prepare(page: Page): Promise<Page> {
+  // The windows are off-screen and never take the focus from whoever is using
+  // the computer, so the page is told it has focus, as Playwright does for its own pages.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  return withAppOrigin(page);
+}
+
+/**
+ * `page.goto('/library')` as in a browser test: a context reached over the
+ * debugging port has no baseURL, so relative addresses use the app's origin.
+ */
+function withAppOrigin(page: Page): Page {
+  const origin = new URL(page.url()).origin;
+  const goto = page.goto.bind(page);
+  page.goto = (url, options) => goto(url.startsWith('/') ? origin + url : url, options);
+  return page;
+}
+
+/** Opens another window on the same notebook and returns its page. */
+export async function openAnotherWindow(context: BrowserContext): Promise<Page> {
+  const first = context.pages()[0]!;
+  const [page] = await Promise.all([context.waitForEvent('page'), invoke(first, 'new_window')]);
+  await page.waitForLoadState();
+  await page.waitForFunction(() => '__TAURI_INTERNALS__' in window);
+  const size = first.viewportSize();
+  if (size) await page.setViewportSize(size);
+  return prepare(page);
+}
+
+export const test = base.extend<{ app: Running }>({
+  app: async ({}, use) => {
+    const running = await launch();
+    try {
+      await use(running);
+    } finally {
+      await stop(running);
+    }
+  },
+  context: async ({ app }, use) => {
+    await use(app.context);
+  },
+  page: async ({ app, viewport, colorScheme }, use, info) => {
+    if (viewport) await app.page.setViewportSize(viewport);
+    // Phones draw scrollbars over the content; WebView2 on Windows gives each
+    // scrolling region a 15 px bar, which at 320 px is a phone layout it never has.
+    if (info.project.name.startsWith('phone')) await overlayScrollbars(app.page);
+    if (colorScheme) await app.page.emulateMedia({ colorScheme });
+    await use(app.page);
+  },
+});

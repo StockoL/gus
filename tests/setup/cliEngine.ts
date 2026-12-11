@@ -18,7 +18,7 @@ export class CliEngine implements Engine {
   private exited: Error | null = null;
 
   constructor(binary: string, dir: string) {
-    this.child = spawn(binary, [dir], { stdio: ['pipe', 'pipe', 'pipe'] });
+    this.child = spawn(binary, [dir], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     createInterface({ input: this.child.stdout }).on('line', (line) => {
       const msg = JSON.parse(line) as { id: number; ok?: unknown; err?: { code: string; message: string } };
       const p = this.pending.get(msg.id);

@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, overlayScrollbars, test, type Locator, type Page } from './app';
 import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
 
 /**
@@ -132,6 +132,9 @@ test.describe('the canonical design', () => {
 
 test.describe('compact tablets (D124; emulated, not device evidence)', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'sets its own viewports');
+  // Tablets draw scrollbars over the content; Windows' WebView2 gives each scrolling region a
+  // 15 px bar of its own, which on its own stacks the recipe at 1133 px (F1 report). Emulate the tablet.
+  test.beforeEach(async ({ page }) => overlayScrollbars(page));
 
   test('portrait stacks the recipe; landscape folds the list away so the recipe sits side by side', async ({ page }) => {
     await importShowcase(page);

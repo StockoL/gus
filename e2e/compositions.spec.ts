@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './app';
 import { openApp } from './helpers';
 
 /** The screen scrolls inside <main>, not the window. */

@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, invoke, test, type BrowserContext, type Page } from './app';
 import { holdStores, openApp } from './helpers';
 import { BEURRE_BLANC } from './recipes';
 
@@ -6,7 +6,7 @@ import { BEURRE_BLANC } from './recipes';
  * Navigation focus (post-acceptance maintenance, Dec 2026). After navigating, focus
  * moves to the new screen's heading so it's announced; but a delayed move never
  * overrides something the chef has done since. Late data is produced by holding
- * the real object store (helpers.ts → holdStores), not by timing.
+ * the real table in the storage core (helpers.ts → holdStores), not by timing.
  */
 const inputs = (page: Page) => page.locator('.editor-line:not([data-ready]) .editor-line__text');
 const heading = (page: Page) => page.locator('main#main h1');
@@ -87,7 +87,7 @@ test.describe('navigation focus', () => {
   test('a title that changes late (the Library’s list arriving) never takes focus from the search field', async ({ page, context }, info) => {
     test.skip(info.project.name !== 'desk-1400', 'the list and the record are side by side on the desk');
     await newPreparation(page, 'Beurre blanc');
-    // A fresh load, and a store only the Library's list reads: nothing is answered from Dexie's cache.
+    // A fresh load, and a store only the Library's list reads: nothing is answered from a cache.
     await page.reload();
     await expect(heading(page)).toHaveText('Beurre blanc');
     const release = await holdStores(context, ['dishes']);
@@ -118,20 +118,9 @@ test.describe('navigation focus', () => {
   });
 });
 
-/** The held data has really been delivered: the same store answers a new read, then a frame passes. */
+/** The held data has really been delivered: the same table answers a new read, then a frame passes. */
 async function settled(context: BrowserContext) {
   const page = context.pages()[0]!;
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const open = indexedDB.open('gus-test');
-        open.onsuccess = () => {
-          const read = open.result.transaction('formulations').objectStore('formulations').count();
-          read.onsuccess = () => {
-            open.result.close();
-            requestAnimationFrame(() => setTimeout(resolve, 0));
-          };
-        };
-      }),
-  );
+  await invoke(page, 'store', { message: { op: 'count', name: 'gus', table: 'formulations' } });
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))));
 }

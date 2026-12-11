@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, invoke, test } from './app';
 import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
 
 const SCREENS = [
@@ -41,6 +41,13 @@ test.describe('the shell', () => {
 
   test('the skip link is the first stop and moves focus to the content', async ({ page }) => {
     await openApp(page);
+    // Off-screen test windows are never activated, so the first Tab has no starting point;
+    // start where a newly opened window does, at the top of the page.
+    await page.evaluate(() => {
+      document.body.tabIndex = -1;
+      document.body.focus();
+      document.body.removeAttribute('tabindex');
+    });
     await page.keyboard.press('Tab');
     const skip = page.getByRole('link', { name: 'Skip to content' });
     await expect(skip).toBeFocused();
@@ -78,7 +85,10 @@ test.describe('security policy', () => {
     });
     page.on('pageerror', (error) => problems.push(error.message));
     const response = await page.goto('/');
-    expect(response?.headers()['content-security-policy']).toContain("connect-src 'self'");
+    // The app's policy (src-tauri/tauri.conf.json): its own pages and its storage commands, nothing else.
+    const csp = response?.headers()['content-security-policy'] ?? '';
+    for (const rule of ["default-src 'self'", 'connect-src ipc: http://ipc.localhost', "object-src 'none'"]) expect(csp).toContain(rule);
+    expect(csp).not.toContain('unsafe-eval');
     for (const screen of SCREENS) await openApp(page, screen.path);
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Capture' }).click();
     await page.keyboard.press('Escape');
@@ -86,21 +96,21 @@ test.describe('security policy', () => {
   });
 });
 
-test.describe('isolation from Mep', () => {
-  test('this test build uses gus-test, says so, and stores only gus. keys and gus databases', async ({ page }) => {
+test.describe('isolation', () => {
+  test('this is the test installation, says so, keeps its notebook in its own folder and stores only gus. keys', async ({ page }) => {
     await openApp(page, '/settings');
     await expect(page.getByTestId('deployment')).toHaveText('test');
-    await expect(page.getByTestId('database')).toHaveText('gus-test');
+    await expect(page.getByTestId('database')).toHaveText('gus');
     await expect(page.getByRole('note')).toContainText('Testing build');
+    const about = await invoke<{ identifier: string; dataFolder: string }>(page, 'about');
+    expect(about.identifier).toBe('io.github.stockol.notebook.test');
     await page.getByRole('button', { name: /Colour theme/ }).click();
     const keys = await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)]);
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(key.startsWith('gus.'), key).toBe(true);
-    const databases = await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name ?? ''));
-    expect(databases).toContain('gus-test');
-    for (const name of databases) expect(name.startsWith('gus'), name).toBe(true);
-    const cacheNames: string[] = await page.evaluate(async () => window.caches.keys());
-    for (const name of cacheNames) expect(name.startsWith('gus'), name).toBe(true);
+    // Nothing is kept in the web view's own databases or caches: the notebook is in the storage core.
+    expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
+    expect(await page.evaluate(async () => (await window.caches.keys()).length)).toBe(0);
   });
 });
 
@@ -140,20 +150,13 @@ test.describe('accessibility and responsive composition', () => {
 });
 
 test.describe('offline', () => {
-  test('opens and navigates with no network after the first visit', async ({ page, context }) => {
-    await openApp(page);
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-    });
-    // Reload once so the service worker controls the page, then go offline.
-    await page.reload();
-    await expect(page.locator('main#main h1')).toBeVisible();
+  test('works with no network at all: the pages and fonts are in the app', async ({ page, context }) => {
     await context.setOffline(true);
+    await openApp(page);
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: /Today|Kitchen|Library|Journal|Settings/ })).toBeVisible();
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Journal' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Journal' })).toBeVisible();
-    // The fonts come from the cache, not the network.
     const fontsLoaded = await page.evaluate(async () => {
       await document.fonts.ready;
       return document.fonts.check('16px "DM Sans"') && document.fonts.check('32px "Newsreader"');

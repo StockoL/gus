@@ -5,7 +5,7 @@
  * values and measure where content and controls land. This is not device
  * evidence: the real check is on the iPhone (DEVICE_CHECKS.md).
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app';
 import { openApp } from './helpers';
 
 type Insets = { top: number; right: number; bottom: number; left: number };

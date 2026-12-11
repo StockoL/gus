@@ -1,4 +1,4 @@
-//! Windows: the first one, more on request, bringing the app forward on a
+﻿//! Windows: the first one, more on request, bringing the app forward on a
 //! second launch, and reloading a page whose process died (renderer recovery,
 //! F1-9; measured in C2.1 as 10 of 10 recoveries on Windows).
 
@@ -48,7 +48,9 @@ fn build(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
         let q = quiet();
         let b = builder.title("Gus").inner_size(1100.0, 860.0).min_inner_size(360.0, 480.0);
         if q {
-            b.visible(false).focused(false).skip_taskbar(true).position(-6000.0, 20.0)
+            // Created already off-screen, never activated, never in the taskbar: nothing appears.
+            // (Shown, not hidden: a hidden WebView2 can be throttled, which tests mustn't measure.)
+            b.visible(true).focused(false).skip_taskbar(true).position(-6000.0, 20.0)
         } else {
             b
         }
@@ -56,12 +58,6 @@ fn build(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
     let window = builder.build().map_err(|e| e.to_string())?;
     #[cfg(windows)]
     recover_on_failure(&window)?;
-    #[cfg(desktop)]
-    if quiet() {
-        // Shown off-screen: a hidden WebView2 can be throttled, which tests mustn't measure.
-        let _ = window.set_position(tauri::PhysicalPosition::new(-6000, 20));
-        let _ = window.show();
-    }
     Ok(window)
 }
 

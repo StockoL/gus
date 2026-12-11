@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './app';
 import { openApp } from './helpers';
 
 test.describe('backing up and checking the backup', () => {

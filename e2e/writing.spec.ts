@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, openAnotherWindow, test, type Page } from './app';
 import { expectNoAxeViolations, expectNoHorizontalOverflow, holdStores, openApp } from './helpers';
 import { BEURRE_BLANC, LONG_RECIPE } from './recipes';
 
@@ -120,7 +120,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await expect(status(page)).toHaveText('Draft saved · not adopted');
     const url = page.url();
 
-    const other = await context.newPage();
+    const other = await openAnotherWindow(context);
     await other.goto(url);
     await expect(inputs(other)).toHaveCount(1);
     // Both edit; the first to save keeps the draft; the other's work is kept beside it.
@@ -182,7 +182,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await page.keyboard.type('100ml stock');
     await page.keyboard.press('Tab');
     await expect(status(page)).toHaveText('Draft saved · not adopted');
-    const other = await context.newPage();
+    const other = await openAnotherWindow(context);
     await other.goto(page.url());
     await expect(inputs(other)).toHaveCount(1);
     await inputs(page).first().fill('150ml stock');

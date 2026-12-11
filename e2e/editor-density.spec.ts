@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app';
 import { openApp } from './helpers';
 import { BEURRE_BLANC, LONG_RECIPE } from './recipes';
 

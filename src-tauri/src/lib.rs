@@ -9,6 +9,8 @@
 //! system keys by identifier, so production (io.github.stockol.notebook),
 //! development (.dev) and test (.test) builds can never share data (L-1).
 
+#[cfg(feature = "test-hooks")]
+mod hold;
 mod windows;
 
 use gus_store::{protocol, Store, StoreError};
@@ -40,6 +42,8 @@ fn lock(core: &Core) -> Result<std::sync::MutexGuard<'_, Store>, StoreError> {
 /// Every storage operation except blob bytes: see store/src/protocol.rs.
 #[tauri::command(async)]
 fn store(app: AppHandle, window: tauri::Window, core: State<'_, Core>, message: Value) -> Result<Value, StoreError> {
+    #[cfg(feature = "test-hooks")]
+    hold::wait_for(&message);
     let is_commit = message.get("op").and_then(Value::as_str) == Some("commit");
     let name = message.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
     let result = protocol::handle(&mut *lock(&core)?, message)?;
@@ -105,6 +109,14 @@ fn data_folder(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
     Ok(app.path().app_local_data_dir()?.join("notebook"))
 }
 
+/// The commands the page may call; test builds add the hold for browser tests.
+fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    #[cfg(feature = "test-hooks")]
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, hold::test_hold, hold::test_release];
+    #[cfg(not(feature = "test-hooks"))]
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window];
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -120,7 +132,7 @@ pub fn run() {
             windows::open_main(app.handle())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window])
+        .invoke_handler(handlers())
         .run(tauri::generate_context!())
         .expect("Gus couldn't start");
 }
