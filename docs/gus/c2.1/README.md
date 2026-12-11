@@ -4,7 +4,9 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
-**Latest (11 Dec 2026)**: Louis's shortened desktop session is recorded in `../reports/06B_DESKTOP_RESULTS.md`. No further experiment or change to a candidate without approval. The physical Android assessment remains outstanding; no selection or permanent implementation.
+**C2.1 is closed (11 Dec 2026). Tauri is selected** (D157–D159): `SELECTION.md`. Physical Android testing is deferred, not waived (D158). The experiments are preserved and not modified. The next step is F1 (`../F1_PLAN.md`), waiting for review and authorisation. Everything below is the history of C2.1.
+
+**Earlier (11 Dec 2026)**: Louis's shortened desktop session is recorded in `../reports/06B_DESKTOP_RESULTS.md`.
 
 **Now**: Reviews 06B.2–06B.4 are **accepted as substantial preliminary evidence** (8 Dec 2026). Start with `../reports/06B-FOLLOWUP-2.md`. The backup defect is fixed, locally. Tauri and Flutter continue provisionally; **the PWA's experiments are concluded** (W7.1 failed under simulation; no more PWA work); Compose is in reserve and not to be installed; Avalonia is excluded. *No 06B.5, 06B.6 or 06C, implementation, selection, purchases, accounts, push or deployment.*
 
@@ -25,7 +27,8 @@
 | `DEPENDENCY_ASSESSMENT.md` | Read-only dependency security findings (7 Dec 2026) |
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
-| `../reports/06B_DESKTOP_RESULTS.md` | **The latest report**: Louis's desktop session (shortened), verified against saved data and builds; the PDF findings reconciled; Flutter's Windows headings; what's outstanding |
+| `SELECTION.md` | **The selection record**: decision, evidence, what isn't shown, deferral of physical Android, preserved material, reopening |
+| `../reports/06B_DESKTOP_RESULTS.md` | **The last report**, accepted (D159): Louis's desktop session (shortened), verified against saved data and builds; the PDF findings reconciled; Flutter's Windows headings; what's outstanding |
 | `../reports/06B-FOLLOWUP-2.md` | Tauri files, web view, sleep, what still decides it |
 | `../reports/06B_PDF.md` | The PDF viewers compared |
 | `../reports/06B-FOLLOWUP.md` | Follow-up tests, first part |
@@ -59,7 +62,8 @@
 | 7. Review 06B.0: specification | Done; accepted as the working basis |
 | 8. Review 06B.1: feasibility | Done; accepted |
 | 9. Reviews 06B.2–06B.4 | Accepted as preliminary; Louis's desktop session done, shortened (11 Dec 2026). W6.1, W6.2 and Flutter's W3.7 still untested |
-| 10. Reviews 06B.5–06B.6 | Not authorised |
+| 10. Reviews 06B.5–06B.6 | Not authorised; 06B.5 replaced by D158's deferred physical testing |
+| 11. Selection | **Done: Tauri, 11 Dec 2026 (D157). C2.1 closed** |
 
 **Next**: Louis's desktop session; the tablet owner's permission, then dates. *No more experiments are authorised meanwhile.*
 

@@ -1,6 +1,6 @@
 # Desktop assessment (W3.7, W3.8, W6.1, W6.2)
 
-**Status**: done, shortened, 11 Dec 2026. Results, verification and what they mean: `../reports/06B_DESKTOP_RESULTS.md`. *untested* means left out by agreement: never an inferred pass. Tauri 13 passed, 15 untested; Flutter 6 passed, 1 failed (B10), 21 untested. C7 and B15 weren't given.
+**Status**: done, shortened, 11 Dec 2026; **accepted and closed** (D159). Results, verification and what they mean: `../reports/06B_DESKTOP_RESULTS.md`. *untested* means left out by agreement: never an inferred pass. Tauri 13 passed, 15 untested; Flutter 6 passed, 1 failed (B10), 21 untested. C7 and B15 weren't given.
 
 As written for the session: **one session of about 1½ hours**, in the order below. Every part can be stopped after.
 

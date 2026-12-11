@@ -231,3 +231,8 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 
 - **Fixed**: a backup holding a file with ZIP markers inside it (any e-book or Word document, or by chance a photo) was written correctly but couldn't be restored. The reader now uses the zip's own index (`src/data/backup/readZip.ts`). Backups already made need nothing done to them.
 - **Stricter**: a backup missing its end, or with anything added, is refused.
+
+## C2.1 closed: Tauri selected (11 Dec 2026)
+
+- **Decided**: Tauri is the permanent foundation (D157). Physical Android testing is deferred, not waived (D158). The desktop assessment is closed with its qualifications, and a repeated cancellation of a serving becomes a service regression requirement (D159). Record: `c2.1/SELECTION.md`.
+- **Proposed**: the F1 plan (`F1_PLAN.md`), for review. Nothing built; the experiments are preserved and unmodified.

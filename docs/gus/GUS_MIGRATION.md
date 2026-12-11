@@ -7,6 +7,8 @@ Part of `docs/gus/`.
 
 ## 1. Principles
 
+*Tauri selected (D157, 11 Dec 2026): the contract below stands. Where it names Dexie or the web origin, read the permanent application's SQLite transaction and its own installation (`F1_PLAN.md` §5).*
+
 1. **Mep and its data stay untouched.** Gus runs on its own origin and reads only Mep **backup files**. Nothing in Gus opens or changes Mep's database, keys or service worker.
 2. **Meaning is preserved, not just rows.** Migration preserves culinary meaning, provenance, restrictions, relationships and practical usefulness. Row counts alone don't show success (directive §33).
 3. **Nothing is invented.** Where Mep didn't establish something, Gus records "not recorded", "unknown" or "unclassified", and keeps the original information with a note on its limits. This covers provenance, classification, development state, yields, ownership, evidential continuity and production resolution (directive §35).

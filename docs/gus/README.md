@@ -29,7 +29,8 @@ The directive records the outcome of those reviews. These documents have been re
 | `docs/gus/GUS_BACKUP_FORMAT.md` | The backup format, version 1 (D118) | Format contract; the code follows it |
 | `docs/gus/PROFESSIONAL_REQUIREMENTS.md` | Professional section and service requirements (C2.1) | Canonical requirements; accepted as a basis for design (D139, D140), not approved to build |
 | `docs/gus/FPU_RECONCILIATION.md` | First Professional Use: reconciliation, draft amendments, scope and route, revision 3, final (10 Dec 2026) | **Closed.** Decisions approved (D148–D156); amendments accepted in principle (O-14) |
-| `docs/gus/c2.1/` | Technology reassessment: plan, progress, evidence | Start at `c2.1/README.md`; evidence, not decisions |
+| `docs/gus/c2.1/` | Technology reassessment: plan, progress, evidence | **Closed, 11 Dec 2026: Tauri selected** (D157–D159; `c2.1/SELECTION.md`) |
+| `docs/gus/F1_PLAN.md` | F1, permanent native foundations: code kept and replaced, structure, persistence and lifecycle, acceptance, estimate, decisions | **Proposed, for review**; nothing started |
 | `docs/gus/DEVICE_CHECKS.md` | Device checklist and results (GUS_ROADMAP §6) | Run at each checkpoint |
 | `docs/gus/feasibility/` | S0 investigations: continuity, literature, backup streaming; desk measurements | Evidence, not decisions |
 | `docs/gus/reports/` | Slice completion reports (C1 onwards) | Record of each stop |

@@ -13,7 +13,7 @@
 | Linux | Not mentioned | **Deferred** |
 | Transferable skills | Not considered | **Secondary**: qualitative, never scored |
 
-**Unchanged**: every other mandatory requirement; physical Android evidence before selection; the eventual iPhone capture requirements; D138, D141 and D142.
+**Unchanged**: every other mandatory requirement; physical Android evidence before selection (*amended by D158, 11 Dec 2026: deferred, not waived; no longer before selection or implementation*); the eventual iPhone capture requirements; D138, D141 and D142.
 
 **Capture until iOS follows**: on the Android tablet, with ordinary iPhone photographs imported by hand.
 

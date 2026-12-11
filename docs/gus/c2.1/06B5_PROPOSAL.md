@@ -1,6 +1,8 @@
 # Review 06B.5: the borrowed Pixel Tablet
 
-**Status**: approach accepted by independent review, 8 Dec 2026. **Nothing is installed.** Waiting for the owner's permission, the exact model, the dates, *and explicit authorisation to begin*. Android only.
+**Status (11 Dec 2026)**: **no longer a dependency.** Tauri is selected (D157), and physical Android testing is deferred to the earliest practical opportunity on suitable hardware with authorised access (D158). This proposal, its safeguards (§8) and its thresholds are kept for whichever device is used.
+
+**Earlier status**: approach accepted by independent review, 8 Dec 2026. **Nothing is installed.** Waiting for the owner's permission, the exact model, the dates, *and explicit authorisation to begin*. Android only.
 
 **The question**: do Tauri and Flutter hold up on a real tablet? Above all, *how often does Tauri's page die by itself?*
 

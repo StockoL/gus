@@ -1,6 +1,6 @@
 # Review 06B: experimental specification
 
-**Status**: accepted as the working basis, 7 Dec 2026, with the qualifications below. No technology is selected.
+**Status**: accepted as the working basis, 7 Dec 2026, with the qualifications below. *Tauri was selected on 11 Dec 2026 (D157). The thresholds here stand for the permanent application unless separately amended (D158).*
 
 > **Qualifications (06B.1 authorisation)**: a mandatory requirement stays unsatisfied until its remedy has been *demonstrated*. Tail latency, the worst delays and significant stalls are recorded beside percentiles. Physical targets stay provisional until measured on suitable hardware. Anything untested is stated as unverified. Keeping the culinary rules in TypeScript isn't assumed to be permanent.
 

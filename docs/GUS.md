@@ -1927,6 +1927,8 @@ The published repository documentation may not reflect the latest local implemen
 
 ## 106. Existing assets
 
+> *Gus decision D157 (11 Dec 2026): Tauri is selected. TypeScript, Preact, Vite, LooseLeaf and the culinary logic are kept; Dexie, IndexedDB and the PWA infrastructure are replaced by SQLite, native storage and installed applications (`docs/gus/F1_PLAN.md` §3).*
+
 Previous development discussions identify potentially valuable assets including:
 
 - TypeScript.

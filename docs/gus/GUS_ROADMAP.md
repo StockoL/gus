@@ -7,6 +7,8 @@ Part of `docs/gus/`.
 
 > **Releases (D148–D156, 10 Dec 2026)**: Gus is adopted in permanent stages on one architecture and one authoritative notebook: the **Notebook release** (first permanent professional adoption), then **FPU** (the first complete professional working environment), then the **complete agreed scope** (§2.1). The route to FPU is §5a. Detail and rationale: `FPU_RECONCILIATION.md` (revision 2).
 >
+> **Technology (D157–D159, 11 Dec 2026)**: **Tauri is selected** and C2.1 is closed (`c2.1/SELECTION.md`). Physical Android testing is deferred, not waived: it no longer blocks implementation, and stays mandatory before Android adoption and professional service use (D158). The next step is **F1**, planned in `F1_PLAN.md` and waiting for review and authorisation.
+>
 > **Platform order (D144–D145, 8 Dec 2026)**: Windows and Android first. Wherever this roadmap asks for iOS or iPadOS, that requirement stands, **iPhone capture included**, but may be met after First Professional Use. macOS, Linux and browser delivery are deferred. What First Professional Use includes is settled after selection (D143).
 
 ## 1. Principles
@@ -238,8 +240,8 @@ Provisionally before S3, because capture, notifications and timers are where nat
 
 | Step | Content | Slices reused | Depends on | Release |
 | --- | --- | --- | --- | --- |
-| F0 | Technology selection and authorisation (separate process) | | | |
-| F1 | Native foundation, update path, build provenance | S0 | F0 | Notebook |
+| F0 | Technology selection and authorisation (separate process). **Done: Tauri, D157 (11 Dec 2026)** | | | |
+| F1 | Native foundation, update path, build provenance. **Plan: `F1_PLAN.md`** | S0 | F0 | Notebook |
 | F2 | Library and migration with the legacy area; menus; search | S1, S2, S4 (search) | F1 | Notebook |
 | F3 | Capture and evidence | S3 | F2 | Notebook |
 | F9 | Checked transfer of editing authority; *feasibility investigated during F1–F2, to reduce release risk* | S9 (in part) | F2 | Notebook |
@@ -251,7 +253,7 @@ Provisionally before S3, because capture, notifications and timers are where nat
 | F7 | Closing and handover | | **F5 and F6** | Update |
 | — | **FPU**: verification, acceptance | S10 | All | |
 
-**Estimates** (`FPU_RECONCILIATION.md` §8, §11) are **provisional planning ranges, not commitments**. They keep implementation, verification, owner review and elapsed time apart, and give figures for keeping or re-implementing the TypeScript domain code. No saving may waive a technology-selection requirement.
+**Estimates** (`FPU_RECONCILIATION.md` §8, §11; revised for Tauri to the Notebook release in `F1_PLAN.md` §10) are **provisional planning ranges, not commitments**. They keep implementation, verification, owner review and elapsed time apart, and give figures for keeping or re-implementing the TypeScript domain code. No saving may waive a technology-selection requirement.
 
 **Acceptance**: every release runs GUS_ROADMAP §8's journeys that apply, plus `FPU_RECONCILIATION.md` §9's S-1 to S-15 that apply.
 
@@ -442,6 +444,8 @@ Kept in `docs/gus/DEVICE_CHECKS.md`, created in S0. Run at C1, C4, after S9, at 
   - rendering and motion on modest hardware.
 
   **Outstanding until a physical device is available**; browser emulation doesn't count as verification.
+
+  *D157–D158 (11 Dec 2026)*: Gus is now an installed Tauri application, so the PWA items above apply to the browser only if it's delivered later (D144). Physical Android verification of the installed app is deferred, not waived: it comes at the earliest practical opportunity, before Android adoption, and with W1.9's sustained reliability before professional service use. **Emulator results are never recorded as device results.**
 - **Desktop Chrome or Edge**: the same, plus keyboard-only use, the evidence workspace and literature consultation.
 - **Kitchen conditions**:
   - one-handed use;
@@ -627,6 +631,10 @@ This keeps requirements from disappearing during reconstruction. Status values:
 | §114 Migration and preservation | D117 | S1–S7 (C3), S10 | In progress | S1: the culinary part of the importer, staged, verified and recoverable (`importMepBackup.test.ts`); 14 schema fixtures (`fixtures.test.ts`); semantic checks against Mep's own answers (`semantic.test.ts`); local real-backup rehearsal passing with no blocking items. Everything else kept as named temporary legacy |
 | §2 Purposes: Perform, Understand, Develop | D148 | All | Planned | |
 | FPU brief: releases, transfer, deferrals, handover, enquiry first | D149–D156 | §5a | Planned | `FPU_RECONCILIATION.md` |
+| C2.1 desktop carry-over: typing, keyboard, Narrator, headings (A1, A4, A7, A8, B5–B13) | D159 | F2 | Planned | Requirements in `F1_PLAN.md` §8; Tauri's earlier results in `reports/06B_DESKTOP_RESULTS.md` (manual by report, with qualifications) |
+| C2.1 carry-over: service with keyboard and Narrator (B1–B4); **repeated cancellation is never an effective cancellation** | D159 | F6 | Planned | Defect seen in Louis's session (`reports/06B_DESKTOP_RESULTS.md` §2) |
+| C2.1 carry-over: book selection, Find, position, reading order, Narrator (C1–C6, B14) | D159 | F8 | Planned | `reports/06B_PDF.md`; `reports/06B_DESKTOP_RESULTS.md` §3 |
+| Physical Android verification (W1.7–W1.9, W6.3, W7.3–W7.6, W8.2; renderer death frequency) | D158 | Earliest opportunity; before Android adoption | Deferred (D158) | Emulator evidence only so far, labelled as such |
 | §116–119 Slices, testing, acceptance, release | D108, D119, D120, D150 | All | In progress | C0 complete with the backup waiver (§3); S0 report `reports/C1.md`; CI `gus-ci.yml` |
 
 ## 12. Relationship to Mep's process

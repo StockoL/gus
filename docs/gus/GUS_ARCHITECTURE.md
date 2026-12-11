@@ -3,6 +3,8 @@
 **Status**: approved, 1 Dec 2026, as amended by the architectural approval directive (`GUS_ARCHITECTURAL_APPROVAL.md`).
 **Authorised now**: documentation only. Implementation starts slice by slice, as authorised in `GUS_ROADMAP.md`.
 
+> **Tauri selected (D157, 11 Dec 2026).** Where this document assumes the web platform (a PWA, Dexie and IndexedDB, a service worker, Web Locks, browser storage persistence, web hosting), it describes the accepted web application, not the permanent one. Affected: §1, §2, §8's storage mechanism, §13, §15 and §16. Their replacements are proposed in `F1_PLAN.md` §4–5, and these sections are rewritten as F1 settles each foundation. **Every semantic contract stands unchanged**: vocabulary, formulations, quantities, knowledge records, capture and restrictions, change metadata, persistence guarantees, search, design, interface, continuity, external processing (§3–§12, §14).
+
 Part of `docs/gus/`. The current state of Mep is in `ARCHITECTURE_BASELINE.md`. Decisions such as **D101** and open questions such as **O-9** are in `GUS_DECISIONS.md`. "Directive §n" cites the approval directive.
 
 | Label | Meaning |

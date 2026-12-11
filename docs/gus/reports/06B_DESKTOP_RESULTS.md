@@ -1,6 +1,6 @@
 # 06B desktop session: results
 
-11 Dec 2026, Windows 11. **For independent review. No technology is selected or rejected.** No experiment was run and no candidate was changed to produce this report: it reads what Louis reported, what the two apps saved during his session, and Flutter's public source.
+11 Dec 2026, Windows 11. **Accepted with its qualifications and closed (D159), 11 Dec 2026.** Tauri was then selected (D157). Its outstanding items are carried into `../F1_PLAN.md` §8; the Flutter questions are closed unresolved. *As written for review:* no technology was selected or rejected. No experiment was run and no candidate was changed to produce this report: it reads what Louis reported, what the two apps saved during his session, and Flutter's public source.
 
 Louis agreed to shorten the session. **Every check he left out is untested, not an inferred pass.**
 
