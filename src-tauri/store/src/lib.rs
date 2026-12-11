@@ -1,0 +1,719 @@
+//! Gus's storage core (F1_PLAN §5; D160).
+//!
+//! It keeps data. It holds **no culinary rules**: TypeScript reads, decides and
+//! sends a batch of writes with the assumptions it relied on (preconditions).
+//! This module checks those assumptions and applies the batch in one SQLite
+//! transaction, or answers "stale" so TypeScript reads again and decides again.
+//!
+//! What it does enforce is structure (qualification 2): declared tables only,
+//! text keys that match the record, the identity fields every record carries,
+//! the schema version, refusal of a newer notebook before anything is read,
+//! and that only staging databases can be dropped.
+//!
+//! Files (qualification 4): content-addressed media are written to a temporary
+//! name, flushed and renamed into place *before* any transaction refers to
+//! them. A file nothing refers to is an orphan and is swept later, after a
+//! grace period; a file something refers to is never removed.
+//!
+//! Every notebook file is `<dir>/<name>.sqlite`; media are `<dir>/media/ab/<hash>`.
+
+use rusqlite::types::Value as SqlValue;
+use rusqlite::{params, params_from_iter, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// The one working notebook in an installation. It can't be dropped (only staging databases can).
+pub const NOTEBOOK: &str = "gus";
+
+// ─── Errors ───────────────────────────────────────────────────────────────
+
+/// A refusal with a stable code that TypeScript can act on, and words for a person.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct StoreError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl StoreError {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        StoreError { code, message: message.into() }
+    }
+}
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code, self.message)
+    }
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(e: rusqlite::Error) -> Self {
+        // A full disk is something the chef can act on, so it gets its own code.
+        if let rusqlite::Error::SqliteFailure(f, _) = &e {
+            if f.code == rusqlite::ErrorCode::DiskFull {
+                return StoreError::new("no-space", "There isn't enough storage space.");
+            }
+        }
+        StoreError::new("sqlite", e.to_string())
+    }
+}
+
+impl From<std::io::Error> for StoreError {
+    fn from(e: std::io::Error) -> Self {
+        if e.kind() == std::io::ErrorKind::StorageFull {
+            return StoreError::new("no-space", "There isn't enough storage space.");
+        }
+        StoreError::new("io", e.to_string())
+    }
+}
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+// ─── Declarations from TypeScript ─────────────────────────────────────────
+
+/// The schema TypeScript expects: its version and its tables (src/data/schema.ts).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Decl {
+    pub version: u32,
+    pub tables: Vec<TableDecl>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TableDecl {
+    pub name: String,
+    /// The field holding the key, e.g. `id`, `key`, `hash`.
+    pub key: String,
+    /// Indexed fields: `field`, or `[a+b]` for a compound index.
+    #[serde(default)]
+    pub indexes: Vec<String>,
+    /// Rows are records (RecordBase): the identity fields are checked on every write.
+    #[serde(default)]
+    pub record: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Row {
+    pub key: String,
+    pub rev: i64,
+    pub json: Value,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Rows {
+    pub rows: Vec<Row>,
+    /// The table's revision when read: a precondition on it covers membership.
+    pub rev: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OpenInfo {
+    /// The version found on disk: 0 for a new notebook.
+    pub found: u32,
+    pub version: u32,
+    /// True when `found` is older than `version`: only an upgrading commit may write.
+    #[serde(rename = "upgradePending")]
+    pub upgrade_pending: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
+pub enum WriteOp {
+    Put { table: String, json: Value },
+    Delete { table: String, key: String },
+    Clear { table: String },
+}
+
+/// A batch of writes and the assumptions behind it (qualification 1).
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct Commit {
+    /// Rows read: (table, key, revision), 0 meaning "was absent".
+    #[serde(default, rename = "expectRows")]
+    pub expect_rows: Vec<(String, String, i64)>,
+    /// Tables scanned or queried: (table, revision). Any change to the table invalidates them.
+    #[serde(default, rename = "expectTables")]
+    pub expect_tables: Vec<(String, i64)>,
+    #[serde(default)]
+    pub writes: Vec<WriteOp>,
+    /// Only an upgrade sets this, to the declared version.
+    #[serde(default, rename = "setVersion")]
+    pub set_version: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "result", rename_all = "lowercase")]
+pub enum CommitResult {
+    Ok { seq: i64, tables: Vec<String> },
+    /// An assumption no longer holds. Nothing was written.
+    Stale { table: String, key: Option<String> },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Query {
+    /// Equality on an index: one value per wanted match (an array per value for a compound index).
+    Eq { index: String, values: Vec<Value> },
+    /// A text index starting with a prefix.
+    Prefix { index: String, prefix: String },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BlobInfo {
+    pub hash: String,
+    pub size: u64,
+    /// False when the bytes were already stored.
+    pub created: bool,
+}
+
+// ─── The store ────────────────────────────────────────────────────────────
+
+struct Db {
+    conn: Connection,
+    decl: Decl,
+    tables: HashMap<String, TableDecl>,
+    on_disk: u32,
+}
+
+pub struct Store {
+    dir: PathBuf,
+    dbs: HashMap<String, Db>,
+}
+
+fn valid_name(name: &str) -> Result<()> {
+    let ok = name.starts_with("gus") && name.len() <= 120 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if ok { Ok(()) } else { Err(StoreError::new("bad-name", format!("Gus only opens its own databases (gus…), not \"{name}\""))) }
+}
+
+fn valid_ident(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.chars().next().unwrap().is_ascii_alphabetic() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// `field` or `[a+b]` into its fields, checked so they can go into SQL.
+fn index_fields(index: &str) -> Result<Vec<String>> {
+    let inner = index.strip_prefix('[').and_then(|s| s.strip_suffix(']'));
+    let fields: Vec<String> = match inner {
+        Some(i) => i.split('+').map(|s| s.to_string()).collect(),
+        None => vec![index.to_string()],
+    };
+    if fields.iter().all(|f| valid_ident(f)) { Ok(fields) } else { Err(StoreError::new("bad-index", format!("index \"{index}\""))) }
+}
+
+fn extract(field: &str) -> String {
+    format!("json_extract(json, '$.{field}')")
+}
+
+fn sql_value(v: &Value) -> SqlValue {
+    match v {
+        Value::Null => SqlValue::Null,
+        Value::Bool(b) => SqlValue::Integer(*b as i64),
+        Value::Number(n) => n.as_i64().map(SqlValue::Integer).unwrap_or_else(|| SqlValue::Real(n.as_f64().unwrap_or(0.0))),
+        Value::String(s) => SqlValue::Text(s.clone()),
+        other => SqlValue::Text(other.to_string()),
+    }
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn is_hash(h: &str) -> bool {
+    h.len() == 64 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+}
+
+impl Store {
+    /// A store in `dir`. Creates the folder. Finishes or rolls back nothing by itself: see `open`.
+    pub fn new(dir: impl Into<PathBuf>) -> Result<Store> {
+        let dir = dir.into();
+        fs::create_dir_all(dir.join("media").join("tmp"))?;
+        Ok(Store { dir, dbs: HashMap::new() })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.sqlite"))
+    }
+
+    fn db(&self, name: &str) -> Result<&Db> {
+        self.dbs.get(name).ok_or_else(|| StoreError::new("not-open", format!("database \"{name}\" isn't open")))
+    }
+
+    fn table<'a>(db: &'a Db, table: &str) -> Result<&'a TableDecl> {
+        db.tables.get(table).ok_or_else(|| StoreError::new("no-table", format!("no table \"{table}\"")))
+    }
+
+    /// Opens (or creates) a database for the declared schema. A database written
+    /// by a newer schema is refused here, having read only its version (D136).
+    pub fn open(&mut self, name: &str, decl: Decl) -> Result<OpenInfo> {
+        valid_name(name)?;
+        for t in &decl.tables {
+            if !valid_ident(&t.name) || !valid_ident(&t.key) {
+                return Err(StoreError::new("bad-table", format!("table \"{}\"", t.name)));
+            }
+            for i in &t.indexes {
+                index_fields(i)?;
+            }
+        }
+        self.dbs.remove(name);
+        let conn = Connection::open_with_flags(self.path(name), OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE)?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        let found: u32 = conn.query_row("pragma user_version", [], |r| r.get(0))?;
+        if found > decl.version {
+            return Err(StoreError::new(
+                "newer",
+                format!("This notebook was written by a newer version of Gus (storage {found}); this version understands up to {}.", decl.version),
+            ));
+        }
+        conn.execute_batch("pragma journal_mode=wal; pragma synchronous=full;")?;
+        conn.execute_batch(
+            "create table if not exists _gus(k text primary key, v) without rowid;
+             create table if not exists _revs(tbl text primary key, rev integer not null) without rowid;
+             insert or ignore into _gus values('seq', 0);",
+        )?;
+        for t in &decl.tables {
+            conn.execute_batch(&format!(
+                "create table if not exists \"t_{0}\"(k text primary key, rev integer not null, json text not null) without rowid;",
+                t.name
+            ))?;
+            for i in &t.indexes {
+                let fields = index_fields(i)?;
+                let iname = format!("i_{}_{}", t.name, fields.join("_"));
+                let cols: Vec<String> = fields.iter().map(|f| extract(f)).collect();
+                conn.execute_batch(&format!("create index if not exists \"{iname}\" on \"t_{}\"({});", t.name, cols.join(", ")))?;
+            }
+        }
+        let on_disk = if found == 0 {
+            conn.pragma_update(None, "user_version", decl.version)?;
+            decl.version
+        } else {
+            found
+        };
+        let tables = decl.tables.iter().map(|t| (t.name.clone(), t.clone())).collect();
+        let version = decl.version;
+        self.dbs.insert(name.to_string(), Db { conn, decl, tables, on_disk });
+        Ok(OpenInfo { found, version, upgrade_pending: on_disk < version })
+    }
+
+    pub fn close(&mut self, name: &str) {
+        if let Some(db) = self.dbs.remove(name) {
+            let _ = db.conn.execute_batch("pragma wal_checkpoint(truncate);");
+        }
+    }
+
+    /// Deletes a staging or test database. The working notebook can't be dropped.
+    pub fn drop_db(&mut self, name: &str) -> Result<()> {
+        valid_name(name)?;
+        if name == NOTEBOOK {
+            return Err(StoreError::new("protected", "The working notebook can't be dropped."));
+        }
+        self.dbs.remove(name);
+        for suffix in ["", "-wal", "-shm"] {
+            let p = self.dir.join(format!("{name}.sqlite{suffix}"));
+            if p.exists() {
+                fs::remove_file(p)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The databases in this store, by name.
+    pub fn list(&self) -> Result<Vec<String>> {
+        let mut out = vec![];
+        for e in fs::read_dir(&self.dir)? {
+            let n = e?.file_name().to_string_lossy().to_string();
+            if let Some(stem) = n.strip_suffix(".sqlite") {
+                if valid_name(stem).is_ok() {
+                    out.push(stem.to_string());
+                }
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+
+    pub fn version(&self, name: &str) -> Result<u32> {
+        Ok(self.db(name)?.on_disk)
+    }
+
+    // ─── Reads ──────────────────────────────────────────────────────────
+
+    fn table_rev(conn: &Connection, table: &str) -> Result<i64> {
+        Ok(conn.query_row("select rev from _revs where tbl = ?1", [table], |r| r.get(0)).optional()?.unwrap_or(0))
+    }
+
+    fn rows(conn: &Connection, sql: &str, args: Vec<SqlValue>) -> Result<Vec<Row>> {
+        let mut st = conn.prepare_cached(sql)?;
+        let it = st.query_map(params_from_iter(args), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)))?;
+        let mut out = vec![];
+        for x in it {
+            let (key, rev, text) = x?;
+            let json = serde_json::from_str(&text).map_err(|e| StoreError::new("damaged", format!("row {key}: {e}")))?;
+            out.push(Row { key, rev, json });
+        }
+        Ok(out)
+    }
+
+    pub fn get(&self, name: &str, table: &str, key: &str) -> Result<Option<Row>> {
+        let db = self.db(name)?;
+        Self::table(db, table)?;
+        Ok(Self::rows(&db.conn, &format!("select k, rev, json from \"t_{table}\" where k = ?1"), vec![SqlValue::Text(key.into())])?.pop())
+    }
+
+    pub fn bulk_get(&self, name: &str, table: &str, keys: &[String]) -> Result<Vec<Option<Row>>> {
+        keys.iter().map(|k| self.get(name, table, k)).collect()
+    }
+
+    /// Every row and the table's revision, read together.
+    pub fn all(&self, name: &str, table: &str) -> Result<Rows> {
+        let db = self.db(name)?;
+        Self::table(db, table)?;
+        let tx = db.conn.unchecked_transaction()?;
+        let rows = Self::rows(&tx, &format!("select k, rev, json from \"t_{table}\" order by k"), vec![])?;
+        let rev = Self::table_rev(&tx, table)?;
+        tx.commit()?;
+        Ok(Rows { rows, rev })
+    }
+
+    pub fn count(&self, name: &str, table: &str) -> Result<(i64, i64)> {
+        let db = self.db(name)?;
+        Self::table(db, table)?;
+        let tx = db.conn.unchecked_transaction()?;
+        let n: i64 = tx.query_row(&format!("select count(*) from \"t_{table}\""), [], |r| r.get(0))?;
+        let rev = Self::table_rev(&tx, table)?;
+        tx.commit()?;
+        Ok((n, rev))
+    }
+
+    pub fn rev(&self, name: &str, table: &str) -> Result<i64> {
+        let db = self.db(name)?;
+        Self::table(db, table)?;
+        Self::table_rev(&db.conn, table)
+    }
+
+    /// Rows matching an index query, with the table's revision.
+    pub fn query(&self, name: &str, table: &str, q: &Query) -> Result<Rows> {
+        let db = self.db(name)?;
+        let t = Self::table(db, table)?;
+        let index = match q {
+            Query::Eq { index, .. } | Query::Prefix { index, .. } => index,
+        };
+        let declared = index == &t.key || t.indexes.contains(index);
+        if !declared {
+            return Err(StoreError::new("bad-index", format!("\"{table}\" has no index \"{index}\"")));
+        }
+        let fields = index_fields(index)?;
+        let col = |f: &String| if f == &t.key { "k".to_string() } else { extract(f) };
+        let (cond, args) = match q {
+            Query::Prefix { prefix, .. } => {
+                if fields.len() != 1 {
+                    return Err(StoreError::new("bad-query", "a prefix needs a single-field index"));
+                }
+                (format!("substr({}, 1, length(?1)) = ?1 and typeof({}) = 'text'", col(&fields[0]), col(&fields[0])), vec![SqlValue::Text(prefix.clone())])
+            }
+            Query::Eq { values, .. } => {
+                if values.is_empty() {
+                    return Ok(Rows { rows: vec![], rev: Self::table_rev(&db.conn, table)? });
+                }
+                let mut parts = vec![];
+                let mut args = vec![];
+                for v in values {
+                    let vals: Vec<&Value> = if fields.len() == 1 {
+                        vec![v]
+                    } else {
+                        match v.as_array() {
+                            Some(a) if a.len() == fields.len() => a.iter().collect(),
+                            _ => return Err(StoreError::new("bad-query", "a compound index needs one value per field")),
+                        }
+                    };
+                    let mut conj = vec![];
+                    for (f, x) in fields.iter().zip(vals) {
+                        args.push(sql_value(x));
+                        conj.push(format!("{} = ?{}", col(f), args.len()));
+                    }
+                    parts.push(format!("({})", conj.join(" and ")));
+                }
+                (parts.join(" or "), args)
+            }
+        };
+        let tx = db.conn.unchecked_transaction()?;
+        let rows = Self::rows(&tx, &format!("select k, rev, json from \"t_{table}\" where {cond} order by k"), args)?;
+        let rev = Self::table_rev(&tx, table)?;
+        tx.commit()?;
+        Ok(Rows { rows, rev })
+    }
+
+    // ─── Writes ─────────────────────────────────────────────────────────
+
+    /// Checks the structure of a row before it's written (qualification 2).
+    fn check_row(t: &TableDecl, json: &Value) -> Result<String> {
+        let obj = json.as_object().ok_or_else(|| StoreError::new("bad-row", format!("a {} row must be an object", t.name)))?;
+        let key = obj.get(&t.key).and_then(|k| k.as_str()).ok_or_else(|| StoreError::new("bad-row", format!("a {} row needs a text \"{}\"", t.name, t.key)))?;
+        if key.is_empty() {
+            return Err(StoreError::new("bad-row", format!("a {} row has an empty key", t.name)));
+        }
+        if t.record {
+            Self::check_record(&t.name, obj)?;
+        }
+        Ok(key.to_string())
+    }
+
+    /// The change metadata every record carries (D121).
+    fn check_record(table: &str, o: &Map<String, Value>) -> Result<()> {
+        let text = |f: &str| o.get(f).map(|v| v.is_string()).unwrap_or(false);
+        let bad = |what: &str| Err(StoreError::new("bad-record", format!("a {table} record {what}")));
+        for f in ["id", "aggregateId", "createdAt", "updatedAt", "epoch"] {
+            if !text(f) {
+                return bad(&format!("needs a text \"{f}\""));
+            }
+        }
+        let dot_ok = |d: &Value| d.get("deviceId").map(|x| x.is_string()).unwrap_or(false) && d.get("counter").map(|x| x.is_u64()).unwrap_or(false);
+        if !o.get("dot").map(dot_ok).unwrap_or(false) {
+            return bad("needs a dot (device and counter)");
+        }
+        match o.get("vv").and_then(|v| v.as_object()) {
+            Some(vv) if vv.values().all(|c| c.is_u64()) => {}
+            _ => return bad("needs a version vector"),
+        }
+        let deleted = o.get("deletedAt").map(|v| !v.is_null()).unwrap_or(false);
+        let by = o.get("deletedBy").map(|v| !v.is_null()).unwrap_or(false);
+        if deleted != by || (by && !dot_ok(o.get("deletedBy").unwrap())) {
+            return bad("has a deletion without the change that made it, or the reverse");
+        }
+        Ok(())
+    }
+
+    /// Applies the batch if every assumption still holds; otherwise writes nothing.
+    pub fn commit(&mut self, name: &str, c: Commit) -> Result<CommitResult> {
+        let db = self.dbs.get_mut(name).ok_or_else(|| StoreError::new("not-open", format!("database \"{name}\" isn't open")))?;
+        // A notebook waiting for its upgrade takes only the upgrading commit.
+        match c.set_version {
+            Some(v) if v != db.decl.version || v <= db.on_disk => {
+                return Err(StoreError::new("bad-upgrade", format!("can't set storage version {v} (on disk {}, declared {})", db.on_disk, db.decl.version)))
+            }
+            None if db.on_disk < db.decl.version && !c.writes.is_empty() => {
+                return Err(StoreError::new("upgrade-pending", "The notebook must be upgraded before anything else is written."))
+            }
+            _ => {}
+        }
+        // Check every row before touching the database.
+        let mut prepared = vec![];
+        for w in &c.writes {
+            match w {
+                WriteOp::Put { table, json } => {
+                    let t = Self::table(db, table)?;
+                    let key = Self::check_row(t, json)?;
+                    prepared.push((table.clone(), Some((key, json.to_string())), false));
+                }
+                WriteOp::Delete { table, key } => {
+                    Self::table(db, table)?;
+                    prepared.push((table.clone(), Some((key.clone(), String::new())), true));
+                }
+                WriteOp::Clear { table } => {
+                    Self::table(db, table)?;
+                    prepared.push((table.clone(), None, true));
+                }
+            }
+        }
+        let tx = db.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for (table, rev) in &c.expect_tables {
+            if !db.tables.contains_key(table) {
+                return Err(StoreError::new("no-table", format!("no table \"{table}\"")));
+            }
+            if Self::table_rev(&tx, table)? != *rev {
+                return Ok(CommitResult::Stale { table: table.clone(), key: None });
+            }
+        }
+        for (table, key, rev) in &c.expect_rows {
+            if !db.tables.contains_key(table) {
+                return Err(StoreError::new("no-table", format!("no table \"{table}\"")));
+            }
+            let now: i64 = tx.query_row(&format!("select rev from \"t_{table}\" where k = ?1"), [key], |r| r.get(0)).optional()?.unwrap_or(0);
+            if now != *rev {
+                return Ok(CommitResult::Stale { table: table.clone(), key: Some(key.clone()) });
+            }
+        }
+        let seq: i64 = tx.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?;
+        let seq = seq + 1;
+        let mut touched: Vec<String> = vec![];
+        for (table, item, delete) in &prepared {
+            match (item, delete) {
+                (Some((key, text)), false) => {
+                    tx.execute(&format!("insert into \"t_{table}\"(k, rev, json) values(?1, ?2, ?3) on conflict(k) do update set rev = ?2, json = ?3"), params![key, seq, text])?;
+                }
+                (Some((key, _)), true) => {
+                    tx.execute(&format!("delete from \"t_{table}\" where k = ?1"), [key])?;
+                }
+                (None, _) => {
+                    tx.execute(&format!("delete from \"t_{table}\""), [])?;
+                }
+            }
+            if !touched.contains(table) {
+                touched.push(table.clone());
+            }
+        }
+        if !touched.is_empty() || c.set_version.is_some() {
+            for t in &touched {
+                tx.execute("insert into _revs(tbl, rev) values(?1, ?2) on conflict(tbl) do update set rev = ?2", params![t, seq])?;
+            }
+            tx.execute("update _gus set v = ?1 where k = 'seq'", [seq])?;
+        }
+        if let Some(v) = c.set_version {
+            tx.pragma_update(None, "user_version", v)?;
+        }
+        tx.commit()?;
+        if let Some(v) = c.set_version {
+            db.on_disk = v;
+        }
+        Ok(CommitResult::Ok { seq, tables: touched })
+    }
+
+    // ─── Upgrades (qualification 5) ─────────────────────────────────────
+
+    /// Before an upgrade: a complete copy of the notebook, checked, beside it.
+    /// Returns its path. Nothing is changed when this fails (no space, say).
+    pub fn prepare_upgrade(&mut self, name: &str) -> Result<PathBuf> {
+        let db = self.db(name)?;
+        if db.on_disk >= db.decl.version {
+            return Err(StoreError::new("bad-upgrade", "nothing to upgrade"));
+        }
+        let from = db.on_disk;
+        let target = self.dir.join(format!("{name}.pre-upgrade-v{from}-{}.sqlite", now_secs()));
+        let tmp = self.dir.join(format!("{name}.pre-upgrade.tmp"));
+        let _ = fs::remove_file(&tmp);
+        if let Err(e) = db.conn.execute("vacuum into ?1", [tmp.to_string_lossy()]) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.into());
+        }
+        // The copy is checked before the upgrade may begin.
+        let check = (|| -> Result<()> {
+            let copy = Connection::open_with_flags(&tmp, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            let ok: String = copy.query_row("pragma integrity_check", [], |r| r.get(0))?;
+            let v: u32 = copy.query_row("pragma user_version", [], |r| r.get(0))?;
+            if ok != "ok" || v != from {
+                return Err(StoreError::new("backup-failed", format!("the pre-upgrade copy didn't check out ({ok}, version {v})")));
+            }
+            for t in db.tables.keys() {
+                let sql = format!("select count(*) from \"t_{t}\"");
+                let a: i64 = db.conn.query_row(&sql, [], |r| r.get(0)).unwrap_or(0);
+                let b: i64 = copy.query_row(&sql, [], |r| r.get(0)).unwrap_or(0);
+                if a != b {
+                    return Err(StoreError::new("backup-failed", format!("the pre-upgrade copy has {b} {t} rows, not {a}")));
+                }
+            }
+            Ok(())
+        })();
+        if let Err(e) = check {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
+        fs::rename(&tmp, &target)?;
+        Ok(target)
+    }
+
+    // ─── Files (qualification 4) ────────────────────────────────────────
+
+    fn blob_path(&self, hash: &str) -> PathBuf {
+        self.dir.join("media").join(&hash[..2]).join(hash)
+    }
+
+    /// Stores bytes under their SHA-256. Written to a temporary name, flushed, then
+    /// renamed: a reader never sees part of a file. Safe to repeat.
+    pub fn put_blob(&self, bytes: &[u8]) -> Result<BlobInfo> {
+        let hash = hex(&Sha256::digest(bytes));
+        let path = self.blob_path(&hash);
+        if let Ok(m) = fs::metadata(&path) {
+            if m.len() == bytes.len() as u64 {
+                return Ok(BlobInfo { hash, size: m.len(), created: false });
+            }
+        }
+        fs::create_dir_all(path.parent().unwrap())?;
+        let tmp = self.dir.join("media").join("tmp").join(format!("{hash}.{}.part", std::process::id()));
+        {
+            let mut f = fs::File::create(&tmp)?;
+            if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
+                drop(f);
+                let _ = fs::remove_file(&tmp);
+                return Err(e.into());
+            }
+        }
+        fs::rename(&tmp, &path)?;
+        Ok(BlobInfo { hash, size: bytes.len() as u64, created: true })
+    }
+
+    pub fn get_blob(&self, hash: &str) -> Result<Vec<u8>> {
+        if !is_hash(hash) {
+            return Err(StoreError::new("bad-hash", hash.to_string()));
+        }
+        fs::read(self.blob_path(hash)).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound { StoreError::new("missing", format!("no file {hash}")) } else { e.into() }
+        })
+    }
+
+    pub fn has_blob(&self, hash: &str) -> bool {
+        is_hash(hash) && self.blob_path(hash).exists()
+    }
+
+    /// Reads a file back and checks its bytes still match their name.
+    pub fn verify_blob(&self, hash: &str) -> Result<bool> {
+        let bytes = self.get_blob(hash)?;
+        Ok(hex(&Sha256::digest(&bytes)) == hash)
+    }
+
+    /// Hashes of the files referred to by any database here (rows of `blobs`).
+    fn referenced(&self) -> Result<HashSet<String>> {
+        let mut out = HashSet::new();
+        for name in self.list()? {
+            let conn = Connection::open_with_flags(self.path(&name), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            let has: bool = conn.query_row("select count(*) from sqlite_master where name = 't_blobs'", [], |r| r.get::<_, i64>(0))? > 0;
+            if has {
+                let mut st = conn.prepare("select k from t_blobs")?;
+                for k in st.query_map([], |r| r.get::<_, String>(0))? {
+                    out.insert(k?);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Removes files that no database refers to and that are older than the grace
+    /// period (so a file written just before its transaction is never taken).
+    /// Returns what was removed.
+    pub fn sweep(&self, grace: Duration) -> Result<Vec<String>> {
+        let keep = self.referenced()?;
+        let cutoff = SystemTime::now() - grace;
+        let old = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).map(|t| t < cutoff).unwrap_or(false);
+        let mut removed = vec![];
+        let media = self.dir.join("media");
+        for sub in fs::read_dir(&media)? {
+            let sub = sub?.path();
+            if !sub.is_dir() {
+                continue;
+            }
+            let is_tmp = sub.file_name().map(|n| n == "tmp").unwrap_or(false);
+            for f in fs::read_dir(&sub)? {
+                let p = f?.path();
+                let n = p.file_name().unwrap().to_string_lossy().to_string();
+                let orphan = is_tmp || (is_hash(&n) && !keep.contains(&n));
+                if orphan && old(&p) {
+                    fs::remove_file(&p)?;
+                    if !is_tmp {
+                        removed.push(n);
+                    }
+                }
+            }
+        }
+        removed.sort();
+        Ok(removed)
+    }
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}

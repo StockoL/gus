@@ -1,0 +1,4 @@
+# Gus's Rust workspace. The app package joins this file in F1 (F1_PLAN §4).
+[workspace]
+resolver = "2"
+members = ["store"]

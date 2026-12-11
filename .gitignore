@@ -28,3 +28,6 @@ mep-export-*.zip
 # Playwright output
 test-results/
 playwright-report/
+
+# Rust build output
+/src-tauri/target/
