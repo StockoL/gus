@@ -1,0 +1,126 @@
+//! The Gus app shell (F1). It holds no culinary or service rules: those are
+//! TypeScript (D160, L-3). Rust here does three things:
+//!
+//! - runs the storage core (store/) for the page, one message at a time;
+//! - tells every window when a commit changed something, so live views re-read;
+//! - manages windows: one app, any number of windows, all on one notebook.
+//!
+//! Where the notebook lives: the app's local data folder, which the operating
+//! system keys by identifier, so production (io.github.stockol.notebook),
+//! development (.dev) and test (.test) builds can never share data (L-1).
+
+mod windows;
+
+use gus_store::{protocol, Store, StoreError};
+use serde::Serialize;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+/// The storage core, shared by every window. One operation at a time: each is
+/// short, and the core's revision checks make the order safe.
+struct Core(Mutex<Store>);
+
+/// What the page is told after a commit that changed tables.
+#[derive(Clone, Serialize)]
+struct Changed {
+    name: String,
+    tables: Vec<String>,
+    /// The window that committed: it has already updated itself.
+    window: String,
+}
+
+fn lock(core: &Core) -> Result<std::sync::MutexGuard<'_, Store>, StoreError> {
+    // A panic mid-operation can't leave SQLite half-written (its transaction
+    // rolls back), so a poisoned lock is safe to take over.
+    Ok(core.0.lock().unwrap_or_else(|p| p.into_inner()))
+}
+
+/// Every storage operation except blob bytes: see store/src/protocol.rs.
+#[tauri::command(async)]
+fn store(app: AppHandle, window: tauri::Window, core: State<'_, Core>, message: Value) -> Result<Value, StoreError> {
+    let is_commit = message.get("op").and_then(Value::as_str) == Some("commit");
+    let name = message.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
+    let result = protocol::handle(&mut *lock(&core)?, message)?;
+    if is_commit && result.get("result").and_then(Value::as_str) == Some("ok") {
+        let tables: Vec<String> = serde_json::from_value(result.get("tables").cloned().unwrap_or_default()).unwrap_or_default();
+        if !tables.is_empty() {
+            // Telling the windows is best effort: a window that misses it still reads fresh data next time.
+            let _ = app.emit("gus:changed", Changed { name, tables, window: window.label().to_string() });
+        }
+    }
+    Ok(result)
+}
+
+/// Stores bytes (the request body, not JSON) as a blob; answers its hash and size.
+#[tauri::command(async)]
+fn store_put_blob(request: tauri::ipc::Request<'_>, core: State<'_, Core>) -> Result<Value, StoreError> {
+    let bytes: Vec<u8> = match request.body() {
+        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
+        tauri::ipc::InvokeBody::Json(v) => serde_json::from_value(v.clone()).map_err(|e| StoreError { code: "bad-data", message: e.to_string() })?,
+    };
+    let info = lock(&core)?.put_blob(&bytes)?;
+    serde_json::to_value(info).map_err(|e| StoreError { code: "bad-data", message: e.to_string() })
+}
+
+/// A blob's bytes, sent raw.
+#[tauri::command(async)]
+fn store_get_blob(core: State<'_, Core>, hash: String) -> Result<tauri::ipc::Response, StoreError> {
+    Ok(tauri::ipc::Response::new(lock(&core)?.get_blob(&hash)?))
+}
+
+/// What this installation is: shown in Settings and recorded in test evidence.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct About {
+    identifier: String,
+    version: String,
+    data_folder: String,
+    test_hooks: bool,
+}
+
+#[tauri::command]
+fn about(app: AppHandle, core: State<'_, Core>) -> Result<About, StoreError> {
+    Ok(About {
+        identifier: app.config().identifier.clone(),
+        version: app.package_info().version.to_string(),
+        data_folder: lock(&core)?.dir().display().to_string(),
+        test_hooks: cfg!(feature = "test-hooks"),
+    })
+}
+
+/// Opens another window on the same notebook.
+#[tauri::command(async)]
+fn new_window(app: AppHandle) -> Result<String, String> {
+    windows::open_another(&app)
+}
+
+/// The notebook's folder: the app's local data folder, or (test builds only) GUS_DATA_DIR.
+fn data_folder(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    #[cfg(feature = "test-hooks")]
+    if let Ok(dir) = std::env::var("GUS_DATA_DIR") {
+        return Ok(PathBuf::from(dir));
+    }
+    Ok(app.path().app_local_data_dir()?.join("notebook"))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let builder = tauri::Builder::default();
+    // A second launch brings the open app forward instead of starting another
+    // copy on the same files (desktop; Android has one task already).
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| windows::bring_forward(app)));
+    builder
+        .setup(|app| {
+            let dir = data_folder(app.handle())?;
+            let store = Store::new(&dir).map_err(|e| format!("can't use the notebook folder {}: {e}", dir.display()))?;
+            app.manage(Core(Mutex::new(store)));
+            windows::open_main(app.handle())?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window])
+        .run(tauri::generate_context!())
+        .expect("Gus couldn't start");
+}

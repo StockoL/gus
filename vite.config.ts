@@ -1,32 +1,25 @@
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import type { Plugin } from 'vite';
-import { VitePWA } from 'vite-plugin-pwa';
 // Vitest's defineConfig is Vite's, plus a `test` section: one config for both.
 import { defineConfig } from 'vitest/config';
 import preact from '@preact/preset-vite';
 import { findNetworkReferences } from './scripts/networkCss.ts';
-import { contentSecurityPolicy, headersFile } from './scripts/headers.ts';
 import { namespaceThemeScript } from './scripts/themeScript.ts';
 
-/**
- * Gus runs at the root of its own origin (GUS_ARCHITECTURE §2, D109): never on
- * stockol.github.io, never beside Mep.
- */
+/** The app serves its pages from the root of its own origin (tauri://localhost, F1). */
 const BASE = '/';
 
 /**
- * Which deployment this build is for, chosen at build time and never from the
- * URL (§2). It picks the database name, the notices and what's allowed:
- *   development  `npm run dev` on this computer (database gus-test)
- *   test         the stable testing origin (gus-test; disposable)
- *   preview      a throwaway branch preview (gus-preview)
- *   production   the professional trial and production (gus); built only with approval
+ * Which installation this build is for, chosen at build time (src/config/deployment.ts):
+ *   development  `npm run app:dev` (io.github.stockol.notebook.dev)
+ *   test         automated and manual testing (….test; disposable)
+ *   production   the authoritative notebook (io.github.stockol.notebook); built only with approval
  * Builds default to `test`: an unlabelled build can never open the authoritative notebook.
  */
-const KINDS = ['development', 'test', 'preview', 'production'] as const;
+const KINDS = ['development', 'test', 'production'] as const;
 type DeploymentKind = (typeof KINDS)[number];
 
 function deploymentKind(command: 'build' | 'serve'): DeploymentKind {
@@ -74,23 +67,6 @@ function noNetworkCss(): Plugin {
   };
 }
 
-/** Writes Cloudflare Pages' `_headers` (CSP, noindex for non-production, service-worker revalidation). */
-function hostingHeaders(kind: string): Plugin {
-  return {
-    name: 'gus:hosting-headers',
-    apply: 'build',
-    generateBundle() {
-      this.emitFile({ type: 'asset', fileName: '_headers', source: headersFile(kind, [THEME_SCRIPT]) });
-    },
-  };
-}
-
-/** HTTPS for phone testing when mkcert's files are in .cert/ (as in Mep). */
-const certDir = new URL('./.cert/', import.meta.url);
-const https = existsSync(new URL('cert.pem', certDir))
-  ? { cert: readFileSync(new URL('cert.pem', certDir)), key: readFileSync(new URL('key.pem', certDir)) }
-  : undefined;
-
 /**
  * Which build this is: the commit and when it was built. The app version stays
  * the same across builds, so device checks need this to know what's running.
@@ -118,46 +94,14 @@ export default defineConfig(({ command }) => {
       preact(),
       gusThemeScript(),
       noNetworkCss(),
-      hostingHeaders(kind),
-      VitePWA({
-        // A new version installs in the background and waits; the app decides when it takes over.
-        registerType: 'prompt',
-        injectRegister: false,
-        pwaAssets: { config: true, overrideManifestIcons: true },
-        manifest: {
-          id: BASE,
-          name: kind === 'production' ? 'Gus' : `Gus (${kind})`,
-          short_name: kind === 'production' ? 'Gus' : 'Gus test',
-          description: "A chef's notebook. Your notebook stays on your device.",
-          lang: 'en-GB',
-          start_url: BASE,
-          scope: BASE,
-          display: 'standalone',
-          // Literal because the manifest can't read CSS: --color-surface and
-          // --color-surface-raised, light, from design/gus-tokens.json (D125).
-          background_color: '#f6f3ec',
-          theme_color: '#fffdf8',
-        },
-        workbox: {
-          // Gus's own caches, never Mep's (§2).
-          cacheId: 'gus',
-          globPatterns: ['**/*.{js,css,html,svg,png,woff2,txt}'],
-          globIgnores: ['**/apple-splash-*'],
-          navigateFallback: `${BASE}index.html`,
-          cleanupOutdatedCaches: true,
-        },
-        devOptions: { enabled: false },
-      }),
     ],
     define: {
       __APP_VERSION__: JSON.stringify(packageJson.version),
       __GUS_DEPLOYMENT__: JSON.stringify(kind),
       __GUS_BUILD__: JSON.stringify(buildId()),
     },
-    // Its own ports, so the dev server is never Mep's origin (localhost:5173).
-    server: { host: true, port: 5174, strictPort: true, https },
-    // Preview serves the same Content-Security-Policy as the host, so browser tests run under it.
-    preview: { host: true, port: 4174, strictPort: true, https, headers: { 'Content-Security-Policy': contentSecurityPolicy([THEME_SCRIPT]) } },
+    // `npm run app:dev` loads this into the development app; this computer only, never Mep's port (5173).
+    server: { host: 'localhost', port: 5174, strictPort: true },
     test: {
       // tests/rehearsal skips itself unless MEP_BACKUP is set (local only).
       include: ['src/**/*.test.{ts,tsx}', 'tests/guards/**/*.test.ts', 'tests/rehearsal/**/*.test.ts'],

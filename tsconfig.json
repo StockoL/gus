@@ -27,7 +27,7 @@
     "skipLibCheck": true,
 
     // Types for import.meta.env and asset imports.
-    "types": ["vite/client", "vite-plugin-pwa/client"]
+    "types": ["vite/client"]
   },
   "include": ["src"],
   // Tests run in Node (fixtures from disk): they are checked by tsconfig.tests.json.

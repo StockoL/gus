@@ -5,4 +5,4 @@ declare const __APP_VERSION__: string;
 declare const __GUS_BUILD__: string;
 
 /** Which deployment this build is for (vite.config.ts → deploymentKind). Read it through src/config/deployment.ts. */
-declare const __GUS_DEPLOYMENT__: 'development' | 'test' | 'preview' | 'production';
+declare const __GUS_DEPLOYMENT__: 'development' | 'test' | 'production';

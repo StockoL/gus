@@ -1,5 +1,6 @@
 # Gus CI (GUS_ROADMAP §4): every push to the gus branches and every pull request into gus.
-# Never deploys; deployment is gus-deploy.yml. Mep's own workflow lives only on main.
+# Never deploys (D160: Gus is an installed app; the web version is kept at the tag gus-web-final).
+# Mep's own workflow lives only on main.
 name: Gus checks
 
 on:
@@ -28,16 +29,8 @@ jobs:
       # Type check, then the committed tokens must match design/gus-tokens.json, with contrast passing.
       - run: npm run typecheck
       - run: npm run tokens:check
-      # Unit, data and architecture guard tests (Vitest).
+      # The storage core's own tests (Rust; the runner image has rustup and cargo).
+      - run: npm run test:rust
+      # Unit, data and architecture guard tests (Vitest), against the storage core's test bridge.
       - run: npm test
-      # Journeys with axe at 320, 390 and 1400 px, offline, under the CSP (builds a test-kind bundle).
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
-        env:
-          CI: 'true'
-      - uses: actions/upload-artifact@v5
-        if: failure()
-        with:
-          name: playwright-report
-          path: playwright-report
-          retention-days: 7
+      # The app journeys (e2e) drive a Windows test build over WebView2's debugging port: run locally (BUILDING.md).

@@ -17,6 +17,8 @@
 //!
 //! Every notebook file is `<dir>/<name>.sqlite`; media are `<dir>/media/ab/<hash>`.
 
+pub mod protocol;
+
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};

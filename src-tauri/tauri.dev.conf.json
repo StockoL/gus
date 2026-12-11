@@ -1,0 +1,8 @@
+{
+  "productName": "Gus Development",
+  "identifier": "io.github.stockol.notebook.dev",
+  "build": {
+    "beforeBuildCommand": "node scripts/web-build.mjs development",
+    "beforeDevCommand": "npm run dev"
+  }
+}

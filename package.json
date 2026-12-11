@@ -6,8 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run typecheck && npm run tokens:check && vite build",
-    "preview": "vite preview",
+    "build": "npm run typecheck && npm run tokens:check && node scripts/web-build.mjs test",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tests.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -15,10 +14,13 @@
     "tokens:check": "node scripts/tokens.mjs --check",
     "e2e": "playwright test",
     "measure": "node scripts/measure.mjs",
-    "verify:deployment": "node scripts/verify-deployment.mjs",
-    "parser:score": "vitest run src/domain/parsing/parserScore.test.ts"
+    "parser:score": "vitest run src/domain/parsing/parserScore.test.ts",
+    "app:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "app:build:test": "npm run typecheck && tauri build --config src-tauri/tauri.test.conf.json --features test-hooks",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p gus-store"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.13.0",
     "fflate": "^0.8.3",
     "looseleaf-ui": "^2.5.1",
     "preact": "^11.2.0",
@@ -28,13 +30,12 @@
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@preact/preset-vite": "^2.10.6",
+    "@tauri-apps/cli": "2.13.0",
     "@types/node": "^24.19.2",
-    "@vite-pwa/assets-generator": "^2.0.0",
     "dexie": "^4.4.7",
     "fake-indexeddb": "^6.2.8",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
-    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.1"
   }
 }

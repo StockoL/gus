@@ -15,13 +15,6 @@ export const NOTEBOOK_NAME = 'gus';
 
 export const notebook = new GusDatabase(NOTEBOOK_NAME);
 
-/**
- * Kept for the screens that report storage changes. With one process per
- * installation (F1_PLAN §5.5) an older build can't hold the notebook open while
- * a newer one upgrades it, so neither event happens in the installed app.
- */
-export type StorageEvent = 'blocked' | 'replaced';
-
 /** The notebook was last written by a newer Gus: this build won't use it, so it can't misread it (D136). */
 export class NewerNotebookError extends Error {
   constructor(detail: string) {
@@ -45,7 +38,7 @@ export async function openChecked(db: GusDatabase): Promise<void> {
  * A newer notebook is refused by the storage core before anything is read; an
  * older one is upgraded after a checked copy is made (F1-21).
  */
-export async function startNotebook(_onEvent: (event: StorageEvent) => void = () => {}): Promise<void> {
+export async function startNotebook(): Promise<void> {
   await openChecked(notebook);
   await ensureNotebook(notebook);
 }

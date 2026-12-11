@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "pwa-assets.config.ts", "playwright.config.ts", "scripts/**/*.ts", "tests/guards/**/*.ts", "tests/rehearsal/**/*.ts", "e2e/**/*.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "scripts/**/*.ts", "tests/guards/**/*.ts", "tests/rehearsal/**/*.ts", "e2e/**/*.ts"]
 }

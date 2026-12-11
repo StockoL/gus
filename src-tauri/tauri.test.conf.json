@@ -1,0 +1,7 @@
+{
+  "productName": "Gus Test",
+  "identifier": "io.github.stockol.notebook.test",
+  "build": {
+    "beforeBuildCommand": "node scripts/web-build.mjs test"
+  }
+}

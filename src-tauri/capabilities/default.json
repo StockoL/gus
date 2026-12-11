@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Every Gus window: the core events only (Gus's own commands need no permission). No network, file-system or shell access is granted to the page.",
+  "windows": ["*"],
+  "permissions": ["core:default"]
+}
