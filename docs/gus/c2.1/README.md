@@ -4,6 +4,8 @@
 
 ## Authorisation (Louis, 7 Dec 2026)
 
+**Latest (11 Dec 2026)**: Louis's shortened desktop session is recorded in `../reports/06B_DESKTOP_RESULTS.md`. No further experiment or change to a candidate without approval. The physical Android assessment remains outstanding; no selection or permanent implementation.
+
 **Now**: Reviews 06B.2–06B.4 are **accepted as substantial preliminary evidence** (8 Dec 2026). Start with `../reports/06B-FOLLOWUP-2.md`. The backup defect is fixed, locally. Tauri and Flutter continue provisionally; **the PWA's experiments are concluded** (W7.1 failed under simulation; no more PWA work); Compose is in reserve and not to be installed; Avalonia is excluded. *No 06B.5, 06B.6 or 06C, implementation, selection, purchases, accounts, push or deployment.*
 
 **Authorised earlier, and complete**: Review 06B.1 (accepted); closing the corrective patch; consolidating requirements; Review 06A (repository audit, desk technology investigation, report, proposed 06B scope).
@@ -23,13 +25,14 @@
 | `DEPENDENCY_ASSESSMENT.md` | Read-only dependency security findings (7 Dec 2026) |
 | `../reports/06A-evidence.md` | Findings from building S2 |
 | `../reports/06A.md` | Review 06A's report. Its §7–8 are replaced by the three below |
-| `../reports/06B-FOLLOWUP-2.md` | **The latest report**: Tauri files, web view, sleep, what still decides it |
+| `../reports/06B_DESKTOP_RESULTS.md` | **The latest report**: Louis's desktop session (shortened), verified against saved data and builds; the PDF findings reconciled; Flutter's Windows headings; what's outstanding |
+| `../reports/06B-FOLLOWUP-2.md` | Tauri files, web view, sleep, what still decides it |
 | `../reports/06B_PDF.md` | The PDF viewers compared |
 | `../reports/06B-FOLLOWUP.md` | Follow-up tests, first part |
 | `../reports/BACKUP_CORRECTION.md` | The backup defect: cause, fix, verification |
 | `../reports/D146_COMPLETION.md` | Repository correction, clean rebuild and tablet safeguards: results |
 | `D146_REPOSITORY.md` | What version control lacks, the proposed correction, and the tablet safeguards' results |
-| `06B_DESKTOP.md` | Louis's desktop session |
+| `06B_DESKTOP.md` | Louis's desktop session, with his answers (11 Dec 2026) |
 | `PLATFORM_AMENDMENTS.md` | Platform priorities, **approved** (D144–D147), and what they mean for each candidate |
 | `06B5_PROPOSAL.md` | The borrowed Pixel Tablet: prepared. **Await permission before installing** |
 | `../reports/06B.2-4.md` | Comparison of the candidates |
@@ -55,7 +58,7 @@
 | 6. Report and 06B scope | Done; accepted with amendments |
 | 7. Review 06B.0: specification | Done; accepted as the working basis |
 | 8. Review 06B.1: feasibility | Done; accepted |
-| 9. Reviews 06B.2–06B.4 | Accepted as preliminary; Louis's desktop checks outstanding |
+| 9. Reviews 06B.2–06B.4 | Accepted as preliminary; Louis's desktop session done, shortened (11 Dec 2026). W6.1, W6.2 and Flutter's W3.7 still untested |
 | 10. Reviews 06B.5–06B.6 | Not authorised |
 
 **Next**: Louis's desktop session; the tablet owner's permission, then dates. *No more experiments are authorised meanwhile.*
