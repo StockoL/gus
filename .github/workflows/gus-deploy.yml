@@ -1,14 +1,15 @@
 # Gus deployments to Cloudflare Pages (approved testing host, O-13; HOSTING_OPTIONS.md).
-#   push to gus        → the stable testing origin: a `test` build (database gus-test), branch gus
+#   (until D160) push to gus        → the stable testing origin: a `test` build (database gus-test), branch gus
 #   push to gus/**     → a throwaway preview: a `preview` build (database gus-preview), its own origin
 # Production is never built or deployed here: that needs explicit approval (S10c, O-1).
 # Uses the repository secrets CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit) and CLOUDFLARE_ACCOUNT_ID.
 # The token is only ever passed to Cloudflare's API and wrangler; it's never printed.
 name: Gus deploy (testing host)
 
+# D160 (11 Dec 2026): automatic deployment is disabled. Gus is now an installed Tauri application, and
+# the web implementation is kept at the tag gus-web-final. Pushing no longer deploys anything; a manual
+# run stays possible, under Louis's control.
 on:
-  push:
-    branches: [gus, 'gus/**']
   workflow_dispatch:
 
 permissions:

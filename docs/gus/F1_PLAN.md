@@ -1,6 +1,8 @@
 # F1: permanent native foundations (plan for review)
 
-**Status**: proposed, 11 Dec 2026. **For independent review.** Nothing in F1 is started. No substantial implementation, deployment, push or purchase until this plan is reviewed and authorised.
+**Status**: **accepted and authorised, 11 Dec 2026 (D160)**, with L-1 to L-6 approved and five architectural qualifications, which are folded into §7 (F1-17 to F1-21) and §5. Local implementation and commits are authorised; pushes stay under Louis's control. No production deployment, real Mep migration, hardware purchase or professional adoption.
+
+*As proposed:* for independent review; nothing started until reviewed and authorised.
 
 Part of `docs/gus/`. The C2.1 closure is `c2.1/SELECTION.md`; the decisions are D157–D159.
 
@@ -227,6 +229,11 @@ The kind of evidence is named for each criterion. Emulator results are never cou
 | F1-13 | The Playwright journeys for the screens F1 brings across pass, with axe, on the Windows app | Automated |
 | F1-14 | Someone-else build from a clean clone following BUILDING.md | Separate folder, agent |
 | F1-15 | Architecture guards: no rules in Rust, no Tauri outside `platform/`, no Dexie left | Tests |
+| F1-17 | **Preconditions cover every assumption behind a decision** (qualification 1): each record read, each query's membership (a scan or index lookup is invalidated by any change to that table), adoption pointers and related records. On conflict the decision is **made again from fresh reads**, never the buffered writes replayed; a decision the chef must see refuses with "changed" (D135). Tested with interleaved writers on every guarded operation | Vitest, storage core |
+| F1-18 | **Rust and SQLite enforce structure** (qualification 2): declared tables only, record identity fields present and consistent, schema version, refusal of a newer notebook, staging databases never confused with the notebook. No culinary rule in Rust | Rust and Vitest |
+| F1-19 | **Durable jobs survive suspension and termination** (qualification 3): progress is in the notebook; a job resumes on the next start or the next opportunity; nothing assumes it ran continuously. Scheduled notifications are **not** claimed by this; they keep their own verification (W7.5, from F4) | Kill and restart tests |
+| F1-20 | **Files and the database have stated interruption semantics** (qualification 4): content-addressed files are written to a temporary name, flushed, renamed, and only then referred to in a transaction; an orphan file is collected later, never a referenced one; a restore or upgrade switches notebooks by a recorded, recoverable step. Tested by killing at each step | Kill tests |
+| F1-21 | **Upgrades are recoverable** (qualification 5): the automatic pre-upgrade backup is verified before the upgrade starts; insufficient storage refuses the upgrade and leaves the notebook as it was; an interrupted upgrade leaves the old notebook or the new, recoverably; an older application refuses a newer notebook before reading it | Automated |
 | F1-16 | Louis's check on Windows: install, open two windows, type in a formulation, close, update, reopen, back up and restore. The saved data is read afterwards and compared with what he reports | Manual, recorded build |
 
 **Not part of F1's acceptance**: any physical Android criterion (D158). These stay listed as outstanding, never as passed.
@@ -296,6 +303,8 @@ Only these need his approval. Everything else is routine engineering within an a
 ## 12. Blockers, and what's settled during the work
 
 **Blocks starting F1**: only the review and authorisation of this plan. L-1 to L-5 are needed early in F1 (L-1 and L-4 before the first installable build), and can be answered with the authorisation.
+
+**Release stages (D160)**: implementation completion, **Windows adoption**, **Android adoption** and **professional service adoption** are distinct. Physical Android verification is mandatory before Android adoption, and sustained physical reliability before professional service use. Outstanding Android verification doesn't by itself block a **separately authorised** permanent Windows adoption, if every applicable Windows, migration, recovery and data-continuity requirement is met. This preserves an option; it authorises no early or transitional release. Early physical Apple feasibility, and its rework risk, stand.
 
 **Blocks the Notebook release, not development:**
 - physical Android verification (D158, L-6);
