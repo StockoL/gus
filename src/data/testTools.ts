@@ -25,7 +25,7 @@ export async function addSyntheticMedia(db: GusDatabase, count: number, sizeMb: 
  * they're test data, and the point is to give the space back.
  */
 export async function removeSyntheticMedia(db: GusDatabase): Promise<number> {
-  return db.transaction('rw', db.mediaRecords, db.blobs, async () => {
+  return db.transaction(async (db) => {
     const synthetic = await db.mediaRecords.filter((m) => m.type === SYNTHETIC_TYPE).toArray();
     await db.mediaRecords.bulkDelete(synthetic.map((m) => m.id));
     const hashes = [...new Set(synthetic.map((m) => m.blobHash))];

@@ -27,7 +27,7 @@ export async function sha256Hex(bytes: ArrayBuffer | Uint8Array): Promise<string
 export async function putBlob(db: GusDatabase, blob: Blob): Promise<{ hash: string; size: number; type: string }> {
   // Hash before the transaction: awaiting anything but IndexedDB inside one would end it.
   const hash = await sha256Hex(await blob.arrayBuffer());
-  await db.transaction('rw', db.blobs, async () => {
+  await db.transaction(async (db) => {
     if (!(await db.blobs.get(hash))) await db.blobs.add({ hash, blob, size: blob.size, type: blob.type, createdAt: new Date().toISOString() });
   });
   return { hash, size: blob.size, type: blob.type };
@@ -90,8 +90,7 @@ export async function unreferencedBlobs(db: GusDatabase): Promise<string[]> {
  * being removed. Refuses while an import or restore run is unfinished.
  */
 export async function collectUnreferencedBlobs(db: GusDatabase): Promise<string[]> {
-  const tables = [db.blobs, db.runs, ...BLOB_REFERENCES.map((source) => db.table(source.table))];
-  return db.transaction('rw', [...new Set(tables)], async () => {
+  return db.transaction(async (db) => {
     const unfinished = (await db.runs.toArray()).filter((r) => !TERMINAL_RUN_STATES.includes(r.state));
     if (unfinished.length) throw new MediaError('An import or restore is unfinished; media is kept until it ends.');
     const removable = await unreferencedBlobs(db);

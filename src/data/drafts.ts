@@ -83,7 +83,7 @@ async function liveFormulation(db: GusDatabase, formulationId: string): Promise<
  * reused (as a new change), so the history of the draft stays one record.
  */
 export async function openDraft(db: GusDatabase, formulationId: string): Promise<FormulationDraft> {
-  return db.transaction('rw', [db.meta, db.formulations, db.formulationRevisions, db.formulationDrafts], async () => {
+  return db.transaction(async (db) => {
     const existing = await draftOf(db, formulationId);
     if (existing) return existing;
     const formulation = await liveFormulation(db, formulationId);
@@ -110,7 +110,7 @@ export async function beginDraft(
   yieldValue: RevisionYield | null,
   window: { sessionId: string; openedAt: string } | null = null,
 ): Promise<{ draft: FormulationDraft; created: boolean }> {
-  return db.transaction('rw', [db.meta, db.formulations, db.formulationRevisions, db.formulationDrafts], async () => {
+  return db.transaction(async (db) => {
     const existing = await draftOf(db, formulationId);
     if (existing) {
       if (window) await keepAlternative(db, existing, window.sessionId, content, yieldValue);
@@ -127,7 +127,7 @@ export async function beginDraft(
 
 /** Starts a draft with given content (a new or derived formulation). Replaces nothing adopted. */
 export async function startDraftWith(db: GusDatabase, formulationId: string, content: FormulationContent, yieldValue: RevisionYield | null): Promise<void> {
-  await db.transaction('rw', [db.meta, db.formulations, db.formulationDrafts], async () => {
+  await db.transaction(async (db) => {
     await liveFormulation(db, formulationId);
     await writeStart(db, formulationId, await startFields(db, formulationId, { baseRevisionId: null, content, yield: yieldValue }, null));
   });
@@ -161,7 +161,7 @@ async function keepAlternative(db: GusDatabase, draft: FormulationDraft, session
  * alternative, durably, and later saves keep updating it there.
  */
 export async function saveDraft(db: GusDatabase, formulationId: string, changes: { content?: FormulationContent; yield?: RevisionYield | null }, guard?: SaveGuard): Promise<SaveResult> {
-  return db.transaction('rw', [db.meta, db.formulationDrafts], async () => {
+  return db.transaction(async (db) => {
     const draft = await draftOf(db, formulationId);
     if (!draft) throw new DraftError('no-draft', 'This draft was adopted or discarded, so it can’t be saved.');
     const version = draft.contentVersion ?? 0;
@@ -202,7 +202,7 @@ export function keptAlternatives(draft: FormulationDraft | null): NonNullable<Fo
  * that will go on editing it. Returns the new content version.
  */
 export async function switchToAlternative(db: GusDatabase, formulationId: string, alternativeSessionId: string, bySession: string): Promise<number> {
-  return db.transaction('rw', [db.meta, db.formulationDrafts], async () => {
+  return db.transaction(async (db) => {
     const draft = await draftOf(db, formulationId);
     if (!draft) throw new DraftError('no-draft', 'This draft was adopted or discarded.');
     const chosen = keptAlternatives(draft).find((a) => a.sessionId === alternativeSessionId);
@@ -231,7 +231,7 @@ export async function restoreAlternative(db: GusDatabase, formulationId: string,
 }
 
 async function setAlternativeRemoved(db: GusDatabase, formulationId: string, sessionId: string, removedAt: string | null) {
-  await db.transaction('rw', [db.meta, db.formulationDrafts], async () => {
+  await db.transaction(async (db) => {
     const draft = await draftOf(db, formulationId);
     if (!draft) throw new DraftError('no-draft', 'This draft was adopted or discarded, so its versions can’t be changed any more.');
     if (!(draft.alternatives ?? []).some((a) => a.sessionId === sessionId)) throw new DraftError('no-draft', 'That version is no longer kept with this draft.');
@@ -246,7 +246,7 @@ export async function discardDraft(db: GusDatabase, formulationId: string): Prom
 
 /** Brings back a discarded draft as it was, unless a new draft was started since. */
 export async function undoDiscard(db: GusDatabase, formulationId: string): Promise<void> {
-  await db.transaction('rw', [db.meta, db.formulationDrafts], async () => {
+  await db.transaction(async (db) => {
     const draft = await db.formulationDrafts.get(formulationId);
     if (draft?.deletedAt) await updateRecord<FormulationDraft>(db, 'formulationDrafts', formulationId, {}, { revive: true });
   });
@@ -258,7 +258,7 @@ export async function undoDiscard(db: GusDatabase, formulationId: string): Promi
  * draft began", after comparing. Nothing is merged.
  */
 export async function rebaseDraft(db: GusDatabase, formulationId: string): Promise<void> {
-  await db.transaction('rw', [db.meta, db.formulations, db.formulationRevisions, db.formulationDrafts], async () => {
+  await db.transaction(async (db) => {
     const formulation = await liveFormulation(db, formulationId);
     if (!(await draftOf(db, formulationId))) throw new DraftError('no-draft', 'There’s no draft to bring up to date.');
     const head = await headRevision(db, formulation);

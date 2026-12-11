@@ -76,7 +76,7 @@ describe('garbage collection is safe (§8.3)', () => {
     for (const table of db.tables) {
       if (table.name === 'blobs') continue;
       const sample = (await table.toArray())[0] as Record<string, unknown> | undefined;
-      const fields = new Set([...Object.keys(sample ?? {}), ...table.schema.indexes.map((i) => i.name)]);
+      const fields = new Set([...Object.keys(sample ?? {}), ...table.indexes]);
       for (const field of fields) if (/blobHash/i.test(field)) expect(registered).toContain(`${table.name}.${field}`);
     }
   });

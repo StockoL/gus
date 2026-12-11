@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 import { restoreBackup } from '../../data/backup/restoreBackup';
 import { backupToBlob } from '../../data/backup/writeBackup';
 import { ensureNotebook } from '../../data/records';
-import { RECORD_TABLES, type GusDatabase } from '../../data/schema';
+import { RECORD_TABLES, GusDatabase } from '../../data/schema';
 import { emptyDatabase, expectIntegrity, freshDatabase, seedDifficultCases } from '../../data/testing';
 import { importMepBackup, recoverImportRuns } from './importMepBackup';
 
@@ -15,7 +14,7 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((db) => db.delete()));
 });
 const track = <T extends GusDatabase>(db: T) => (opened.push(db), db);
-const stagingLeft = async () => (await Dexie.getDatabaseNames()).filter((n) => n.startsWith('gus-staging-'));
+const stagingLeft = async () => (await GusDatabase.list()).filter((n) => n.startsWith('gus-staging-'));
 const sortedIds = async (db: GusDatabase, table: string) => ((await db.table(table).toArray()) as { id: string }[]).map((r) => r.id).sort();
 
 describe('importing a Mep backup (GUS_MIGRATION §3, §8)', () => {

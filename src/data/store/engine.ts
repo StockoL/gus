@@ -1,0 +1,142 @@
+/**
+ * The storage engine contract (F1_PLAN §5.1; D160). The engine is the Rust
+ * storage core (src-tauri/store): in the app through Tauri's commands
+ * (src/platform/tauriEngine.ts), in tests through its line bridge
+ * (src/data/store/cliEngine.ts). There is one implementation of the storage
+ * itself; these are only two ways of reaching it.
+ *
+ * The engine keeps data and checks structure. It never decides anything
+ * culinary: TypeScript reads, decides, and commits a batch of writes together
+ * with the assumptions it relied on (`Commit.expectRows`, `expectTables`).
+ */
+
+export interface TableDecl {
+  name: string;
+  /** The field holding the key (`id`, `key`, `hash`). */
+  key: string;
+  /** `field`, or `[a+b]` for a compound index. */
+  indexes: string[];
+  /** Rows are records: the engine checks their change metadata on every write. */
+  record: boolean;
+}
+
+export interface Decl {
+  version: number;
+  tables: TableDecl[];
+}
+
+export interface OpenInfo {
+  /** The storage version found on disk; 0 for a new database. */
+  found: number;
+  version: number;
+  upgradePending: boolean;
+}
+
+/** A stored row: its key, its revision (the commit that last wrote it) and its value. */
+export interface Row {
+  key: string;
+  rev: number;
+  json: Record<string, unknown>;
+}
+
+/** Rows and the table's revision when they were read. */
+export interface Rows {
+  rows: Row[];
+  rev: number;
+}
+
+export type Query = { kind: 'eq'; index: string; values: unknown[] } | { kind: 'prefix'; index: string; prefix: string };
+
+export type WriteOp =
+  | { op: 'put'; table: string; json: Record<string, unknown> }
+  | { op: 'delete'; table: string; key: string }
+  | { op: 'clear'; table: string };
+
+export interface Commit {
+  /** Rows read: table, key, revision (0 = it was absent). */
+  expectRows: [string, string, number][];
+  /** Tables scanned or queried: any change to them since invalidates the decision. */
+  expectTables: [string, number][];
+  writes: WriteOp[];
+  /** Only an upgrade sets this. */
+  setVersion?: number;
+}
+
+export type CommitResult = { result: 'ok'; seq: number; tables: string[] } | { result: 'stale'; table: string; key: string | null };
+
+export interface BlobInfo {
+  hash: string;
+  size: number;
+  created: boolean;
+}
+
+/** A refusal from the engine, with a stable code (`newer`, `no-space`, `bad-record`…). */
+export class StoreError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'StoreError';
+  }
+}
+
+export interface Engine {
+  open(name: string, decl: Decl): Promise<OpenInfo>;
+  close(name: string): Promise<void>;
+  /** Staging and test databases only: the engine refuses the working notebook. */
+  drop(name: string): Promise<void>;
+  list(): Promise<string[]>;
+  get(name: string, table: string, key: string): Promise<Row | null>;
+  bulkGet(name: string, table: string, keys: string[]): Promise<(Row | null)[]>;
+  all(name: string, table: string): Promise<Rows>;
+  query(name: string, table: string, query: Query): Promise<Rows>;
+  commit(name: string, commit: Commit): Promise<CommitResult>;
+  /** A checked copy of the notebook before an upgrade; its file name. */
+  prepareUpgrade(name: string): Promise<string>;
+  /** Stores bytes by their SHA-256, before any transaction refers to them. */
+  putBlob(bytes: Uint8Array): Promise<BlobInfo>;
+  getBlob(hash: string): Promise<Uint8Array>;
+  hasBlob(hash: string): Promise<boolean>;
+  verifyBlob(hash: string): Promise<boolean>;
+  /** Removes files nothing refers to, older than the grace period. */
+  sweep(graceMs: number): Promise<string[]>;
+}
+
+let current: Engine | null = null;
+
+/** Set once: by the app at start-up, or by the test setup. */
+export function setEngine(engine: Engine): void {
+  current = engine;
+}
+
+export function engine(): Engine {
+  if (!current) throw new Error('No storage engine: the app or the test setup must call setEngine first');
+  return current;
+}
+
+// ─── Changes ──────────────────────────────────────────────────────────────
+
+type Listener = (tables: string[]) => void;
+const listeners = new Map<string, Set<Listener>>();
+
+/** Called after a commit (here or, through the app, in another window). */
+export function notifyChange(name: string, tables: string[]): void {
+  for (const l of listeners.get(name) ?? []) l(tables);
+  for (const l of anyListeners) l(name, tables);
+}
+
+const anyListeners = new Set<(name: string, tables: string[]) => void>();
+
+/** Listens for committed changes to any database; returns the way to stop. */
+export function onAnyChange(listener: (name: string, tables: string[]) => void): () => void {
+  anyListeners.add(listener);
+  return () => anyListeners.delete(listener);
+}
+
+/** Listens for committed changes to a database; returns the way to stop. */
+export function onChange(name: string, listener: Listener): () => void {
+  if (!listeners.has(name)) listeners.set(name, new Set());
+  listeners.get(name)!.add(listener);
+  return () => listeners.get(name)?.delete(listener);
+}

@@ -7,7 +7,7 @@
  */
 
 import { rebuildIndexes } from '../indexes';
-import { DERIVED_TABLES, RECORD_TABLES, type DeviceMeta, type GusDatabase, type NotebookMeta } from '../schema';
+import { RECORD_TABLES, type DeviceMeta, type GusDatabase, type NotebookMeta } from '../schema';
 
 export async function replaceWithCandidate(working: GusDatabase, candidate: GusDatabase, runId: string, options: { newEpoch: boolean }): Promise<Record<string, number>> {
   const rows: Record<string, unknown[]> = {};
@@ -15,8 +15,7 @@ export async function replaceWithCandidate(working: GusDatabase, candidate: GusD
   const blobs = await candidate.blobs.toArray();
   const candidateDevice = (await candidate.meta.get('device'))?.value as DeviceMeta | undefined;
 
-  const tables = [working.meta, working.blobs, working.runs, ...RECORD_TABLES.map((n) => working.table(n)), ...DERIVED_TABLES.map((n) => working.table(n))];
-  await working.transaction('rw', tables, async () => {
+  await working.transaction(async (working) => {
     for (const name of RECORD_TABLES) {
       await working.table(name).clear();
       if (rows[name]!.length) await working.table(name).bulkAdd(rows[name]!);

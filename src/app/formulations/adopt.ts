@@ -71,11 +71,6 @@ export function refusalText(refusal: AdoptionRefusal): string {
   }
 }
 
-/** The tables adoption reads or writes; one transaction covers them all. */
-function adoptionTables(db: GusDatabase) {
-  return [db.meta, db.preparations, db.formulations, db.formulationRevisions, db.formulationDrafts, db.formulationChoices, db.formulationChoiceSuggestions, db.ingredients, db.products, db.kitchens, db.ingredientUses, db.preparationUses];
-}
-
 /** Integrity of content about to become a revision: on its own, then its references. */
 async function integrityProblems(db: GusDatabase, content: FormulationContent, yieldValue: RevisionYield | null): Promise<string[]> {
   const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
@@ -158,7 +153,7 @@ async function writeRevision(
  * formulation has no revision yet. Returns the new revision's id.
  */
 export async function adoptDraft(db: GusDatabase, formulationId: string, choice: { kind: 'correction' | 'revision'; note: string; expect?: DraftSnapshot }): Promise<string> {
-  const revisionId = await db.transaction('rw', adoptionTables(db), async () => {
+  const revisionId = await db.transaction(async (db) => {
     const formulation = await db.formulations.get(formulationId);
     if (!formulation || formulation.deletedAt) throw new AdoptionError({ reason: 'no-formulation' });
     const draft = await draftOf(db, formulationId);
@@ -195,7 +190,7 @@ export async function adoptDraft(db: GusDatabase, formulationId: string, choice:
  * alone (its base has now moved, so adopting it will ask for a comparison).
  */
 export async function restoreRevision(db: GusDatabase, formulationId: string, revisionId: string, note = ''): Promise<string> {
-  return db.transaction('rw', adoptionTables(db), async () => {
+  return db.transaction(async (db) => {
     const formulation = await db.formulations.get(formulationId);
     if (!formulation || formulation.deletedAt) throw new AdoptionError({ reason: 'no-formulation' });
     const earlier = await db.formulationRevisions.get(revisionId);

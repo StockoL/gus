@@ -162,8 +162,9 @@ export default defineConfig(({ command }) => {
       // tests/rehearsal skips itself unless MEP_BACKUP is set (local only).
       include: ['src/**/*.test.{ts,tsx}', 'tests/guards/**/*.test.ts', 'tests/rehearsal/**/*.test.ts'],
       environment: 'node',
-      // An in-memory IndexedDB for data tests.
-      setupFiles: ['fake-indexeddb/auto'],
+      // Data tests use the real Rust storage core, one process and folder per test file (F1_PLAN §5.1).
+      globalSetup: ['tests/setup/buildStore.ts'],
+      setupFiles: ['tests/setup/store.ts'],
     },
   };
 });

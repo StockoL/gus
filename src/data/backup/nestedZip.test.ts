@@ -4,7 +4,7 @@
  * must give every one of them back byte for byte.
  */
 import { strToU8, Zip, ZipPassThrough, zipSync } from 'fflate';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { addMedia } from '../mediaStore';
 import type { GusDatabase } from '../schema';
 import { emptyDatabase, expectIntegrity, freshDatabase } from '../testing';
@@ -83,19 +83,27 @@ describe('backups holding them, damaged', () => {
     await addMedia(source, new Blob([zip({ 'a.txt': 'words' }) as Uint8Array<ArrayBuffer>]), { restriction: 'workplace' });
     return new Uint8Array(await (await backupToBlob(source, { appVersion: 'test' })).blob.arrayBuffer());
   };
+  // One empty target, kept while restores are refused (a refusal must leave it
+  // untouched, which is checked) and replaced after one that restored.
+  let target: GusDatabase | null = null;
   const outcome = async (bytes: Uint8Array) => {
-    const target = await emptyDatabase();
+    target ??= await emptyDatabase();
     try {
       await restoreBackup(target, bytes);
       const blobs = await Promise.all((await target.blobs.toArray()).map(async (b) => [b.hash, [...new Uint8Array(await b.blob.arrayBuffer())]]));
-      return JSON.stringify([await target.mediaRecords.toArray(), blobs]);
+      const result = JSON.stringify([await target.mediaRecords.toArray(), blobs]);
+      await target.delete();
+      target = null;
+      return result;
     } catch (error) {
       expect(error).toBeInstanceOf(BackupError);
+      expect(await target!.mediaRecords.count()).toBe(0);
       return 'refused';
-    } finally {
-      await target.delete();
     }
   };
+  afterAll(async () => {
+    await target?.delete();
+  });
 
   it('refuses one cut short anywhere, or with anything added', async () => {
     const good = await small();

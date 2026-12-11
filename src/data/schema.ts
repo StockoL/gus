@@ -1,7 +1,8 @@
 /**
- * Gus's database (GUS_ARCHITECTURE §8). One IndexedDB database per deployment
- * kind (src/config/deployment.ts), through Dexie 4, plus staging databases
- * for import and restore candidates.
+ * Gus's database (GUS_ARCHITECTURE §8). F1 (D157, D160): a SQLite notebook in the
+ * Rust storage core, reached through `Database` (./store/database.ts), plus
+ * staging databases for import and restore candidates. The table declarations
+ * below are the same as under Dexie, so the storage versions keep their meaning.
  *
  * S0 holds only the foundations every later table builds on:
  *   meta          this notebook and this device (singletons, by key)
@@ -14,7 +15,7 @@
  * Schema changes are new versions with an upgrade; a released version is never edited.
  */
 
-import Dexie, { type EntityTable } from 'dexie';
+import { Database, type EntityTable } from './store/database';
 import type * as C from '../domain/culinary/types';
 import type { Restriction } from '../domain/restriction/restriction';
 import { fixFormulationV3 } from './rowFixes';
@@ -101,6 +102,7 @@ export interface MediaRecord extends RecordBase {
   original: boolean;
 }
 
+/** Bytes are a content-addressed file in the storage core; the row holds what's known about them. */
 export interface BlobRow {
   hash: string;
   blob: Blob;
@@ -227,7 +229,7 @@ export const RECORD_TABLES = [
 export const DERIVED_TABLES = ['ingredientUses', 'preparationUses'] as const;
 export type RecordTableName = (typeof RECORD_TABLES)[number];
 
-export class GusDatabase extends Dexie {
+export class GusDatabase extends Database {
   declare meta: EntityTable<MetaRow, 'key'>;
   declare settings: EntityTable<Setting, 'id'>;
   declare mediaRecords: EntityTable<MediaRecord, 'id'>;
@@ -252,10 +254,11 @@ export class GusDatabase extends Dexie {
   declare ingredientUses: EntityTable<IngredientUse, 'id'>;
   declare preparationUses: EntityTable<PreparationUse, 'id'>;
 
-  constructor(name: string) {
-    // The only place a database is opened. Never Mep's (tests/guards check).
+  /** @param options.maxVersion tests only: declare the database as an older build would. */
+  constructor(name: string, options: { maxVersion?: number } = {}) {
+    // The only place a database is opened. Never Mep's (tests/guards check; the engine refuses too).
     if (!name.startsWith('gus')) throw new Error(`Gus only opens its own databases (gus…), not "${name}"`);
-    super(name);
+    super(name, options);
     this.version(1).stores({
       meta: 'key',
       settings: 'id, aggregateId, updatedAt',
@@ -287,12 +290,16 @@ export class GusDatabase extends Dexie {
     // S1 (D123): formulations gain personalPractice, not indexed. Same fix as restoring an older backup.
     this.version(3)
       .stores({})
-      .upgrade((tx) => tx.table('formulations').toCollection().modify((row: Record<string, unknown>) => void fixFormulationV3(row)));
+      .upgrade((db) => db.table('formulations').toCollection().modify((row: Record<string, unknown>) => void fixFormulationV3(row)).then(() => undefined));
     // S2: drafts (D101). Additive: existing data needs no upgrade.
     this.version(4).stores({
       formulationDrafts: 'id, aggregateId, formulationId',
     });
     // S2.1 (D136): a compatibility marker only. No stores or rows change.
     this.version(5).stores({});
+  }
+
+  protected override isRecordTable(table: string): boolean {
+    return (RECORD_TABLES as readonly string[]).includes(table);
   }
 }

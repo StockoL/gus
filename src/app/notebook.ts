@@ -1,56 +1,51 @@
 /**
- * The working notebook: this deployment's database (src/config/deployment.ts),
- * opened once for the app. Tests open their own databases instead.
+ * The working notebook, opened once for the app. Tests open their own databases.
+ *
+ * F1 (D157, D160): each installation has one notebook, `gus`, in its own data
+ * folder; development and test installations have their own identifiers and
+ * folders, so they can never open the production notebook (F1_PLAN §5.6).
  */
 
-import { workingDatabaseName } from '../config/deployment';
 import { ensureNotebook } from '../data/records';
 import { GusDatabase, SCHEMA_VERSION } from '../data/schema';
+import { StoreError } from '../data/store/engine';
 
-export const notebook = new GusDatabase(workingDatabaseName());
+/** The storage core's name for the working notebook (src-tauri/store: NOTEBOOK). */
+export const NOTEBOOK_NAME = 'gus';
+
+export const notebook = new GusDatabase(NOTEBOOK_NAME);
 
 /**
- * What happens while the notebook's storage version changes (D136):
- * - `blocked`: this build needs a newer storage version, and another window (an
- *   older Gus, still open) holds the notebook. The upgrade waits; the chef is told
- *   to close the other window. Nothing is changed until it can be done safely.
- * - `replaced`: a newer Gus in another window is upgrading the notebook. This window
- *   closes its connection at once, so it can never go on with an older reading of
- *   newer records, and asks to be reloaded.
+ * Kept for the screens that report storage changes. With one process per
+ * installation (F1_PLAN §5.5) an older build can't hold the notebook open while
+ * a newer one upgrades it, so neither event happens in the installed app.
  */
 export type StorageEvent = 'blocked' | 'replaced';
 
-/** The notebook was last opened by a newer Gus: this build won't use it, so it can't misread it (D136). */
+/** The notebook was last written by a newer Gus: this build won't use it, so it can't misread it (D136). */
 export class NewerNotebookError extends Error {
-  constructor(readonly found: number) {
-    super(`This notebook was opened by a newer version of Gus (storage ${found}; this version understands up to ${SCHEMA_VERSION}).`);
+  constructor(detail: string) {
+    super(detail || `This notebook was written by a newer version of Gus; this version understands storage up to ${SCHEMA_VERSION}.`);
+    this.name = 'NewerNotebookError';
+  }
+}
+
+/** Opens a database, turning the storage core's refusal of a newer notebook into `NewerNotebookError`. */
+export async function openChecked(db: GusDatabase): Promise<void> {
+  try {
+    await db.open();
+  } catch (e) {
+    if (e instanceof StoreError && e.code === 'newer') throw new NewerNotebookError(e.message);
+    throw e;
   }
 }
 
 /**
- * Refuses a database newer than this build understands (D136). Dexie would open it
- * anyway: when its declared version is lower than the installed one, it reopens at the
- * installed version if the tables it knows are there (found against the S2 builds,
- * 5 Dec 2026). So the check is ours, made right after opening, before anything is read.
+ * Opens the notebook and makes sure it has its identity. Call once at start-up.
+ * A newer notebook is refused by the storage core before anything is read; an
+ * older one is upgraded after a checked copy is made (F1-21).
  */
-export function assertCompatible(db: GusDatabase): void {
-  // The version actually opened (native IndexedDB counts in tens), not the one declared.
-  const found = Math.floor((db.backendDB()?.version ?? db.verno * 10) / 10);
-  if (found > SCHEMA_VERSION) {
-    db.close();
-    throw new NewerNotebookError(found);
-  }
-}
-
-/** Opens the notebook and makes sure it has its identity. Call once at start-up. */
-export async function startNotebook(onEvent: (event: StorageEvent) => void = () => {}): Promise<void> {
-  notebook.on('blocked', () => onEvent('blocked'));
-  notebook.on('versionchange', () => {
-    notebook.close();
-    onEvent('replaced');
-    return false;
-  });
-  await notebook.open();
-  assertCompatible(notebook);
+export async function startNotebook(_onEvent: (event: StorageEvent) => void = () => {}): Promise<void> {
+  await openChecked(notebook);
   await ensureNotebook(notebook);
 }

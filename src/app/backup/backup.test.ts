@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { backupToBlob } from '../../data/backup/writeBackup';
 import { addMedia, putBlob } from '../../data/mediaStore';
 import { setSetting } from '../../data/records';
-import type { GusDatabase } from '../../data/schema';
+import { GusDatabase } from '../../data/schema';
 import { freshDatabase, syntheticImage } from '../../data/testing';
 import { collectGarbage } from '../media/collectGarbage';
 import { verifyBackupFile } from './backup';
@@ -18,7 +18,7 @@ describe('verifying a saved backup', () => {
     const { blob } = await backupToBlob(db, { appVersion: 'test' });
     const outcome = await verifyBackupFile(blob);
     expect(outcome).toMatchObject({ ok: true, result: { counts: { settings: 1, mediaRecords: 1 }, mediaRestored: 1 } });
-    const names = await (await import('dexie')).default.getDatabaseNames();
+    const names = await GusDatabase.list();
     expect(names.filter((n) => n.startsWith('gus-staging-'))).toEqual([]);
   });
 

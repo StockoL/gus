@@ -53,7 +53,7 @@ const dedupe = <T extends { id: string }>(rows: T[]) => [...new Map(rows.map((r)
 
 /** Rebuilds both indexes from the records. */
 export async function rebuildIndexes(db: GusDatabase): Promise<void> {
-  await db.transaction('rw', [db.formulations, db.formulationRevisions, db.dishes, db.dishLines, db.ingredientUses, db.preparationUses], async () => {
+  await db.transaction(async (db) => {
     const all: Uses = { ingredientUses: [], preparationUses: [] };
     for (const f of await db.formulations.toArray()) {
       const u = await usesOfFormulation(db, f.id);
@@ -74,7 +74,7 @@ export async function rebuildIndexes(db: GusDatabase): Promise<void> {
 
 /** Brings the indexes up to date for one formulation (after adoption, archive or deletion). */
 export async function updateIndexesForFormulation(db: GusDatabase, formulationId: string): Promise<void> {
-  await db.transaction('rw', [db.formulations, db.formulationRevisions, db.ingredientUses, db.preparationUses], async () => {
+  await db.transaction(async (db) => {
     await db.ingredientUses.where('ownerId').equals(formulationId).delete();
     await db.preparationUses.where('ownerId').equals(formulationId).delete();
     const u = await usesOfFormulation(db, formulationId);
@@ -85,7 +85,7 @@ export async function updateIndexesForFormulation(db: GusDatabase, formulationId
 
 /** Brings the indexes up to date for one dish (after its lines change). */
 export async function updateIndexesForDish(db: GusDatabase, dishId: string): Promise<void> {
-  await db.transaction('rw', [db.dishes, db.dishLines, db.ingredientUses, db.preparationUses], async () => {
+  await db.transaction(async (db) => {
     await db.ingredientUses.where('ownerId').equals(dishId).delete();
     await db.preparationUses.where('ownerId').equals(dishId).delete();
     const u = await usesOfDish(db, dishId);

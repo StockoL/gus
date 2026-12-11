@@ -177,13 +177,13 @@ describe('storage compatibility (D136): schema 5', () => {
     const before: Record<string, unknown[]> = {};
     for (const t of RECORD_TABLES) before[t] = await source.table(t).toArray();
     const name = `gus-unit-v4-${crypto.randomUUID()}`;
-    const { default: Dexie } = await import('dexie');
-    const v4 = new Dexie(name);
-    v4.version(4).stores(Object.fromEntries(source.tables.map((t) => [t.name, [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(', ')])));
+    // A notebook written by a schema 4 build (F1: by declaring only versions up to 4).
+    const v4 = new GusDatabase(name, { maxVersion: 4 });
     await v4.open();
+    expect(v4.verno).toBe(4);
     for (const t of RECORD_TABLES) await v4.table(t).bulkPut(before[t]!);
-    await v4.table('meta').bulkPut(await source.meta.toArray());
-    v4.close();
+    await v4.meta.bulkPut(await source.meta.toArray());
+    await v4.close();
     const v5 = new GusDatabase(name);
     opened.push(v5);
     await v5.open();
@@ -218,29 +218,30 @@ describe('storage compatibility (D136): schema 5', () => {
 });
 
 describe('this build refuses a newer notebook (D136)', () => {
-  it('Dexie would open a database at a higher version; the build’s own check refuses it before reading', async () => {
-    const { assertCompatible, NewerNotebookError } = await import('../notebook');
+  it('the storage core refuses a newer notebook before reading anything (F1-21)', async () => {
+    const { openChecked, NewerNotebookError } = await import('../notebook');
     const db = await freshDatabase();
     const name = db.name;
-    db.close();
-    // A future Gus moves the notebook to storage version 6 (native 60), nothing else changed.
-    await new Promise<void>((resolve, reject) => {
-      const req = indexedDB.open(name, 60);
-      req.onsuccess = () => (req.result.close(), resolve());
-      req.onerror = () => reject(req.error);
-    });
-    const again = new GusDatabase(name);
-    await again.open();
-    expect(again.backendDB().version).toBe(60);
-    expect(() => assertCompatible(again)).toThrow(NewerNotebookError);
-    expect(again.isOpen()).toBe(false);
+    await db.close();
+    // A future Gus moves the notebook to storage version 6, nothing else changed.
+    class FutureGus extends GusDatabase {
+      constructor(n: string) {
+        super(n);
+        this.version(6).stores({});
+      }
+    }
+    const future = new FutureGus(name);
+    await future.open();
+    expect(future.verno).toBe(6);
+    await future.close();
+    await expect(openChecked(new GusDatabase(name))).rejects.toThrow(NewerNotebookError);
     await GusDatabase.delete(name);
   });
 
   it('a current notebook passes', async () => {
-    const { assertCompatible } = await import('../notebook');
+    const { openChecked } = await import('../notebook');
     const db = await freshDatabase();
     opened.push(db);
-    expect(() => assertCompatible(db)).not.toThrow();
+    await expect(openChecked(db)).resolves.toBeUndefined();
   });
 });

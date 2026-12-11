@@ -74,14 +74,13 @@ describe('databases and backups', () => {
   });
 
   it('a schema 2 notebook upgrades through 3 (and the additive 4): the field added, restrictions and metadata unchanged', async () => {
-    const { default: Dexie } = await import('dexie');
     const name = `gus-unit-upgrade-${crypto.randomUUID()}`;
-    const v2 = new Dexie(name);
-    v2.version(2).stores({ meta: 'key', formulations: 'id, aggregateId, preparationId, kitchenId' });
+    const v2 = new GusDatabase(name, { maxVersion: 2 });
     await v2.open();
+    expect(v2.verno).toBe(2);
     const rows = [v2Row('mine', 'workplace', mepLegacy('mine')), v2Row('personal-mark', 'personal', null), v2Row('house', 'unknown', mepLegacy('house'))];
     await v2.table('formulations').bulkPut(rows);
-    v2.close();
+    await v2.close();
 
     const v3 = new GusDatabase(name);
     opened.push(v3);

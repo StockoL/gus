@@ -75,7 +75,7 @@ describe('change metadata (§8.2)', () => {
   it('a failed operation leaves no partial change behind', async () => {
     db = await freshDatabase();
     await expect(
-      db.transaction('rw', db.meta, db.settings, async () => {
+      db.transaction(async (db) => {
         await createRecord<Setting>(db, 'settings', { id: 'a', key: 'a', value: 1 });
         throw new Error('stop');
       }),
@@ -86,13 +86,13 @@ describe('change metadata (§8.2)', () => {
 });
 
 describe('the integrity checker reports what’s wrong', () => {
-  it('finds a record without a dot, and a tombstone without its change', async () => {
+  it('finds a record without a dot; the storage core refuses a tombstone without its change', async () => {
     db = await freshDatabase();
     const id = await createRecord<Setting>(db, 'settings', { id: 'a', key: 'a', value: 1 });
     const row = (await db.settings.get(id))!;
     await db.settings.put({ ...row, dot: { deviceId: '', counter: 0 } });
-    await db.settings.put({ ...row, id: 'b', key: 'b', deletedAt: new Date().toISOString(), deletedBy: null });
+    await expect(db.settings.put({ ...row, id: 'b', key: 'b', deletedAt: new Date().toISOString(), deletedBy: null })).rejects.toThrow('deletion without the change');
     const problems = (await checkIntegrity(db)).map((p) => `${p.id}: ${p.problem}`);
-    expect(problems).toEqual(['a: no change dot', 'b: tombstone without the change that deleted it']);
+    expect(problems).toEqual(['a: no change dot']);
   });
 });

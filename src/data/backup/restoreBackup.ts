@@ -109,7 +109,7 @@ export async function restoreBackup(target: GusDatabase, source: BackupSource, o
 
   // Records, then identity, in one transaction.
   const notebook = { ...finalData.notebook, epoch: options.newEpoch ? crypto.randomUUID() : finalData.notebook.epoch };
-  await target.transaction('rw', [target.meta, ...RECORD_TABLES.map((name) => target.table(name))], async () => {
+  await target.transaction(async (target) => {
     for (const name of RECORD_TABLES) {
       const rows = tables[name];
       if (rows?.length) await target.table(name).bulkAdd(rows);

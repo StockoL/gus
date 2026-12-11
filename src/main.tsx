@@ -7,6 +7,11 @@ import { trackInputModality } from './ui/inputModality';
 import { installEntrances } from './ui/motion/entrances';
 import { installNavigationFocus } from './ui/navigationFocus';
 import { installScrollMemory } from './ui/scrollMemory';
+import { setChangeSource } from './ui/hooks/useLiveQuery';
+import { onAnyChange } from './data/store/engine';
+
+// Live queries re-read after every committed change.
+setChangeSource((listener) => onAnyChange(() => listener()));
 // Vite bundles the stylesheet and adds a <link> to the page.
 import './styles/main.css';
 

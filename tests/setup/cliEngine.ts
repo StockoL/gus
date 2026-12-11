@@ -1,0 +1,97 @@
+/**
+ * Tests only (Node): the Rust storage core through its line bridge
+ * (src-tauri/store/src/bin/cli.rs), so data tests run against the real
+ * storage, not a second implementation of it (F1_PLAN §5.1, R-6).
+ */
+
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import type { BlobInfo, Commit, CommitResult, Decl, Engine, OpenInfo, Query, Row, Rows } from '../../src/data/store/engine';
+import { StoreError } from '../../src/data/store/engine';
+
+type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
+
+export class CliEngine implements Engine {
+  private readonly child: ChildProcessWithoutNullStreams;
+  private readonly pending = new Map<number, Pending>();
+  private next = 1;
+  private exited: Error | null = null;
+
+  constructor(binary: string, dir: string) {
+    this.child = spawn(binary, [dir], { stdio: ['pipe', 'pipe', 'pipe'] });
+    createInterface({ input: this.child.stdout }).on('line', (line) => {
+      const msg = JSON.parse(line) as { id: number; ok?: unknown; err?: { code: string; message: string } };
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      this.pending.delete(msg.id);
+      if (msg.err) p.reject(new StoreError(msg.err.code, msg.err.message));
+      else p.resolve(msg.ok);
+    });
+    let stderr = '';
+    this.child.stderr.on('data', (d) => (stderr += String(d)));
+    this.child.on('exit', (code) => {
+      this.exited = new Error(`gus-store-cli exited (${code}): ${stderr}`);
+      for (const p of this.pending.values()) p.reject(this.exited);
+      this.pending.clear();
+    });
+  }
+
+  private call<T>(op: string, args: Record<string, unknown> = {}): Promise<T> {
+    if (this.exited) return Promise.reject(this.exited);
+    const id = this.next++;
+    return new Promise<T>((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      this.child.stdin.write(`${JSON.stringify({ id, op, ...args })}\n`);
+    });
+  }
+
+  stop(): void {
+    this.child.stdin.end();
+  }
+
+  open(name: string, decl: Decl): Promise<OpenInfo> {
+    return this.call('open', { name, decl });
+  }
+  close(name: string): Promise<void> {
+    return this.call('close', { name });
+  }
+  drop(name: string): Promise<void> {
+    return this.call('drop', { name });
+  }
+  list(): Promise<string[]> {
+    return this.call('list');
+  }
+  get(name: string, table: string, key: string): Promise<Row | null> {
+    return this.call('get', { name, table, key });
+  }
+  bulkGet(name: string, table: string, keys: string[]): Promise<(Row | null)[]> {
+    return this.call('bulkGet', { name, table, keys });
+  }
+  all(name: string, table: string): Promise<Rows> {
+    return this.call('all', { name, table });
+  }
+  query(name: string, table: string, query: Query): Promise<Rows> {
+    return this.call('query', { name, table, query });
+  }
+  commit(name: string, commit: Commit): Promise<CommitResult> {
+    return this.call('commit', { name, commit });
+  }
+  prepareUpgrade(name: string): Promise<string> {
+    return this.call('prepareUpgrade', { name });
+  }
+  putBlob(bytes: Uint8Array): Promise<BlobInfo> {
+    return this.call('putBlob', { data: Buffer.from(bytes).toString('base64') });
+  }
+  async getBlob(hash: string): Promise<Uint8Array> {
+    return new Uint8Array(Buffer.from(await this.call<string>('getBlob', { hash }), 'base64'));
+  }
+  hasBlob(hash: string): Promise<boolean> {
+    return this.call('hasBlob', { hash });
+  }
+  verifyBlob(hash: string): Promise<boolean> {
+    return this.call('verifyBlob', { hash });
+  }
+  sweep(graceMs: number): Promise<string[]> {
+    return this.call('sweep', { graceMs });
+  }
+}

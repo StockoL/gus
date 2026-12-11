@@ -45,7 +45,7 @@ export class ChoiceError extends Error {}
  * preparation; choosing again replaces it as a new change in the same record.
  */
 export async function chooseFormulation(db: GusDatabase, kitchenId: string, preparationId: string, formulationId: string): Promise<void> {
-  await db.transaction('rw', [db.meta, db.formulations, db.formulationChoices], async () => {
+  await db.transaction(async (db) => {
     const formulation = await db.formulations.get(formulationId);
     if (!formulation || formulation.deletedAt || formulation.preparationId !== preparationId) throw new ChoiceError('That formulation isn’t one of this preparation’s.');
     // Choosing for operational use needs an adopted revision; reading or developing doesn't (D100, D-2).
@@ -72,7 +72,7 @@ export async function clearFormulationChoice(db: GusDatabase, kitchenId: string,
  * control arrives with S2's editors.
  */
 export async function setPersonalPractice(db: GusDatabase, formulationId: string, value: boolean | null): Promise<void> {
-  await db.transaction('rw', [db.meta, db.formulations], async () => {
+  await db.transaction(async (db) => {
     const formulation = await db.formulations.get(formulationId);
     if (!formulation || formulation.deletedAt) throw new ChoiceError('That formulation no longer exists.');
     if (formulation.personalPractice !== value) await updateRecord<Formulation>(db, 'formulations', formulationId, { personalPractice: value });
@@ -97,7 +97,7 @@ export interface FormulationAbout {
  * of these changes the restriction, and the restriction changes none of them.
  */
 export async function updateFormulationAbout(db: GusDatabase, formulationId: string, changes: Partial<FormulationAbout>): Promise<void> {
-  await db.transaction('rw', [db.meta, db.formulations, db.kitchens], async () => {
+  await db.transaction(async (db) => {
     const formulation = await db.formulations.get(formulationId);
     if (!formulation || formulation.deletedAt) throw new ChoiceError('That formulation no longer exists.');
     if (changes.kitchenId) {
@@ -116,7 +116,7 @@ export async function updateFormulationAbout(db: GusDatabase, formulationId: str
  * with the formulation; it grants no ownership, rights or personal practice.
  */
 export async function setFormulationRestriction(db: GusDatabase, formulationId: string, requested: Restriction, assertion: LooseningAssertion | null): Promise<void> {
-  await db.transaction('rw', [db.meta, db.formulations], async () => {
+  await db.transaction(async (db) => {
     const formulation = await db.formulations.get(formulationId);
     if (!formulation || formulation.deletedAt) throw new ChoiceError('That formulation no longer exists.');
     if (formulation.restriction === requested) return;
@@ -129,7 +129,7 @@ export async function setFormulationRestriction(db: GusDatabase, formulationId: 
 export async function updatePreparation(db: GusDatabase, preparationId: string, changes: { name?: string; aliases?: string[] }): Promise<void> {
   const name = changes.name?.trim();
   if (changes.name !== undefined && !name) throw new ChoiceError('A preparation needs a name.');
-  await db.transaction('rw', [db.meta, db.preparations], async () => {
+  await db.transaction(async (db) => {
     const preparation = await db.preparations.get(preparationId);
     if (!preparation || preparation.deletedAt) throw new ChoiceError('That preparation no longer exists.');
     await updateRecord<Preparation>(db, 'preparations', preparationId, { ...(name ? { name } : {}), ...(changes.aliases ? { aliases: changes.aliases.map((a) => a.trim()).filter(Boolean) } : {}) });
@@ -144,7 +144,7 @@ export async function updatePreparation(db: GusDatabase, preparationId: string, 
 export async function createIngredient(db: GusDatabase, name: string): Promise<string> {
   const clean = capitalise(name.trim());
   if (!clean) throw new ChoiceError('An ingredient needs a name.');
-  return db.transaction('rw', [db.meta, db.ingredients], async () => {
+  return db.transaction(async (db) => {
     const existing = findByName(live(await db.ingredients.toArray()), clean);
     if (existing) return existing.id;
     return createRecord<Ingredient>(db, 'ingredients', { name: clean, aliases: [], kind: 'basic', allergens: null, density: null, unitWeights: {}, yieldLossPercent: null });

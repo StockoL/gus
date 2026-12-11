@@ -148,17 +148,17 @@ describe('the integrity checker knows the culinary rules', () => {
 
 describe('schema upgrade (v1 → current)', () => {
   it('an S0 notebook opens under the current schema with everything kept, and the new tables empty', async () => {
-    const { default: Dexie } = await import('dexie');
+    const { GusDatabase } = await import('./schema');
     const name = `gus-unit-upgrade-${crypto.randomUUID()}`;
-    const v1 = new Dexie(name);
-    v1.version(1).stores({ meta: 'key', settings: 'id, aggregateId, updatedAt', mediaRecords: 'id, aggregateId, blobHash, updatedAt', blobs: 'hash', runs: 'id, state' });
+    // An S0 notebook: only version 1 declared.
+    const v1 = new GusDatabase(name, { maxVersion: 1 });
     await v1.open();
+    expect(v1.verno).toBe(1);
     const dot = { deviceId: 'd1', counter: 1 };
     await v1.table('meta').put({ key: 'notebook', value: { notebookId: 'n1', epoch: 'e1', createdAt: '2026-12-01T00:00:00.000Z' } });
     await v1.table('settings').put({ id: 'units', key: 'units', value: 'metric', aggregateId: 'units', createdAt: 'x', updatedAt: 'x', deletedAt: null, deletedBy: null, epoch: 'e1', vv: { d1: 1 }, dot });
-    v1.close();
+    await v1.close();
 
-    const { GusDatabase } = await import('./schema');
     const v2 = new GusDatabase(name);
     opened.push(v2);
     await v2.open();

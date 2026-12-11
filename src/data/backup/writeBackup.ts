@@ -21,7 +21,7 @@ export async function writeBackup(db: GusDatabase, sink: ChunkSink, options: { a
   const { notebook } = await ensureNotebook(db);
 
   // One consistent snapshot of the canonical records.
-  const data: BackupData = await db.transaction('r', RECORD_TABLES.map((name) => db.table(name)), async () => {
+  const data: BackupData = await db.transaction(async (db) => {
     const tables: BackupData['tables'] = {};
     for (const name of RECORD_TABLES) tables[name] = await db.table(name).toArray();
     return { notebook, tables };

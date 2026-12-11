@@ -72,13 +72,11 @@ async function classified(db: GusDatabase, classification: Classification, sugge
   };
 }
 
-const tables = (db: GusDatabase) => [db.meta, db.preparations, db.formulations, db.formulationRevisions, db.formulationDrafts];
-
 /** A new preparation with its first formulation, and a blank draft to fill in. */
 export async function createPreparation(db: GusDatabase, input: { name: string; classification: Classification; kitchenId: string | null }): Promise<{ preparationId: string; formulationId: string }> {
   const name = input.name.trim();
   if (!name) throw new CreateError('A preparation needs a name.');
-  return db.transaction('rw', tables(db), async () => {
+  return db.transaction(async (db) => {
     const preparationId = await createRecord<Preparation>(db, 'preparations', { name, aliases: [], typeId: null, tagIds: [], archivedAt: null });
     const c = await classified(db, input.classification, input.kitchenId);
     const formulationId = await createRecord<Formulation>(db, 'formulations', formulationFields(preparationId, c.restriction, c.kitchenId, c.assertion));
@@ -89,7 +87,7 @@ export async function createPreparation(db: GusDatabase, input: { name: string; 
 
 /** Another formulation of an existing preparation, blank, with a draft. */
 export async function createFormulation(db: GusDatabase, preparationId: string, input: { name: string; classification: Classification; kitchenId: string | null }): Promise<string> {
-  return db.transaction('rw', tables(db), async () => {
+  return db.transaction(async (db) => {
     const preparation = await db.preparations.get(preparationId);
     if (!preparation || preparation.deletedAt) throw new CreateError('That preparation no longer exists.');
     const c = await classified(db, input.classification, input.kitchenId);
@@ -111,7 +109,7 @@ export async function deriveFormulation(
   sourceFormulationId: string,
   input: { relation: Derivation['relation']; name: string; note?: string; revisionId?: string; asPreparation?: string; stricter?: Restriction },
 ): Promise<{ preparationId: string; formulationId: string }> {
-  return db.transaction('rw', tables(db), async () => {
+  return db.transaction(async (db) => {
     const source = await db.formulations.get(sourceFormulationId);
     if (!source || source.deletedAt) throw new CreateError('That formulation no longer exists.');
     const revision = input.revisionId ? await db.formulationRevisions.get(input.revisionId) : await headRevision(db, source);

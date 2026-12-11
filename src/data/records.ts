@@ -8,14 +8,14 @@
  * joins it), so an operation and its metadata commit together or not at all.
  */
 
-import type { Table } from 'dexie';
+import type { Table } from './store/database';
 import type { DeviceMeta, Dot, GusDatabase, NotebookMeta, RecordBase, RecordTableName, Setting } from './schema';
 
 export class RecordError extends Error {}
 
 /** Creates the notebook and device identity on first open. Safe to call every time. */
 export async function ensureNotebook(db: GusDatabase): Promise<{ notebook: NotebookMeta; device: DeviceMeta }> {
-  return db.transaction('rw', db.meta, async () => {
+  return db.transaction(async (db) => {
     let notebook = (await db.meta.get('notebook'))?.value as NotebookMeta | undefined;
     if (!notebook) {
       notebook = { notebookId: crypto.randomUUID(), epoch: crypto.randomUUID(), createdAt: now() };
@@ -55,7 +55,7 @@ function table<T extends RecordBase>(db: GusDatabase, name: RecordTableName): Ta
 
 /** Adds a record with fresh metadata. Returns its id. */
 export async function createRecord<T extends RecordBase>(db: GusDatabase, name: RecordTableName, fields: Fields<T>): Promise<string> {
-  return db.transaction('rw', db.meta, db.table(name), async () => {
+  return db.transaction(async (db) => {
     const { dot, epoch } = await nextDot(db);
     const id = fields.id ?? crypto.randomUUID();
     const at = now();
@@ -86,7 +86,7 @@ export async function stampNew<T extends RecordBase>(
   db: GusDatabase,
   items: (Fields<T> & { id: string; createdAt?: string; updatedAt?: string })[],
 ): Promise<T[]> {
-  return db.transaction('rw', db.meta, async () => {
+  return db.transaction(async (db) => {
     const { notebook, device } = await ensureNotebook(db);
     let counter = device.counter;
     const at = now();
@@ -122,7 +122,7 @@ export async function updateRecord<T extends RecordBase>(
   changes: Partial<Fields<T>>,
   options: { revive?: boolean } = {},
 ): Promise<void> {
-  await db.transaction('rw', db.meta, db.table(name), async () => {
+  await db.transaction(async (db) => {
     const current = await table<T>(db, name).get(id);
     if (!current) throw new RecordError(`No ${name} record ${id}`);
     if (current.deletedAt && !options.revive) throw new RecordError(`${name} record ${id} was deleted`);
@@ -144,7 +144,7 @@ export async function updateRecord<T extends RecordBase>(
 
 /** Deletes by tombstone: the record stays, marked deleted by this change. */
 export async function tombstone(db: GusDatabase, name: RecordTableName, id: string): Promise<void> {
-  await db.transaction('rw', db.meta, db.table(name), async () => {
+  await db.transaction(async (db) => {
     const current = await table<RecordBase>(db, name).get(id);
     if (!current || current.deletedAt) return;
     const { dot, epoch } = await nextDot(db);
@@ -167,7 +167,7 @@ export async function getSetting<V>(db: GusDatabase, key: string, fallback: V): 
 }
 
 export async function setSetting(db: GusDatabase, key: string, value: unknown): Promise<void> {
-  await db.transaction('rw', db.meta, db.settings, async () => {
+  await db.transaction(async (db) => {
     const existing = await db.settings.get(key);
     if (existing) await updateRecord<Setting>(db, 'settings', key, { value }, { revive: true });
     else await createRecord<Setting>(db, 'settings', { id: key, key, value });

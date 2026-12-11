@@ -1,4 +1,4 @@
-/** Test helpers for the data layer. fake-indexeddb is loaded for every test (vite.config.ts → setupFiles). */
+/** Test helpers for the data layer. Every test file gets its own storage core (tests/setup/store.ts). */
 
 import { checkIntegrity } from './integrity';
 import { ensureNotebook } from './records';
@@ -17,6 +17,29 @@ export async function emptyDatabase(): Promise<GusDatabase> {
   const db = new GusDatabase(`gus-unit-${crypto.randomUUID()}`);
   await db.open();
   return db;
+}
+
+/**
+ * Makes the next commit fail as if the process were interrupted while saving
+ * (nothing reaches the storage core). Returns a function that disarms it.
+ */
+export async function failNextCommit(message = 'interrupted'): Promise<() => void> {
+  const { engine, setEngine } = await import('./store/engine');
+  const real = engine();
+  let armed = true;
+  setEngine(
+    new Proxy(real, {
+      get(target, prop) {
+        if (prop === 'commit' && armed) {
+          armed = false;
+          return () => Promise.reject(new Error(message));
+        }
+        const value = Reflect.get(target, prop) as unknown;
+        return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    }),
+  );
+  return () => setEngine(real);
 }
 
 /** Fails the test with the problems listed, if the database isn't sound. */

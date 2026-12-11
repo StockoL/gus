@@ -10,7 +10,7 @@ import { backupToBlob } from '../../data/backup/writeBackup';
 import { beginDraft, discardDraft, draftOf, DraftError, keptAlternatives, openDraft, removeAlternative, restoreAlternative, saveDraft, switchToAlternative, type SaveGuard } from '../../data/drafts';
 import { updateLine } from '../../domain/formulations/editing';
 import { GusDatabase } from '../../data/schema';
-import { emptyDatabase, expectIntegrity, freshDatabase, seedDifficultCases } from '../../data/testing';
+import { emptyDatabase, expectIntegrity, failNextCommit, freshDatabase, seedDifficultCases } from '../../data/testing';
 import { AdoptionError, adoptDraft } from './adopt';
 
 const opened: GusDatabase[] = [];
@@ -126,12 +126,9 @@ describe('two windows, one draft (D133)', () => {
     await a.save('from A');
     await b.save('from B');
     const before = JSON.stringify(await draftOf(db, F));
-    const interrupt = () => {
-      throw new Error('interrupted');
-    };
-    db.formulationDrafts.hook('updating', interrupt);
+    const restore = await failNextCommit('interrupted');
     await expect(removeAlternative(db, F, 'B')).rejects.toThrow('interrupted');
-    db.formulationDrafts.hook('updating').unsubscribe(interrupt);
+    restore();
     expect(JSON.stringify(await draftOf(db, F))).toBe(before);
     await expectIntegrity(db);
   });
