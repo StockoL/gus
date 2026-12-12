@@ -31,10 +31,13 @@ type Running = { child: ChildProcess; browser: Browser; page: Page; webview: str
 
 async function start(port: number): Promise<Running> {
   const webview = mkdtempSync(join(tmpdir(), 'gus-install-webview-'));
+  // The installed app must find its own data folder, so no GUS_DATA_DIR at all
+  // (an empty one would still name a folder).
+  const { GUS_DATA_DIR: _ignored, ...env } = process.env;
   const child = spawn(join(INSTALLED, 'gus.exe'), [], {
     stdio: 'ignore',
     windowsHide: true,
-    env: { ...process.env, GUS_DATA_DIR: '', GUS_QUIET: '1', WEBVIEW2_USER_DATA_FOLDER: webview, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+    env: { ...env, GUS_QUIET: '1', WEBVIEW2_USER_DATA_FOLDER: webview, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
   });
   let browser: Browser | null = null;
   for (let i = 0; i < 80 && !browser; i++) {
@@ -67,6 +70,7 @@ test('an installed test build updates in place and keeps its notebook and identi
     silently(OLD!);
     const first = await start(9701);
     const before = await call<{ version: string; dataFolder: string }>(first.page, 'about');
+    expect(before.dataFolder.toLowerCase().startsWith(DATA.toLowerCase()), `the installed test build keeps its notebook in ${DATA}`).toBe(true);
     await call(first.page, 'store', { message: { op: 'commit', name: 'gus', commit: { writes: [{ op: 'put', table: 'meta', json: { key: 'install-check', value: 'kept across the update' } }] } } });
     const identity = await call<{ installationId: string }>(first.page, 'store', { message: { op: 'installation' } });
     const notebook = await call<{ json: { value: unknown } }>(first.page, 'store', { message: { op: 'get', name: 'gus', table: 'meta', key: 'notebook' } });
