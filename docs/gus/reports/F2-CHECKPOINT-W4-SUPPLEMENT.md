@@ -124,7 +124,8 @@ At `a7f20f2`:
 - **Vitest**: 1,052 passed, 2 skipped (74 files).
 - **Typecheck**: clean.
 - **Rust** (`gus-store`, test hooks): 36 passed, 2 ignored.
-- **End-to-end** (the `a7f20f2` test build, every project): 147 passed, 105 skipped (other platforms and measurements on request), **6 refused by design** (install and isolation journeys: the kept session folder exists), **0 failed**. No worker terminated in this run; that doesn't resolve the earlier termination (§6). Log: `optionAegression\e2e-full-a7f20f2.log`.
+- **End-to-end** (the `a7f20f2` test build, every project): 147 passed, 105 skipped (other platforms and measurements on request), **6 refused by design** (install and isolation journeys: the kept session folder exists), **0 failed**. No worker terminated in this run; that doesn't resolve the earlier termination (§6). Log: `optionA
+egression\e2e-full-a7f20f2.log`.
 
 ## 8. Qualifications
 
