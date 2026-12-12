@@ -22,6 +22,7 @@ import { readStored, removeStored, writeStored } from '../../platform/storage';
 import { hasWebLocks } from '../../platform/locks';
 import { Focused } from '../../ui/compositions/Compositions';
 import { MepImportSection } from './MepImportSection';
+import { RecoveryCopiesSection } from './RecoveryCopiesSection';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Notice, PageHeading } from '../../ui/primitives/Page';
 
@@ -247,6 +248,8 @@ export function SettingsScreen() {
           {job && <Notice tone={jobTone(job)}>{jobText(job)}</Notice>}
         </div>
       </section>
+
+      <RecoveryCopiesSection />
 
       <section class="flow settings-section" aria-labelledby="about">
         <h2 id="about" class="section-label">About this build</h2>

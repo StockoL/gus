@@ -991,8 +991,8 @@ impl Store {
     /// period (so a file written just before its transaction is never taken).
     /// Returns what was removed. Removes nothing at all if any database in the
     /// folder can't be read (`cleanup-refused`). Recovery copies themselves are
-    /// never deleted here: they keep their media until a retention policy (F2)
-    /// or the chef removes them.
+    /// never deleted here: they're kept indefinitely, with their media, until
+    /// the chef removes one (recovery.rs, F2 W3).
     pub fn sweep(&self, grace: Duration) -> Result<Vec<String>> {
         let keep = self.referenced()?;
         let cutoff = SystemTime::now() - grace;
