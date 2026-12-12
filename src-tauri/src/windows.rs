@@ -63,7 +63,11 @@ fn build(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
 
 /// When the page's process dies, load the page again: what was saved is in the
 /// storage core, and the page re-reads it. At most three times a minute, so a
-/// page that dies on load doesn't loop for ever.
+/// page that dies on load doesn't loop for ever; after that the window says so.
+/// Shown when the page has stopped three times in a minute (no script, no network: just words).
+#[cfg(windows)]
+const STOPPED: &str = "<!DOCTYPE html><html lang=\"en-GB\"><meta charset=\"utf-8\"><title>Gus</title><body style=\"font: 1.25rem/1.5 system-ui, sans-serif; margin: 2rem; max-width: 36rem\"><h1>Gus stopped working in this window</h1><p>Its page stopped three times in a minute, so Gus has stopped reopening it. Everything that was saved is safe.</p><p>Close this window and open Gus again. If it keeps happening, restart the computer.</p></body></html>";
+
 #[cfg(windows)]
 fn recover_on_failure(window: &WebviewWindow) -> Result<(), String> {
     use std::sync::{Arc, Mutex};
@@ -76,10 +80,13 @@ fn recover_on_failure(window: &WebviewWindow) -> Result<(), String> {
             let handler = webview2_com::ProcessFailedEventHandler::create(Box::new(move |sender, _| {
                 let mut times = recent.lock().unwrap_or_else(|p| p.into_inner());
                 times.retain(|t| t.elapsed() < Duration::from_secs(60));
-                if times.len() < 3 {
-                    times.push(Instant::now());
-                    if let Some(c) = sender {
+                if let Some(c) = sender {
+                    if times.len() < 3 {
+                        times.push(Instant::now());
                         c.Reload()?;
+                    } else {
+                        let words = windows_core::HSTRING::from(STOPPED);
+                        c.NavigateToString(&words)?;
                     }
                 }
                 Ok(())

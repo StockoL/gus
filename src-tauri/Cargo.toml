@@ -30,6 +30,8 @@ libc = "=0.2.191"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"
+# Already used by webview2-com; named here for the text of the "stopped" page.
+windows-core = "=0.62.2"
 
 [features]
 # Set by `tauri build`; without it the app loads the dev server.

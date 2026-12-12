@@ -37,6 +37,8 @@ type Running = {
   page: Page;
   data: string;
   ownFolder: boolean;
+  /** The debugging port: a new connection sees pages afresh (Playwright keeps a crashed page crashed). */
+  port: number;
   /** Starts the app again on the same data folder, once this run has ended (or ends it), and returns its first page. */
   relaunch: () => Promise<Page>;
 };
@@ -87,10 +89,11 @@ async function launch(ownFolder = false, existing?: string): Promise<Running> {
     page: await prepare(page),
     data,
     ownFolder,
+    port,
     relaunch: async () => {
       await end(running);
       const next = await launch(ownFolder, data);
-      Object.assign(running, { child: next.child, browser: next.browser, context: next.context, page: next.page });
+      Object.assign(running, { child: next.child, browser: next.browser, context: next.context, page: next.page, port: next.port });
       return running.page;
     },
   };

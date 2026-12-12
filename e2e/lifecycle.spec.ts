@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { chromium } from '@playwright/test';
 import { expect, invoke, test } from './app';
 import { holdStores, keysArrive, openApp } from './helpers';
 
@@ -60,5 +61,56 @@ test.describe('closing', () => {
     const again = await app.relaunch();
     await again.goto(address);
     await expect(again.locator('.editor-line:not([data-ready]) .editor-line__text').first()).toHaveValue('300ml cream');
+  });
+});
+
+test.describe('renderer recovery (Windows)', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'one window is enough');
+
+  /** Ends the window's page process, as a crash would (found through the debugging connection). */
+  async function killRenderers(browser: import('@playwright/test').Browser): Promise<number> {
+    const cdp = await browser.newBrowserCDPSession();
+    const { processInfo } = (await cdp.send('SystemInfo.getProcessInfo')) as { processInfo: { type: string; id: number }[] };
+    const renderers = processInfo.filter((p) => p.type === 'renderer');
+    for (const r of renderers) process.kill(r.id);
+    await cdp.detach().catch(() => undefined);
+    return renderers.length;
+  }
+
+  /** The window's page as a fresh connection sees it (after a crash, the old page object stays crashed). */
+  async function freshPage(port: number) {
+    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    const page = browser.contexts()[0]!.pages()[0]!;
+    return { page, close: () => browser.close() };
+  }
+
+  test('a page whose process dies reopens by itself with what was saved, three times a minute; then the window says so', async ({ page, app }) => {
+    await openApp(page, '/settings');
+    await invoke(page, 'store', { message: { op: 'commit', name: 'gus', commit: { writes: [{ op: 'put', table: 'meta', json: { key: 'e2e-before-crash', value: 'kept' } }] } } });
+
+    let watched = page;
+    let browser = app.browser;
+    const opened: (() => Promise<void>)[] = [];
+    for (let i = 1; i <= 3; i++) {
+      const crashed = new Promise<void>((r) => watched.once('crash', () => r()));
+      expect(await killRenderers(browser), `crash ${i}`).toBeGreaterThan(0);
+      await crashed;
+      const fresh = await freshPage(app.port);
+      opened.push(fresh.close);
+      await expect(fresh.page.getByRole('heading', { name: 'Settings', level: 1 }), `reopened after crash ${i}`).toBeVisible({ timeout: 15_000 });
+      const kept = await invoke<{ json: { value: string } } | null>(fresh.page, 'store', { message: { op: 'get', name: 'gus', table: 'meta', key: 'e2e-before-crash' } });
+      expect(kept?.json.value, `crash ${i}`).toBe('kept');
+      watched = fresh.page;
+      browser = fresh.page.context().browser()!;
+    }
+
+    // A fourth time within the minute: it stops reopening, and says so instead of looping or showing nothing.
+    const crashed = new Promise<void>((r) => watched.once('crash', () => r()));
+    await killRenderers(browser);
+    await crashed;
+    const last = await freshPage(app.port);
+    opened.push(last.close);
+    await expect(last.page.getByRole('heading', { name: 'Gus stopped working in this window' })).toBeVisible({ timeout: 15_000 });
+    for (const close of opened) await close().catch(() => undefined);
   });
 });
