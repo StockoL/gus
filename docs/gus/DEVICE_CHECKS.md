@@ -592,3 +592,22 @@ Close every Gus tab and installed instance first, then open Gus and check "Built
 | M-2 | iPhone | VoiceOver on: open a recipe from the Library, then Edit. Each new screen is announced by its heading | Heading focus is kept |
 
 **Results (physical iPhone, build `3fdd847`; confirmed by Louis, recorded 7 Dec 2026)**: **M-1 passed. M-2 passed.** No attempt counts, iOS version, screenshots or other observations were supplied, and none is recorded. The corrective-patch verification is **closed**.
+
+
+## 13. F1: checks that need the foreground or the machine itself (Windows test installation)
+
+Automated F1 checks run hidden and off-screen (the test build's `GUS_QUIET`), so they never take the focus. That makes some things impossible to check validly in them: what happens when a window really is in front and receives the first key press, and anything that needs the machine to sleep, restart or change its clock. Simulating these would not be evidence, so they wait for a session Louis authorises and runs in front of him.
+
+Use the **test installation** ("Gus Test", `io.github.stockol.notebook.test`, installed from a recorded test installer in `.builds/`). Synthetic data only. Never the production installation or its folder.
+
+| # | Check | Why it can't run hidden | Covers |
+| --- | --- | --- | --- |
+| F-1 | Open Gus Test from the Start menu and press Tab once, before anything else. The first stop is "Skip to content" and its ring is fully visible; Enter moves to the page's heading | Off-screen windows don't receive the operating system's first focus, so the hidden run can't say where the first Tab lands (the automated skip-link failure was investigated as this limitation, not a production defect) | Focus on opening, skip link |
+| F-2 | With two Gus Test windows side by side, click into one and type: the keys go to that window only; Alt+Tab between them keeps each one's place and draft | Activation and window switching need real foreground windows | Window management |
+| F-3 | Note the time in a running timer (when there is one) or the job progress; put the computer to sleep for 5 minutes; wake it. Gus says how long it was away, and doesn't treat the sleep as work | Needs real sleep (W7.1) | Elapsed time across sleep |
+| F-4 | Restart Windows with Gus Test closed; reopen it. The notebook is as before, and an interval spanning the restart is called uncertain rather than given a length | Needs a real reboot (W7.2) | Boot identity, elapsed time |
+| F-5 | Change the Windows clock by an hour (Settings → Time and language), then back. Gus doesn't reorder saved work or report a negative or hour-long interval | Changes the machine's clock for everything running | Wall clock moved |
+| F-6 | Install the dev build and the test build at the same time and open both. Each shows its own name and folder in Settings; data written in one isn't seen in the other | The dev build has visible windows (no `GUS_QUIET`) | Side by side (F1-12) |
+| F-7 | Production installation side by side with the test one | Production builds must not be launched in this phase (L-1, no production deployment) | Deferred: not to run until authorised |
+
+**Status at 12 Dec 2026**: not run. Automated equivalents run hidden (e2e/lifecycle.spec.ts, shell.spec.ts, isolation.spec.ts, install.spec.ts); they aren't foreground or device evidence. Simulated phone and tablet viewports in those runs, including their scrollbars, aren't mobile-device evidence either.

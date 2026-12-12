@@ -7,7 +7,7 @@
  *   GUS_APP  the test build to run (default: src-tauri/target/release/gus.exe,
  *            made by `npm run app:build:test`).
  *
- * It refuses anything but a test build (identifier â€¦.test, test hooks on), so
+ * It refuses anything but a test build (identifier ….test, test hooks on), so
  * it can never touch a development or production notebook.
  *
  * Phone widths are the viewport only: WebView2 here is a desktop engine, so
@@ -47,7 +47,7 @@ let nextPort = 9400 + (process.pid % 200) * 3;
 
 /**
  * `ownFolder`: the test installation's own data folder, the one Windows gives
- * its identifier (â€¦\AppData\Local\io.github.stockol.notebook.test), instead of
+ * its identifier (…\AppData\Local\io.github.stockol.notebook.test), instead of
  * an empty temporary one. Only the isolation journey uses it.
  */
 async function launch(ownFolder = false, existing?: string): Promise<Running> {

@@ -38,7 +38,9 @@ Run the tests from PowerShell or cmd. In Git Bash, a drive letter such as `F:` c
 | `npm run app:build:test` | Builds the test app (`Gus Test`, `io.github.stockol.notebook.test`) with its test hooks | 2–6 min |
 | `npx playwright test` | The journeys, run in the test app over its debugging connection | 10–15 min |
 
-The journeys run the app off-screen. Its windows never take the focus, never appear in the taskbar, and never show a console. They don't disturb whoever is using the computer. Each test uses a new temporary data folder, except the isolation journey, which uses the test installation's own folder and cleans up after itself.
+The journeys run the app off-screen. Its windows never take the focus, never appear in the taskbar, and never show a console. They don't disturb whoever is using the computer. Each test uses a new temporary data folder, except the isolation journey, which uses the test installation's own folder and removes it afterwards if it made it (a folder that was already there is kept).
+
+The install check (`e2e/install.spec.ts`, W8.1) installs software for the current user, so it runs only when given two test installers: `GUS_INSTALL_OLD` and `GUS_INSTALL_NEW`. It needs the test installation's folder to be absent, and it uninstalls and removes everything at the end. WebView2 sometimes keeps its temporary folder for a few seconds after the app exits; the check reports such a folder as left behind rather than failing.
 
 A few checks need real foreground use, or the machine itself (real sleep, reboots, clock changes, the first Tab key after opening). They are listed in `DEVICE_CHECKS.md` and aren't automated.
 
@@ -80,7 +82,7 @@ The script:
 
 The record holds the revision, the tools, each command, the lock files' sha256, the installer's and program's sha256, what the package contains and its signing. Any manual or device check names the record of the build it used.
 
-Windows installers aren't signed. Windows SmartScreen warns on first run (L-4: no spending). An installer installs for the current user only, and installing a newer one over an older keeps the data folder.
+Windows installers aren't signed. Windows SmartScreen warns on first run (L-4: no spending). An installer installs for the current user only, and installing a newer one over an older keeps the data folder. That was checked on 12 Dec 2026 with the recorded test installer `Gus-Test_0.1.0_x64-setup.exe` (revision e9aed55) and a 0.1.1 installer built from the same export with only the version changed (not recorded, kept outside the repo). The notebook, the installation identity and the notebook record were kept, and uninstalling removed the program and its Start menu entry.
 
 ## 5. Android
 

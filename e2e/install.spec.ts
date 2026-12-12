@@ -60,7 +60,14 @@ async function quit(r: Running) {
   await Promise.race([new Promise((done) => r.child.once('exit', done)), new Promise((done) => setTimeout(done, 15_000))]);
   if (r.child.exitCode === null && r.child.pid) execFileSync('taskkill', ['/T', '/F', '/PID', String(r.child.pid)], { stdio: 'ignore', windowsHide: true });
   await r.browser.close().catch(() => undefined);
-  rmSync(r.webview, { recursive: true, force: true });
+  // WebView2's own processes let go of their folder a moment after the app exits.
+  // Removing it is housekeeping, not part of the check, so a folder still held
+  // after 15 s is reported rather than failing the test.
+  try {
+    rmSync(r.webview, { recursive: true, force: true, maxRetries: 30, retryDelay: 500 });
+  } catch {
+    console.warn(`left behind (still in use): ${r.webview}`);
+  }
 }
 
 test('an installed test build updates in place and keeps its notebook and identity', async () => {
@@ -88,6 +95,11 @@ test('an installed test build updates in place and keeps its notebook and identi
     console.log(`W8.1: ${before.version} → ${after.version}, data kept in ${after.dataFolder}`);
   } finally {
     if (existsSync(join(INSTALLED, 'uninstall.exe'))) silently(join(INSTALLED, 'uninstall.exe'));
-    rmSync(DATA, { recursive: true, force: true });
+    // The NSIS uninstaller runs a copy of itself and returns at once, so wait
+    // for it to finish before saying the installation is gone.
+    for (let i = 0; i < 60 && existsSync(INSTALLED); i++) await new Promise((r) => setTimeout(r, 500));
+    rmSync(DATA, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
+  expect(existsSync(INSTALLED), 'uninstalled').toBe(false);
+  expect(existsSync(DATA), 'the test installation’s folder removed').toBe(false);
 });
