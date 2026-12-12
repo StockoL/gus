@@ -22,10 +22,15 @@ const SDK = process.env.ANDROID_HOME ?? '';
 const ADB = join(SDK, 'platform-tools', 'adb.exe');
 const TEST = 'io.github.stockol.notebook.test';
 const DEV = 'io.github.stockol.notebook.dev';
-const PORT = 9633;
+// Each connection gets its own local port: re-pointing one while an earlier
+// connection through it is still closing leaves the new one refused.
+let nextPort = 9633;
 
 test.skip(!APK || !SDK, 'needs the emulator: set GUS_ANDROID_APK and ANDROID_HOME to run it');
 test.describe.configure({ mode: 'serial' });
+test.afterAll(() => {
+  if (APK && SDK) adb('forward', '--remove-all');
+});
 
 const adb = (...args: string[]) => execFileSync(ADB, args, { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const shell = (command: string) => {
@@ -55,21 +60,29 @@ async function attach(pkg: string) {
   for (let i = 0; i < 100 && !pid(pkg); i++) await pause(150);
   const running = pid(pkg);
   if (!running) throw new Error(`${pkg} did not start`);
-  adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${running}`);
-  let target: { webSocketDebuggerUrl: string } | undefined;
-  for (let i = 0; i < 100 && !target; i++) {
-    target = await fetch(`http://127.0.0.1:${PORT}/json`)
-      .then((r) => r.json() as Promise<{ type: string; url: string; webSocketDebuggerUrl: string }[]>)
-      .then((list) => list.find((t) => t.type === 'page' && !t.url.startsWith('about:')))
-      .catch(() => undefined);
-    if (!target) await pause(200);
+  // A page that is still starting can list itself and then refuse the
+  // connection, so the whole connection is retried.
+  let socket: WebSocket | null = null;
+  for (let tries = 0; tries < 20 && !socket; tries++) {
+    const port = nextPort++;
+    adb('forward', `tcp:${port}`, `localabstract:webview_devtools_remote_${running}`);
+    let target: { webSocketDebuggerUrl: string } | undefined;
+    for (let i = 0; i < 100 && !target; i++) {
+      target = await fetch(`http://127.0.0.1:${port}/json`)
+        .then((r) => r.json() as Promise<{ type: string; url: string; webSocketDebuggerUrl: string }[]>)
+        .then((list) => list.find((t) => t.type === 'page' && !t.url.startsWith('about:')))
+        .catch(() => undefined);
+      if (!target) await pause(200);
+    }
+    if (!target) throw new Error('no page to drive');
+    const attempt = new WebSocket(target.webSocketDebuggerUrl);
+    socket = await new Promise<WebSocket | null>((ok) => {
+      attempt.onopen = () => ok(attempt);
+      attempt.onerror = () => ok(null);
+    });
+    if (!socket) await pause(500);
   }
-  if (!target) throw new Error('no page to drive');
-  const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((ok, fail) => {
-    socket.onopen = ok;
-    socket.onerror = () => fail(new Error('DevTools refused'));
-  });
+  if (!socket) throw new Error('DevTools refused');
   let next = 0;
   const waiting = new Map<number, (message: { result?: { result?: { value?: unknown }; exceptionDetails?: unknown }; error?: unknown }) => void>();
   socket.onmessage = (event) => {
@@ -222,11 +235,19 @@ test('the development package sits beside the test one, and neither can reach th
   await app.invoke('test_choose_next', { path: devNotebook });
   const chosen = await app.invoke<string | null>('choose_file', { purpose: 'openBackup' });
   expect(chosen).toBe(devNotebook);
-  const attempt = await app
-    .invoke('store', { message: { op: 'readBackup', request: { path: devNotebook, maxSchema: 99, tables: [] } } })
-    .then(() => 'read', (error: Error) => error.message);
+  // The error is caught in the page, so its text comes back whole.
+  const request = { message: { op: 'readBackup', request: { path: devNotebook, maxSchema: 99, tables: [] } } };
+  const attempt = await app.evaluate<string>(
+    `window.__TAURI_INTERNALS__.invoke('store', ${JSON.stringify(request)}).then(() => 'read', (e) => typeof e === 'string' ? e : JSON.stringify(e))`,
+  );
   expect(attempt).not.toBe('read');
   expect(attempt).not.toMatch(/not-chosen/);
+  // Refused by the operating system, not read and found not to be a backup.
+  // Android 11 and later hide other apps' data folders from each app, so the
+  // file, which is there (seen as the development package's own user), is
+  // "not there" for the test package.
+  expect(shell(`run-as ${DEV} ls notebook/gus.sqlite`)).toBe('notebook/gus.sqlite');
+  expect(attempt).toMatch(/not-found|denied|permission|os error 13/i);
   expect(await app.meta('whose')).toBeUndefined();
   app.close();
 
