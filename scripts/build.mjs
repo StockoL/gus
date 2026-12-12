@@ -127,7 +127,8 @@ const builds = {
     const bundles = path.join(src, 'target/release/bundle/nsis');
     const installer = fs.readdirSync(bundles).find((f) => f.endsWith('-setup.exe'));
     if (!installer) stop('no installer was made');
-    const copy = path.join(OUT, installer.replaceAll(' ', '-'));
+    // The revision is in the name, so a later build never replaces an earlier one's evidence.
+    const copy = path.join(OUT, installer.replaceAll(' ', '-').replace(/\.exe$/, `-${short}.exe`));
     fs.copyFileSync(path.join(bundles, installer), copy);
     record(copy, { program: { file: 'gus.exe', sha256: sha256(program), bytes: fs.statSync(program).size }, contains, signing: 'none (unsigned: Windows SmartScreen warns; L-4)' });
   },
@@ -196,7 +197,7 @@ const builds = {
       contains = inspectBinary(so);
       programs[abi] = { file: `lib/${abi}/libgus_lib.so`, sha256: sha256(so), bytes: fs.statSync(so).size };
     }
-    const name = `Gus${kind === 'production' ? '' : kind === 'test' ? '-Test' : '-Development'}_${/versionName='([^']+)'/.exec(badging)?.[1]}_android${release ? '' : '-debug'}.apk`;
+    const name = `Gus${kind === 'production' ? '' : kind === 'test' ? '-Test' : '-Development'}_${/versionName='([^']+)'/.exec(badging)?.[1]}_android${release ? '' : '-debug'}-${short}.apk`;
     const copy = path.join(OUT, name);
     fs.copyFileSync(apkPath, copy);
     // Which certificate signed it: packages install over each other only with the same one.

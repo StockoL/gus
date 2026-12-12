@@ -1,7 +1,7 @@
 {
   "name": "gus",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Gus: a chef's notebook (the reconstruction of Mep; docs/gus)",
   "type": "module",
   "scripts": {
