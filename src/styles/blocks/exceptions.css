@@ -4,8 +4,10 @@
 
 /* Capture's round action in the phone bar (shell.css). */
 .shell-nav__capture .icon {
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
+  /* At the largest text sizes the circle stays within its fifth of the bar, and round. */
+  inline-size: min(2.5rem, 100%);
+  block-size: auto;
+  aspect-ratio: 1;
 }
 
 @media (min-width: 56.25em) {

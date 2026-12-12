@@ -1,5 +1,5 @@
-import { expect, openAnotherWindow, test, type Page } from './app';
-import { expectNoAxeViolations, expectNoHorizontalOverflow, holdStores, openApp } from './helpers';
+import { expect, invoke, openAnotherWindow, test, type Page } from './app';
+import { expectNoAxeViolations, expectNoHorizontalOverflow, holdStores, keysArrive, openApp } from './helpers';
 import { BEURRE_BLANC, LONG_RECIPE } from './recipes';
 
 /**
@@ -172,6 +172,56 @@ test.describe('writing a recipe (S2.1)', () => {
     await inputs(other).first().fill('999ml stock');
     await inputs(other).first().press('Tab');
     await expect(status(other)).not.toHaveText('Draft saved · not adopted');
+    await other.close();
+  });
+
+  test('what one window saves appears in another without reloading (F1)', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'two windows');
+    await openApp(page, '/library');
+    const other = await openAnotherWindow(context);
+    await other.goto(page.url());
+    await expect(other.locator('main#main h1')).toHaveText('Library');
+    await newPreparation(page, 'Velouté (synthetic)');
+    await expect(other.getByText('Velouté (synthetic)').first()).toBeVisible();
+    await other.close();
+  });
+
+  test('a refresh from another window never replaces what this window is still typing and hasn’t saved (F1)', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'two windows');
+    await newPreparation(page, 'Stock (synthetic)');
+    await page.getByLabel('New ingredient').focus();
+    await page.keyboard.type('100ml stock');
+    await page.keyboard.press('Tab');
+    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    const other = await openAnotherWindow(context);
+    await other.goto(page.url());
+    await expect(inputs(other)).toHaveCount(1);
+    await keysArrive(other);
+
+    // The other window is mid-edit, and its save can't happen yet (the drafts are busy), so what it shows is unsaved.
+    const release = await holdStores(context, ['formulationDrafts']);
+    await inputs(other).first().click();
+    await other.keyboard.press('Control+A');
+    await other.keyboard.type('200ml stock');
+    await expect(status(other)).toHaveText('Saving…');
+    // Something else is saved from this window: the storage core tells the other window, and every view there re-reads.
+    // Listen in the other window for the storage core's change event (Tauri's own event bridge, as the app does).
+    await other.evaluate(async () => {
+      const t = (window as unknown as { __TAURI_INTERNALS__: { transformCallback: (f: (e: unknown) => void) => number; invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+      const w = window as unknown as { changes: number };
+      w.changes = 0;
+      await t.invoke('plugin:event|listen', { event: 'gus:changed', target: { kind: 'Any' }, handler: t.transformCallback(() => w.changes++) });
+    });
+    await invoke(page, 'store', { message: { op: 'commit', name: 'gus', commit: { writes: [{ op: 'put', table: 'meta', json: { key: 'e2e-refresh', value: Date.now() } }] } } });
+    await expect.poll(() => other.evaluate(() => (window as unknown as { changes: number }).changes)).toBeGreaterThan(0);
+    // What it was typing is still there, still focused, still waiting to be saved.
+    await expect(inputs(other).first()).toHaveValue('200ml stock');
+    await expect(inputs(other).first()).toBeFocused();
+    await expect(status(other)).toHaveText('Saving…');
+    await release();
+    await expect(status(other)).toHaveText('Draft saved · not adopted');
+    await page.reload();
+    await expect(inputs(page).first()).toHaveValue('200ml stock');
     await other.close();
   });
 

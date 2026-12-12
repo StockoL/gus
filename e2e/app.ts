@@ -34,7 +34,12 @@ type Running = { child: ChildProcess; browser: Browser; context: BrowserContext;
 
 let nextPort = 9400 + (process.pid % 200) * 3;
 
-async function launch(): Promise<Running> {
+/**
+ * `ownFolder`: the test installation's own data folder, the one Windows gives
+ * its identifier (…\AppData\Local\io.github.stockol.notebook.test), instead of
+ * an empty temporary one. Only the isolation journey uses it.
+ */
+async function launch(ownFolder = false): Promise<Running> {
   const data = mkdtempSync(join(tmpdir(), 'gus-e2e-'));
   const port = nextPort++;
   const child = spawn(APP, [], {
@@ -42,8 +47,8 @@ async function launch(): Promise<Running> {
     // Never a console window on the screen (Windows would show one per launch).
     windowsHide: true,
     env: {
-      ...process.env,
-      GUS_DATA_DIR: join(data, 'notebook'),
+      ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'GUS_DATA_DIR')),
+      ...(ownFolder ? {} : { GUS_DATA_DIR: join(data, 'notebook') }),
       GUS_QUIET: '1',
       WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview'),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
@@ -143,9 +148,10 @@ export async function openAnotherWindow(context: BrowserContext): Promise<Page> 
   return prepare(page);
 }
 
-export const test = base.extend<{ app: Running }>({
-  app: async ({}, use) => {
-    const running = await launch();
+export const test = base.extend<{ app: Running; ownFolder: boolean }>({
+  ownFolder: [false, { option: true }],
+  app: async ({ ownFolder }, use) => {
+    const running = await launch(ownFolder);
     try {
       await use(running);
     } finally {

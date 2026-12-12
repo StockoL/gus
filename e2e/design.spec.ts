@@ -130,6 +130,28 @@ test.describe('the canonical design', () => {
   });
 });
 
+test.describe('Windows desk windows, with native scrollbars', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'sets its own viewports');
+
+  test('the recipe sits side by side only when its record really has the room (scrollbars counted), and never overflows', async ({ page }) => {
+    await importShowcase(page);
+    await openApp(page, '/library');
+    await preparations(page).getByRole('link', { name: /Braised short rib/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Braised short rib' })).toBeVisible();
+    for (const width of [1000, 1133, 1200, 1280, 1400, 1600]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const room = await page.evaluate(() => {
+        const record = document.querySelector<HTMLElement>('.record')!;
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return { content: record.clientWidth - parseFloat(getComputedStyle(record).paddingLeft) - parseFloat(getComputedStyle(record).paddingRight), needed: 34 * rem };
+      });
+      expect(await sideBySide(page), `${width} px: record ${Math.round(room.content)} px, needs ${room.needed} px`).toBe(room.content >= room.needed);
+      await expectNoHorizontalOverflow(page, `${width} px`);
+    }
+  });
+});
+
 test.describe('compact tablets (D124; emulated, not device evidence)', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'sets its own viewports');
   // Tablets draw scrollbars over the content; Windows' WebView2 gives each scrolling region a
