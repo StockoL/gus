@@ -610,7 +610,7 @@ Use the **test installation** ("Gus Test", `io.github.stockol.notebook.test`, in
 | G-6 | Install the dev build and the test build at the same time and open both. Each shows its own name and folder in Settings; data written in one isn't seen in the other | The dev build has visible windows (no `GUS_QUIET`) | Side by side (F1-12) |
 | G-7 | Production installation side by side with the test one | Production builds must not be launched in this phase (L-1, no production deployment) | Deferred: not to run until authorised |
 
-**Status at 12 Dec 2026**: not run. Automated equivalents run hidden (e2e/lifecycle.spec.ts, shell.spec.ts, isolation.spec.ts, install.spec.ts); they aren't foreground or device evidence. Simulated phone and tablet viewports in those runs, including their scrollbars, aren't mobile-device evidence either.
+**Status at 12 Dec 2026**: not run. Builds replaced after the F1 correction (same steps; the session's length and synthetic data are unchanged). Automated equivalents run hidden (e2e/lifecycle.spec.ts, shell.spec.ts, isolation.spec.ts, install.spec.ts); they aren't foreground or device evidence. Simulated phone and tablet viewports in those runs, including their scrollbars, aren't mobile-device evidence either.
 
 ## 14. F1 focused acceptance session on Windows (F1-16, G-1, G-2; D161)
 
@@ -620,8 +620,10 @@ Use the **test installation** ("Gus Test", `io.github.stockol.notebook.test`, in
 
 | Installer | Version | Revision | sha256 |
 | --- | --- | --- | --- |
-| A: `Gus-Test_0.1.0_x64-setup.exe` | 0.1.0 | `46b929e` | `d037ef5db376698a65ad6276bf9d366cd88e837d1127af157ea4af4a4c21d07e` |
-| B: `Gus-Test_0.1.1_x64-setup-ec92761.exe` | 0.1.1 | `ec92761` | `de88c20bf24e5ef86970080b8a5c691f348a2f620be691531993f2f6074b90cf` |
+| A: `Gus-Test_0.1.2_x64-setup-31749b7.exe` | 0.1.2 | `31749b7` | `7985adf1cc2e689b5735889e21d10dae87e66272160c58f6d2ac88fd2aad5d65` |
+| B: `Gus-Test_0.1.3_x64-setup-e1a65f3.exe` | 0.1.3 | `e1a65f3` | `95d5a671d7b70f11ae78306311b4e1d45b371a8a2208e5074d246b4e5a6a2d30` |
+
+Both are built from the corrected code (F1 correction, `reports/F1-CORRECTIVE.md`); B differs from A only in its version. Each has its record (`.json`) beside it. The earlier pair (0.1.0 `46b929e`, 0.1.1 `ec92761`), built before the correction, was moved to `Gus-F1-session\superseded-before-correction\`: don't use it.
 
 They install "Gus Test" for you only, into `%LOCALAPPDATA%\Gus Test`, with its notebook in `%LOCALAPPDATA%\io.github.stockol.notebook.test`. That folder has been cleared for the session (the earlier automated test data was moved, not deleted, to `io.github.stockol.notebook.test.kept-20261212`). Neither installer is signed: Windows SmartScreen will say "Windows protected your PC". Choose **More info → Run anyway**.
 
@@ -640,13 +642,13 @@ salt and white pepper, to taste
 | --- | --- | --- | --- |
 | 1 | Run installer **A**. Then open **Gus Test** from the Start menu | It installs without questions about other users; Gus Test opens on Today | Install |
 | 2 | **Before touching anything else**, press **Tab** once. Then press **Enter**, then **Tab** again | The first Tab shows "Skip to content" with a clearly visible focus ring. Enter jumps past the sidebar: the next Tab lands on something in the page's content, not in the sidebar | G-1 |
-| 3 | Settings → About this build | "Gus Test", version 0.1.0, built from revision A's commit, test build | Right build |
+| 3 | Settings → About this build | "Gus Test", version 0.1.2, built from `31749b7`, test build | Right build |
 | 4 | Library → **New preparation…** → name it *Session beurre blanc* → answer the one question → **Create and edit**. Type the recipe into "Add ingredient", pressing Enter after each line, without waiting | Every line is there as typed; "Saved" appears | F1-16: write |
 | 5 | Press **Ctrl+N** | A second Gus window opens | F1-16, G-2 |
 | 6 | In the **second** window: Library → *Session beurre blanc*, then Edit, and add `1 tsp chives, chopped` | It shows the same recipe; the chives line saves. Within a moment the **first** window shows the chives line too, without reloading | F1-16: two windows |
 | 7 | Click back and forth between the two windows, then use **Alt+Tab**. In each, type a letter into a search box or an empty "Add ingredient" (then delete it) | The window you click or Alt+Tab to comes to the front and receives your keys; the other doesn't. Each keeps its own page and scroll position | G-2 |
 | 8 | Close the second window (its ×), then the first | Both close promptly; no Gus Test is left in the taskbar | F1-16: close |
-| 9 | Run installer **B** over it (it may ask to reinstall or update: accept). Open Gus Test again | Settings → About: version 0.1.1, revision B. *Session beurre blanc* is there with all seven lines, including the chives | F1-16: update, reopen |
+| 9 | Run installer **B** over it (it may ask to reinstall or update: accept). Open Gus Test again | Settings → About: version 0.1.3, revision `e1a65f3`. *Session beurre blanc* is there with all seven lines, including the chives | F1-16: update, reopen |
 | 10 | Settings → **Back up now** → save as `session-backup.zip` in `Downloads\Gus-F1-session\`. Then **Check a saved backup** → choose that file | "Backup saved as session-backup.zip in … s", then "session-backup.zip is complete and can be restored" | F1-16: back up |
 | 11 | Add one more line to the recipe: `AFTER THE BACKUP` | It saves | Sets up the restore |
 | 12 | Press Ctrl+N for a second window. In the first: Settings → **Restore from a backup** → **Choose backup and restore** | Refused: "Close Gus's other windows first…". Nothing changes | Restore safeguard |
