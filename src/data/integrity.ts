@@ -9,7 +9,8 @@ import type { LineTarget } from '../domain/culinary/types';
 import { contentProblems } from '../domain/formulations/editing';
 import { isAtLeastAsStrict, type Restriction } from '../domain/restriction/restriction';
 import { checkBlobFiles } from './mediaStore';
-import { RECORD_TABLES, TERMINAL_RUN_STATES, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationChoiceSuggestion, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product, type RecordBase } from './schema';
+import { RECORD_TABLES, TERMINAL_RUN_STATES, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationChoiceSuggestion, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product } from './schema';
+import { engine } from './store/engine';
 
 export interface IntegrityProblem {
   table: string;
@@ -40,11 +41,9 @@ export async function checkIntegrity(db: GusDatabase, options: { deep?: boolean 
   const notebook = (await db.meta.get('notebook'))?.value as NotebookMeta | undefined;
   if (!notebook) report('meta', 'notebook', 'missing notebook identity');
 
-  for (const name of RECORD_TABLES) {
-    await each<RecordBase>(name, (record) => {
-      for (const problem of recordProblems(record)) report(name, record.id, problem);
-    });
-  }
+  // Every record's change metadata (D121), checked by the core where the rows are stored: only
+  // problems come back, so a large notebook's rows (legacy, the import map) don't travel (F2-6).
+  for (const name of RECORD_TABLES) for (const p of await engine().checkRecords(db.name, name)) report(name, p.id, p.problem);
 
   const blobs = new Map<string, number>();
   await each<{ hash: string; size: number }>('blobs', (b) => void blobs.set(b.hash, b.size));
@@ -78,19 +77,6 @@ export async function checkIntegrity(db: GusDatabase, options: { deep?: boolean 
 }
 
 const BATCH = 500;
-
-function recordProblems(record: RecordBase): string[] {
-  const problems: string[] = [];
-  if (!record.id) problems.push('no id');
-  if (!record.aggregateId) problems.push('no aggregate');
-  if (!record.createdAt || !record.updatedAt) problems.push('missing timestamps');
-  if (!record.epoch) problems.push('no epoch');
-  if (!record.dot?.deviceId || !(record.dot.counter > 0)) problems.push('no change dot');
-  else if (record.vv?.[record.dot.deviceId] !== record.dot.counter) problems.push('version vector doesn’t include its own change');
-  if (record.deletedAt && !record.deletedBy) problems.push('tombstone without the change that deleted it');
-  if (!record.deletedAt && record.deletedBy) problems.push('deletedBy on a record that isn’t deleted');
-  return problems;
-}
 
 /**
  * The culinary rules (GUS_ARCHITECTURE §4.6, §6.1): references resolve, ids

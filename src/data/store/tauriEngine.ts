@@ -135,6 +135,9 @@ export class TauriEngine implements Engine {
   readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary> {
     return this.send('readMepExport', { request });
   }
+  checkRecords(name: string, table: string): Promise<{ id: string; problem: string }[]> {
+    return this.send('checkRecords', { name, table });
+  }
   mepKeepWhole(request: KeepWholeRequest): Promise<KeepWholePart> {
     return this.send('mepKeepWhole', { request });
   }

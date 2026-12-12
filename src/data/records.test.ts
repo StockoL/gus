@@ -95,4 +95,16 @@ describe('the integrity checker reports what’s wrong', () => {
     const problems = (await checkIntegrity(db)).map((p) => `${p.id}: ${p.problem}`);
     expect(problems).toEqual(['a: no change dot']);
   });
+
+  it('checks every record’s change metadata in the core, by integrity’s rules, in key order', async () => {
+    db = await freshDatabase();
+    const ids = ['c', 'd', 'e', 'f'];
+    for (const id of ids) await createRecord<Setting>(db, 'settings', { id, key: id, value: 1 });
+    const row = async (id: string) => (await db.settings.get(id))!;
+    await db.settings.put({ ...(await row('c')), aggregateId: '', epoch: '' });
+    await db.settings.put({ ...(await row('d')), createdAt: '' });
+    await db.settings.put({ ...(await row('e')), vv: { other: 3 } });
+    const problems = (await checkIntegrity(db)).map((p) => `${p.id}: ${p.problem}`);
+    expect(problems).toEqual(['c: no aggregate', 'c: no epoch', 'd: missing timestamps', 'e: version vector doesn’t include its own change']);
+  });
 });

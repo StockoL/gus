@@ -25,6 +25,8 @@ pub enum Msg {
     Rev { name: String, table: String },
     Query { name: String, table: String, query: Query },
     Commit { name: String, commit: Commit },
+    /// Every record's change metadata in a table, checked in the core; only problems come back (F2-6).
+    CheckRecords { name: String, table: String },
     PrepareUpgrade { name: String },
     PutBlob { data: String },
     BlobPiece { token: String, offset: u64, data: String },
@@ -91,6 +93,7 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::Rev { name, table } => json!(store.rev(&name, &table)?),
         Msg::Query { name, table, query } => to(&store.query(&name, &table, &query)?),
         Msg::Commit { name, commit } => to(&store.commit(&name, commit)?),
+        Msg::CheckRecords { name, table } => to(&store.check_records(&name, &table)?),
         Msg::PrepareUpgrade { name } => json!(store.prepare_upgrade(&name)?.file_name().unwrap().to_string_lossy()),
         Msg::PutBlob { data } => {
             let bytes = b64.decode(data).map_err(|e| StoreError { code: "bad-data", message: e.to_string() })?;

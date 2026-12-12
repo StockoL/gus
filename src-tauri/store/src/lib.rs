@@ -115,6 +115,13 @@ pub struct Row {
     pub json: Value,
 }
 
+/// A record whose change metadata is wrong (`check_records`).
+#[derive(Debug, Clone, Serialize)]
+pub struct RecordProblem {
+    pub id: String,
+    pub problem: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Rows {
     pub rows: Vec<Row>,
@@ -659,6 +666,63 @@ impl Store {
             return bad("has a deletion without the change that made it, or the reverse");
         }
         Ok(())
+    }
+
+    /// Every record's change metadata in one table, checked where it is stored
+    /// (integrity.ts; F2-6): only the problems come back, never the rows. The
+    /// rules are integrity's (a value counts as present as JavaScript counts
+    /// it), in key order, each record's problems in this order.
+    pub fn check_records(&self, name: &str, table: &str) -> Result<Vec<RecordProblem>> {
+        let db = self.db(name)?;
+        Self::table(db, table)?;
+        let present = |v: Option<&Value>| match v {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(b)) => *b,
+            Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
+            Some(Value::String(s)) => !s.is_empty(),
+            Some(_) => true,
+        };
+        let mut out = vec![];
+        let mut st = db.conn.prepare(&format!("select k, json from \"t_{table}\" order by k"))?;
+        let mut rows = st.query([])?;
+        while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
+            let text: String = row.get(1)?;
+            let r: Value = serde_json::from_str(&text).map_err(|e| StoreError::new("damaged", format!("{table} {key}: {e}")))?;
+            let id = r.get("id").and_then(Value::as_str).unwrap_or(&key).to_string();
+            let mut report = |p: &str| out.push(RecordProblem { id: id.clone(), problem: p.to_string() });
+            if !present(r.get("id")) {
+                report("no id");
+            }
+            if !present(r.get("aggregateId")) {
+                report("no aggregate");
+            }
+            if !present(r.get("createdAt")) || !present(r.get("updatedAt")) {
+                report("missing timestamps");
+            }
+            if !present(r.get("epoch")) {
+                report("no epoch");
+            }
+            let dot = r.get("dot");
+            let device = dot.and_then(|d| d.get("deviceId"));
+            let counter = dot.and_then(|d| d.get("counter")).and_then(Value::as_f64);
+            if !present(device) || !counter.is_some_and(|c| c > 0.0) {
+                report("no change dot");
+            } else {
+                let own = device.and_then(Value::as_str).and_then(|d| r.get("vv").and_then(|vv| vv.get(d))).and_then(Value::as_f64);
+                if own != counter {
+                    report("version vector doesn’t include its own change");
+                }
+            }
+            let (deleted, by) = (present(r.get("deletedAt")), present(r.get("deletedBy")));
+            if deleted && !by {
+                report("tombstone without the change that deleted it");
+            }
+            if !deleted && by {
+                report("deletedBy on a record that isn’t deleted");
+            }
+        }
+        Ok(out)
     }
 
     /// Applies the batch if every assumption still holds; otherwise writes nothing.

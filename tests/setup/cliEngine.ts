@@ -134,6 +134,9 @@ export class CliEngine implements Engine {
   readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary> {
     return this.call('readMepExport', { request });
   }
+  checkRecords(name: string, table: string): Promise<{ id: string; problem: string }[]> {
+    return this.call('checkRecords', { name, table });
+  }
   mepKeepWhole(request: KeepWholeRequest): Promise<KeepWholePart> {
     return this.call('mepKeepWhole', { request });
   }
