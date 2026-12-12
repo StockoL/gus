@@ -236,3 +236,17 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 
 - **Decided**: Tauri is the permanent foundation (D157). Physical Android testing is deferred, not waived (D158). The desktop assessment is closed with its qualifications, and a repeated cancellation of a serving becomes a service regression requirement (D159). Record: `c2.1/SELECTION.md`.
 - **Proposed**: the F1 plan (`F1_PLAN.md`), for review. Nothing built; the experiments are preserved and unmodified.
+
+## F1: permanent native foundations (11–12 Dec 2026)
+
+- **Built**: the Rust storage core (SQLite, preconditions decided again from fresh reads, checked upgrades, content-addressed files), the Tauri app shell, streamed backups and checked restores through native dialogs, recorded notebook switches, installation identity, two clocks and the elapsed-time rule, closing that waits for saves, renderer recovery, durable jobs (the stored-file check), recorded builds for Windows and Android.
+- **Installations**: production, development and test kept apart on Windows (own identifiers and folders) and on Android (own application ids); isolation shown by attempted access across them.
+- **Android**: the project is committed (`src-tauri/gen/android`); test and development packages built and checked **on the emulator only**: no device evidence (D158).
+- **Retired**: browser storage (Dexie) in the app, the web deployment (L-2), the stored-key probe.
+- **Not done**: Louis's manual check (F1-16), the production Android package (needs Louis's key, L-4), physical Android, foreground-only checks (DEVICE_CHECKS §13). Full list: `reports/F1.md`.
+- **Dependencies added this round** (earlier F1 additions are in `Cargo.toml` with their reasons in the commits):
+  - `tauri-plugin-dialog`: native file dialogs, called from Rust only;
+  - `getrandom`: the installation identity;
+  - `jni`, `libc` (Android only): the boot count and boot-time clock;
+  - `windows-core` (Windows only): showing the "stopped" page after repeated renderer failures.
+- **Report**: `reports/F1.md`, for independent review before F2.
