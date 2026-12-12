@@ -12,9 +12,10 @@ import { formulationAllergens } from '../../src/domain/allergens/recipeAllergens
 import { isAutoEligible, isOperational, mepCompatible, resolveInForce } from '../../src/domain/formulations/inForce';
 import { culinaryData, limitations, walkFormulation } from '../../src/domain/formulations/walk';
 import { readMepExport } from '../../src/data/mepImport/legacy/readMepExport';
-import { mapMepV14 } from '../../src/data/mepImport/map';
+import { mapMep, mapMepV14 } from '../../src/data/mepImport/map';
 import { verifyRestrictions } from '../../src/data/mepImport/restrictions';
-import { verifyCandidate, writeCandidate } from '../../src/data/mepImport/stage';
+import { memorySource } from '../../src/data/mepImport/source';
+import { beginCandidate, finishCandidate, stageMedia, stagingSink, verifyCandidate } from '../../src/data/mepImport/stage';
 import { ensureNotebook } from '../../src/data/records';
 import { emptyDatabase, freshDatabase } from '../../src/data/testing';
 
@@ -24,12 +25,16 @@ describe.skipIf(!backupPath)('real-backup rehearsal (local only)', () => {
   it('imports within S1’s scope, and reports only counts', { timeout: 120_000 }, async () => {
     const started = performance.now();
     const backup = await readMepExport(new Uint8Array(readFileSync(backupPath!)));
-    const mapping = mapMepV14(backup);
+    const mapping = await mapMepV14(backup);
     const restrictions = verifyRestrictions(backup, mapping);
     const working = await freshDatabase();
     const staging = await emptyDatabase();
-    await writeCandidate(staging, backup, mapping, await ensureNotebook(working), 'rehearsal');
-    const check = await verifyCandidate(staging, mapping);
+    await beginCandidate(staging, await ensureNotebook(working));
+    const source = memorySource(backup);
+    const staged = await mapMep(source, stagingSink(staging, 'rehearsal'));
+    await stageMedia(staging, source.media, staged.media);
+    await finishCandidate(staging);
+    const check = await verifyCandidate(staging, staged);
 
     const r = mapping.records;
     const data = culinaryData({ preparations: r.preparations, formulations: r.formulations, revisions: r.formulationRevisions, suggestions: r.formulationChoiceSuggestions, ingredients: r.ingredients, products: r.products });

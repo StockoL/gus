@@ -359,6 +359,11 @@ export class Database {
   // ─── Operations used by Table ───────────────────────────────────────
 
   /** @internal */
+  _inTransaction(): boolean {
+    return this.txState !== null && this.txState !== undefined;
+  }
+
+  /** @internal */
   async _get(table: string, key: string): Promise<Json | undefined> {
     await this.open();
     const tx = this.txState;
@@ -470,9 +475,32 @@ export class Table<T = any, K extends string = string> {
   }
 
   async bulkGet(keys: (K | string)[]): Promise<(T | undefined)[]> {
+    if (!this.db._inTransaction()) {
+      // One call for the lot (no transaction's writes to lay over them).
+      await this.db.open();
+      return (await engine().bulkGet(this.db.name, this.name, keys as string[])).map((r) => (r ? (r.json as T) : undefined));
+    }
     const out: (T | undefined)[] = [];
     for (const k of keys) out.push(await this.get(k));
     return out;
+  }
+
+  /**
+   * The table in key order, `size` rows at a time (F2 W2): a large table read
+   * in bounded pieces, never whole. Outside transactions only: each piece is
+   * read as it stands then, so a table changing meanwhile is read as it changes.
+   */
+  async *batches(size = 500): AsyncGenerator<T[]> {
+    if (this.db._inTransaction()) throw new Error('batches() reads outside transactions only');
+    await this.db.open();
+    let after: string | null = null;
+    for (;;) {
+      const page = await engine().page(this.db.name, this.name, after, size);
+      if (!page.rows.length) return;
+      yield page.rows.map((r) => r.json as T);
+      if (page.rows.length < size) return;
+      after = page.rows[page.rows.length - 1]!.key;
+    }
   }
 
   toArray(): Promise<T[]> {

@@ -3,6 +3,24 @@
 import { checkIntegrity } from './integrity';
 import { ensureNotebook } from './records';
 import { GusDatabase } from './schema';
+import { engine as storeEngine } from './store/engine';
+
+/**
+ * The working notebook (`gus`), replaced by a new empty one with its own
+ * identity: the storage core switches an empty staging database in (the
+ * notebook itself can't be dropped). The one it replaced stays in the test
+ * folder as a recovery copy.
+ */
+export async function freshNotebook(): Promise<GusDatabase> {
+  const empty = new GusDatabase(`gus-staging-reset-${crypto.randomUUID()}`);
+  await empty.open();
+  await ensureNotebook(empty);
+  empty.close();
+  await storeEngine().adopt(empty.name);
+  const db = new GusDatabase('gus'); // config/deployment → workingDatabaseName (not imported: the guards' tsconfig has no build constants)
+  await db.open();
+  return db;
+}
 
 /** A new, empty in-memory database with its notebook identity. Name starts `gus-unit-`. */
 export async function freshDatabase(): Promise<GusDatabase> {

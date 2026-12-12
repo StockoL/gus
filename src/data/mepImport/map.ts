@@ -9,6 +9,14 @@
  * else is kept as TEMPORARY legacy, named in the report, until the slice that
  * builds its feature. Nothing is invented: unknown stays unknown, not-recorded
  * stays not recorded, and restrictions never loosen.
+ *
+ * Bounded (F2 W2, D165 obligation 2): `mapMep` reads one table at a time from
+ * a MepSource, in batches, and hands its output to a MappingSink in batches.
+ * Relationships are resolved through compact maps of ids (and the few fields
+ * a rule needs), never by holding earlier tables' rows. Each output's
+ * restriction is checked against its Mep row's as it's made (GUS_MIGRATION §6).
+ * `mapMepV14` runs it over the reference reader's result and collects
+ * everything, for tests.
  */
 
 import { measurementOf } from '../../domain/quantity/read';
@@ -18,7 +26,10 @@ import { isOperational, resolveInForce } from '../../domain/formulations/inForce
 import type * as C from '../../domain/culinary/types';
 import type { Quantity } from '../../domain/quantity/types';
 import { importedId } from './uuidv5';
-import type { MepBackup, MepRow } from './legacy/readMepExport';
+import { canonicalJson, MEP_V14_TABLES, type MepBackup, type MepRow } from './legacy/readMepExport';
+import { isAtLeastAsStrict } from '../../domain/restriction/restriction';
+import { memorySource, type MepSource } from './source';
+import type { RestrictionCheck } from './restrictions';
 
 const NO_KITCHEN = 'none';
 const realKitchen = (id: unknown): string | null => (typeof id === 'string' && id && id !== NO_KITCHEN ? id : null);
@@ -31,7 +42,7 @@ export const MAPPED_IN_S1 = ['kitchens', 'listValues', 'components', 'variations
 /** Settings that are Mep interface or device state: intentionally omitted (§4.7). */
 const OMITTED_SETTINGS = ['hints.seen', 'library.recent', 'storage.persistence', 'storage.marker'];
 
-type Stampable = { id: string; aggregateId?: string; createdAt?: string; updatedAt?: string };
+export type Stampable = { id: string; aggregateId?: string; createdAt?: string; updatedAt?: string };
 export type GusRow<T> = T & Stampable;
 
 export interface ImportedMedia {
@@ -136,43 +147,135 @@ function ancestryOrder(versions: MepRow[]): MepRow[] {
 const normalise = (text: string) => text.replace(/\s+/g, ' ').trim();
 const lineKey = (l: MepRow) => `${str(l.ingredientId) || `c:${str(l.componentId)}`}`;
 
-export function mapMepV14(backup: MepBackup): MappingResult {
-  const t = backup.tables;
-  const rows = (name: string) => t[name] ?? [];
+
+/** Where the mapping's output goes, a batch at a time. */
+export interface MappingSink {
+  records(table: keyof MappingResult['records'], rows: Stampable[]): Promise<void>;
+  legacy(rows: LegacyRow[]): Promise<void>;
+  importMap(rows: ImportMapRow[]): Promise<void>;
+}
+
+/** What the mapping knows when it's done: everything except the records themselves. */
+export interface MappingSummary {
+  media: ImportedMedia[];
+  accounting: MappingResult['accounting'];
+  place: string | null;
+  review: MappingResult['review'];
+  /** Records made, by table (legacyRecords, importMap and mediaRecords included). */
+  created: Record<string, number>;
+  /** Temporary legacy rows by Mep table. */
+  temporaryLegacy: Record<string, number>;
+  /** Each output's restriction against its Mep row's, checked as it was made (§6). */
+  restrictions: RestrictionCheck;
+}
+
+const BATCH = 500;
+
+/** The reference mapping: the whole result collected in memory (tests, fixtures). */
+export async function mapMepV14(backup: MepBackup): Promise<MappingResult & { summary: MappingSummary }> {
+  const records: MappingResult['records'] = { kitchens: [], listValues: [], preparations: [], formulations: [], formulationRevisions: [], formulationChoiceSuggestions: [], ingredients: [], products: [], suppliers: [], dishes: [], dishLines: [], sources: [] };
+  const legacy: LegacyRow[] = [];
+  const importMap: ImportMapRow[] = [];
+  const summary = await mapMep(memorySource(backup), {
+    records: async (table, rows) => void (records[table] as Stampable[]).push(...rows),
+    legacy: async (rows) => void legacy.push(...rows),
+    importMap: async (rows) => void importMap.push(...rows),
+  });
+  return { records, media: summary.media, legacy, importMap, accounting: summary.accounting, place: summary.place, review: summary.review, summary };
+}
+
+export async function mapMep(source: MepSource, sink: MappingSink): Promise<MappingSummary> {
   const accounting: MappingResult['accounting'] = {};
+  const created: Record<string, number> = {};
+  const temporaryLegacy: Record<string, number> = {};
+  const restrictions: RestrictionCheck = { looser: [], tightened: [] };
+  const compare = (what: string, mep: Restriction, gus: Restriction) => {
+    if (!isAtLeastAsStrict(gus, mep)) restrictions.looser.push({ what, mep, gus });
+    else if (gus !== mep) restrictions.tightened.push({ what, mep, gus });
+  };
   const count = (table: string, category: Category, n = 1) => {
     const entry = (accounting[table] ??= {});
     entry[category] = (entry[category] ?? 0) + n;
   };
-  const legacy: LegacyRow[] = [];
-  const importMap: ImportMapRow[] = [];
-  const mapEntry = (mepTable: string, mepId: string, gusKind: string, gusId: string, element: ImportMapRow['element'] = null) =>
-    importMap.push({ id: importedId(`map:${mepTable}`, element ? `${mepId}@${element.revisionId}` : mepId), mepTable, mepId, gusKind, gusId, element });
   const review: MappingResult['review'] = { choicesToReview: [], restrictionFlags: [], readinessDifferences: [], suggestedCorrections: [], possibleDuplicateSources: [], historicalUncertainty: [], informational: [] };
 
+  // Output, buffered per table and flushed in batches.
+  const out = new Map<string, Stampable[]>();
+  let legacyOut: LegacyRow[] = [];
+  let mapOut: ImportMapRow[] = [];
+  const flushTable = async (table: string) => {
+    const rows = out.get(table);
+    if (!rows?.length) return;
+    out.set(table, []);
+    await sink.records(table as keyof MappingResult['records'], rows);
+  };
+  const emit = async (table: keyof MappingResult['records'], row: Stampable) => {
+    const rows = out.get(table) ?? [];
+    rows.push(row);
+    out.set(table, rows);
+    created[table] = (created[table] ?? 0) + 1;
+    if (rows.length >= BATCH) await flushTable(table);
+  };
+  const flushLegacy = async () => {
+    if (!legacyOut.length) return;
+    const rows = legacyOut;
+    legacyOut = [];
+    await sink.legacy(rows);
+  };
+  const flushMap = async () => {
+    if (!mapOut.length) return;
+    const rows = mapOut;
+    mapOut = [];
+    await sink.importMap(rows);
+  };
+  const keep = async (row: LegacyRow) => {
+    legacyOut.push(row);
+    created.legacyRecords = (created.legacyRecords ?? 0) + 1;
+    if (row.temporary) temporaryLegacy[row.sourceTable] = (temporaryLegacy[row.sourceTable] ?? 0) + 1;
+    // A legacy record carrying a Mep mark of its own is never looser than it (§6).
+    const data = row.data as Record<string, unknown> | null;
+    if (data && typeof data === 'object' && 'workplace' in data) compare(`legacy ${row.sourceTable} ${row.sourceId}`, fromMepMark(data.workplace as boolean | null), row.restriction);
+    if (legacyOut.length >= BATCH) await flushLegacy();
+  };
+  const mapEntry = async (mepTable: string, mepId: string, gusKind: string, gusId: string, element: ImportMapRow['element'] = null) => {
+    mapOut.push({ id: importedId(`map:${mepTable}`, element ? `${mepId}@${element.revisionId}` : mepId), mepTable, mepId, gusKind, gusId, element });
+    created.importMap = (created.importMap ?? 0) + 1;
+    if (mapOut.length >= BATCH) await flushMap();
+  };
+  const each = async (table: string, fn: (row: MepRow) => Promise<void>) => {
+    for await (const rows of source.batches(table, BATCH)) for (const row of rows) await fn(row);
+  };
+
   // ─── Kitchens and list values ──────────────────────────────────────────
-  const kitchens = rows('kitchens').filter((k) => k.id !== NO_KITCHEN && !k.builtIn).map((k) => {
+  const kitchenIds: string[] = [];
+  let builtIn = 0;
+  await each('kitchens', async (k) => {
+    if (k.id === NO_KITCHEN || k.builtIn) {
+      builtIn++;
+      return;
+    }
     count('kitchens', 'fully-mapped');
-    mapEntry('kitchens', String(k.id), 'kitchens', String(k.id));
-    return { id: String(k.id), name: str(k.name), archived: Boolean(k.archived), ...timestamps(k) };
+    await mapEntry('kitchens', String(k.id), 'kitchens', String(k.id));
+    kitchenIds.push(String(k.id));
+    await emit('kitchens', { id: String(k.id), name: str(k.name), archived: Boolean(k.archived), ...timestamps(k) } as Stampable);
   });
-  if (rows('kitchens').some((k) => k.id === NO_KITCHEN || k.builtIn)) {
-    count('kitchens', 'fully-mapped', rows('kitchens').filter((k) => k.id === NO_KITCHEN || k.builtIn).length);
+  if (builtIn) {
+    count('kitchens', 'fully-mapped', builtIn);
     review.informational.push('Mep’s built-in “No kitchen” is “no kitchen” (null) in Gus.');
   }
-  const listValues = rows('listValues').map((v) => {
+  await each('listValues', async (v) => {
     count('listValues', 'fully-mapped');
-    mapEntry('listValues', String(v.id), 'listValues', String(v.id));
-    return { id: String(v.id), list: str(v.list) === 'component-types' ? 'preparation-types' : str(v.list), kitchenId: realKitchen(v.kitchenId), value: str(v.value), order: Number(v.order ?? 0), hidden: Boolean(v.hidden), ...timestamps(v) };
+    await mapEntry('listValues', String(v.id), 'listValues', String(v.id));
+    await emit('listValues', { id: String(v.id), list: str(v.list) === 'component-types' ? 'preparation-types' : str(v.list), kitchenId: realKitchen(v.kitchenId), value: str(v.value), order: Number(v.order ?? 0), hidden: Boolean(v.hidden), ...timestamps(v) } as Stampable);
   });
 
   // ─── Ingredients, products, suppliers ─────────────────────────────────
-  const ingredients = rows('ingredients').map((i) => {
+  await each('ingredients', async (i) => {
     count('ingredients', 'fully-mapped');
-    mapEntry('ingredients', String(i.id), 'ingredients', String(i.id));
+    await mapEntry('ingredients', String(i.id), 'ingredients', String(i.id));
     const name = str(i.name);
     if (/\b(to taste|enough to cover|as required|for dusting|to finish)\b/i.test(name)) review.suggestedCorrections.push({ ingredientId: String(i.id), name, why: 'The name holds an amount; Gus reads that as a quantity. Correcting it would be a correction revision of the formulations that use it.' });
-    return {
+    await emit('ingredients', {
       id: String(i.id),
       name,
       aliases: Array.isArray(i.aliases) ? (i.aliases as string[]) : [],
@@ -182,13 +285,16 @@ export function mapMepV14(backup: MepBackup): MappingResult {
       unitWeights: (i.unitWeights ?? {}) as C.Ingredient['unitWeights'],
       yieldLossPercent: typeof i.yieldLossPercent === 'number' ? i.yieldLossPercent : null,
       ...timestamps(i),
-    };
+    } as Stampable);
   });
-  const products = rows('products').map((p) => {
+  // Photos that are always workplace: product labels and sheet photos (§4.5), by id.
+  const inherent = new Set<string>();
+  await each('products', async (p) => {
     count('products', 'fully-mapped');
-    mapEntry('products', String(p.id), 'products', String(p.id));
+    await mapEntry('products', String(p.id), 'products', String(p.id));
     const pack = p.pack as { amount: number; unit: string } | null;
-    return {
+    if (p.labelPhotoId) inherent.add(String(p.labelPhotoId));
+    await emit('products', {
       id: String(p.id),
       ingredientId: String(p.ingredientId),
       kitchenId: realKitchen(p.kitchenId),
@@ -202,109 +308,107 @@ export function mapMepV14(backup: MepBackup): MappingResult {
       price: typeof p.price === 'number' ? p.price : null,
       priceDate: (p.priceDate as string | null) ?? null,
       ...timestamps(p),
-    };
+    } as Stampable);
   });
-  const suppliers = rows('suppliers').map((s) => {
+  await each('suppliers', async (s) => {
     count('suppliers', 'fully-mapped');
-    mapEntry('suppliers', String(s.id), 'suppliers', String(s.id));
-    return { id: String(s.id), kitchenId: realKitchen(s.kitchenId), name: str(s.name), contact: str(s.contact), cutOff: (s.cutOff as string | null) ?? null, minimumOrder: typeof s.minimumOrder === 'number' ? s.minimumOrder : null, deliveryDays: (s.deliveryDays ?? []) as number[], ...timestamps(s) };
+    await mapEntry('suppliers', String(s.id), 'suppliers', String(s.id));
+    await emit('suppliers', { id: String(s.id), kitchenId: realKitchen(s.kitchenId), name: str(s.name), contact: str(s.contact), cutOff: (s.cutOff as string | null) ?? null, minimumOrder: typeof s.minimumOrder === 'number' ? s.minimumOrder : null, deliveryDays: (s.deliveryDays ?? []) as number[], ...timestamps(s) } as Stampable);
+  });
+  await each('sheets', async (s) => {
+    if (s.photoId) inherent.add(String(s.photoId));
   });
 
   // ─── Media: every row its own record (§4.5) ───────────────────────────
-  const labelPhotos = new Set(rows('products').map((p) => p.labelPhotoId).filter(Boolean) as string[]);
-  const sheetPhotos = new Set(rows('sheets').map((s) => s.photoId).filter(Boolean) as string[]);
-  const media: ImportedMedia[] = backup.media.map((m) => {
-    const inherent = labelPhotos.has(m.id) || sheetPhotos.has(m.id);
+  const media: ImportedMedia[] = [];
+  for (const m of source.media) {
+    const isInherent = inherent.has(m.id);
     count('media', 'mapped-with-uncertainty');
-    mapEntry('media', m.id, 'mediaRecords', m.id);
-    return { id: m.id, hash: m.hash, type: m.type, size: m.size, restriction: inherent ? 'workplace' : fromMepMark(m.workplace), inherentlyWorkplace: inherent };
-  });
+    await mapEntry('media', m.id, 'mediaRecords', m.id);
+    media.push({ id: m.id, hash: m.hash, type: m.type, size: m.size, restriction: isInherent ? 'workplace' : fromMepMark(m.workplace), inherentlyWorkplace: isInherent });
+  }
+  created.mediaRecords = media.length;
   if (media.length) review.historicalUncertainty.push(`${media.length} photos and recordings are Mep’s stored copies (Mep shrank photos when saving them), not full-resolution originals.`);
 
   // ─── Components → preparations ────────────────────────────────────────
-  const preparations = rows('components').map((c) => {
+  const preparationIds: string[] = [];
+  await each('components', async (c) => {
     count('components', 'fully-mapped');
-    mapEntry('components', String(c.id), 'preparations', String(c.id));
-    return { id: String(c.id), name: str(c.name), aliases: (c.aliases ?? []) as string[], typeId: (c.typeId as string | null) ?? null, tagIds: (c.tagIds ?? []) as string[], archivedAt: null, ...timestamps(c) };
+    await mapEntry('components', String(c.id), 'preparations', String(c.id));
+    preparationIds.push(String(c.id));
+    await emit('preparations', { id: String(c.id), name: str(c.name), aliases: (c.aliases ?? []) as string[], typeId: (c.typeId as string | null) ?? null, tagIds: (c.tagIds ?? []) as string[], archivedAt: null, ...timestamps(c) } as Stampable);
   });
 
   // ─── Variations → formulations; versions → revisions ──────────────────
-  const variations = rows('variations');
-  const variationIds = new Set(variations.map((v) => String(v.id)));
-  const sources: MappingResult['records']['sources'] = [];
-  const formulations = variations.map((v) => {
+  // Compact: the variation ids (for forks and orphaned versions), and per
+  // preparation what Mep's pick and Gus's in-force rule read.
+  const variationIds = new Set<string>();
+  await each('variations', async (v) => void variationIds.add(String(v.id)));
+  type Compact = Pick<C.Formulation, 'id' | 'preparationId' | 'kitchenId' | 'personalPractice' | 'development' | 'archivedAt' | 'adoptedRevisionId' | 'legacy'> & { deletedAt: null; source: unknown; createdAt: string };
+  const byPreparation = new Map<string, Compact[]>();
+  const sourceTitles = new Map<string, string[]>();
+  let ideas = false;
+  await each('variations', async (variation) => {
     count('variations', 'mapped-with-uncertainty');
-    mapEntry('variations', String(v.id), 'formulations', String(v.id));
-    const restriction = fromMepMark(v.workplace as boolean | null);
+    const vid = String(variation.id);
+    await mapEntry('variations', vid, 'formulations', vid);
+    const restriction = fromMepMark(variation.workplace as boolean | null);
     const sourceRefs: C.SourceRef[] = [];
-    const detail = str(v.sourceDetail);
+    const detail = str(variation.sourceDetail);
     if (detail) {
-      const sourceId = importedId('source', String(v.id));
+      const sourceId = importedId('source', vid);
       // Identity and workplace status of a Mep source text are uncertain: never looser than unknown (§6).
-      sources.push({ id: sourceId, kind: 'unknown', title: detail, restriction: strictest(restriction, 'unknown'), note: 'Recorded in Mep as the recipe’s source.', ...timestamps(v) });
+      const sourceRow = { id: sourceId, kind: 'unknown' as const, title: detail, restriction: strictest(restriction, 'unknown'), note: 'Recorded in Mep as the recipe’s source.', ...timestamps(variation) };
+      compare(`source of formulation ${vid}`, restriction, sourceRow.restriction);
+      await emit('sources', sourceRow);
       sourceRefs.push({ sourceId, locator: null });
+      sourceTitles.set(detail, [...(sourceTitles.get(detail) ?? []), sourceId]);
     }
-    const forked = typeof v.forkedFromId === 'string' && variationIds.has(v.forkedFromId) ? v.forkedFromId : null;
-    const suggested = v.suggestedToChef as { on: string; response: string | null } | null;
+    const forked = typeof variation.forkedFromId === 'string' && variationIds.has(variation.forkedFromId) ? variation.forkedFromId : null;
+    const suggested = variation.suggestedToChef as { on: string; response: string | null } | null;
     if (suggested) {
-      legacy.push(legacyRow('variations', String(v.id), 'no-equivalent', false, { suggestedToChef: suggested }, { kind: 'formulation', id: String(v.id) }, restriction));
+      const row = legacyRow('variations', vid, 'no-equivalent', false, { suggestedToChef: suggested }, { kind: 'formulation', id: vid }, restriction);
+      compare(`legacy variations for formulation ${vid}`, restriction, row.restriction);
+      await keep(row);
     }
-    if (v.status === 'ready') review.readinessDifferences.push({ formulationId: String(v.id), readiness: 'ready' });
-    return {
-      id: String(v.id),
-      preparationId: String(v.componentId),
+    if (variation.status === 'ready') review.readinessDifferences.push({ formulationId: vid, readiness: 'ready' });
+    if (variation.source === 'idea') ideas = true;
+    const formulation = {
+      id: vid,
+      preparationId: String(variation.componentId),
       name: '',
       restriction,
-      kitchenId: realKitchen(v.kitchenId),
+      kitchenId: realKitchen(variation.kitchenId),
       // D123: "Mine" in Mep establishes the chef's personal practice; nothing else does.
       // Not read from the workplace mark (disclosure), nor from a fork (derivation).
-      personalPractice: v.source === 'mine' ? true : null,
+      personalPractice: variation.source === 'mine' ? true : null,
       sourceRefs,
       derivedFrom: forked ? { formulationId: forked, revisionId: null, relation: 'copy' as const, note: '' } : null,
       development: null,
       labelIds: [],
-      note: str(v.note),
+      note: str(variation.note),
       batchLimit: null,
       adoptedRevisionId: null as string | null,
       archivedAt: null,
-      legacy: { sourceCategory: (v.source as C.FormulationLegacy['sourceCategory']) ?? null, readiness: (v.status as C.FormulationLegacy['readiness']) ?? null, attributionText: detail || null },
-      ...timestamps(v),
+      legacy: { sourceCategory: (variation.source as C.FormulationLegacy['sourceCategory']) ?? null, readiness: (variation.status as C.FormulationLegacy['readiness']) ?? null, attributionText: detail || null },
+      ...timestamps(variation),
     };
-  });
-  const formulationById = new Map(formulations.map((f) => [f.id, f]));
-  if (variations.some((v) => v.source === 'idea')) review.informational.push('Recipes marked “idea” in Mep keep that as a legacy category; Gus doesn’t record them as experimental.');
+    compare(`formulation ${vid}`, restriction, formulation.restriction);
 
-  // Duplicate source texts are kept apart, and listed as possible duplicates (§4.2).
-  const byTitle = new Map<string, string[]>();
-  for (const s of sources) byTitle.set(s.title, [...(byTitle.get(s.title) ?? []), s.id]);
-  for (const [title, ids] of byTitle) if (ids.length > 1) review.possibleDuplicateSources.push({ title, sourceIds: ids });
-
-  const linesByVersion = new Map<string, MepRow[]>();
-  for (const l of rows('lines')) linesByVersion.set(String(l.versionId), [...(linesByVersion.get(String(l.versionId)) ?? []), l]);
-  const stepsByVersion = new Map<string, MepRow[]>();
-  for (const s of rows('steps')) stepsByVersion.set(String(s.versionId), [...(stepsByVersion.get(String(s.versionId)) ?? []), s]);
-  const versionsByVariation = new Map<string, MepRow[]>();
-  for (const v of rows('versions')) versionsByVariation.set(String(v.variationId), [...(versionsByVariation.get(String(v.variationId)) ?? []), v]);
-
-  const revisions: MappingResult['records']['formulationRevisions'] = [];
-  const unreachableVersions = rows('versions').filter((v) => !variationIds.has(String(v.variationId)));
-  for (const v of unreachableVersions) legacy.push(legacyRow('versions', String(v.id), 'orphan', false, v, null, 'unknown'));
-
-  for (const variation of variations) {
-    const formulation = formulationById.get(String(variation.id))!;
-    const ordered = ancestryOrder(versionsByVariation.get(String(variation.id)) ?? []);
-    // Gus element ids by Mep version: for continuity with the parent.
+    // This variation's versions, in ancestry order, each with its lines and steps (fetched together).
+    const ordered = ancestryOrder(await source.group('versions', vid));
     const gusLineIds = new Map<string, Map<string, string>>(); // versionId → mep line id → gus line id
     const gusStepIds = new Map<string, Map<string, string>>();
     const baseYield = variation.baseYield as { amount: number; unit: string } | null;
-    ordered.forEach((version, index) => {
+    const byOrder = (a: MepRow, b: MepRow) => Number(a.order ?? 0) - Number(b.order ?? 0);
+    for (const [index, version] of ordered.entries()) {
       count('versions', 'mapped-with-uncertainty');
       const versionId = String(version.id);
       const parentId = typeof version.parentId === 'string' ? version.parentId : null;
-      const parentLines = parentId ? (linesByVersion.get(parentId) ?? []) : [];
-      const parentSteps = parentId ? (stepsByVersion.get(parentId) ?? []) : [];
-      const lines = [...(linesByVersion.get(versionId) ?? [])].sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
-      const steps = [...(stepsByVersion.get(versionId) ?? [])].sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
+      const parentLines = parentId ? await source.group('lines', parentId) : [];
+      const parentSteps = parentId ? await source.group('steps', parentId) : [];
+      const lines = [...(await source.group('lines', versionId))].sort(byOrder);
+      const steps = [...(await source.group('steps', versionId))].sort(byOrder);
 
       // Conservative element identity (§4.1): same target, quantity and prep note, target appearing once in both.
       const lineIds = new Map<string, string>();
@@ -325,6 +429,25 @@ export function mapMepV14(backup: MepBackup): MappingResult {
       gusStepIds.set(versionId, stepIds);
 
       const isAdopted = variation.currentVersionId === versionId;
+      const groupLines: C.FormulationRevision['content']['groups'][number]['lines'] = [];
+      for (const l of lines) {
+        const gusId = lineIds.get(String(l.id))!;
+        await mapEntry('lines', String(l.id), 'formulationRevisions', versionId, { revisionId: versionId, elementId: gusId });
+        count('lines', 'mapped-with-uncertainty');
+        const target: C.LineTarget = l.ingredientId
+          ? { kind: 'ingredient', ingredientId: String(l.ingredientId), productId: (l.productId as string | null) ?? null }
+          : l.componentId
+            ? { kind: 'preparation', preparationId: String(l.componentId), formulationId: null }
+            : { kind: 'unresolved', text: '' };
+        groupLines.push({ id: gusId, derivedFromLineId: null, target, quantity: mepQuantity(l.quantity, l.unit), scaling: null, state: str(l.prepNote), basis: null, sourceRefs: [], uncertainties: [] } as never);
+      }
+      const revisionSteps: C.FormulationRevision['content']['steps'] = [];
+      for (const s of steps) {
+        const gusId = stepIds.get(String(s.id))!;
+        await mapEntry('steps', String(s.id), 'formulationRevisions', versionId, { revisionId: versionId, elementId: gusId });
+        count('steps', 'fully-mapped');
+        revisionSteps.push({ id: gusId, text: str(s.text), parts: stepParts(s.parts), confirmed: Boolean(s.confirmed), sourceRefs: [], uncertainties: [] } as never);
+      }
       const revision: C.FormulationRevision & Stampable = {
         id: versionId,
         aggregateId: formulation.id,
@@ -335,44 +458,15 @@ export function mapMepV14(backup: MepBackup): MappingResult {
         changeNote: str(version.changeNote),
         adoptedAt: str(version.createdAt),
         adoptedBy: null,
-        yield:
-          isAdopted && baseYield
-            ? { quantity: mepQuantity(baseYield.amount, baseYield.unit), provenance: 'mep-variation-level', note: 'Mep recorded yield for the recipe, not per version.' }
-            : null,
+        yield: isAdopted && baseYield ? { quantity: mepQuantity(baseYield.amount, baseYield.unit), provenance: 'mep-variation-level', note: 'Mep recorded yield for the recipe, not per version.' } : null,
         uncertainties: isAdopted && baseYield ? [] : [{ kind: 'unknown-yield', note: isAdopted ? 'No yield was recorded in Mep.' : 'Mep recorded yield for the recipe as a whole, not for this earlier version.' }],
-        content: {
-          groups: [
-            {
-              id: importedId('group', versionId),
-              name: null,
-              lines: lines.map((l) => {
-                const gusId = lineIds.get(String(l.id))!;
-                mapEntry('lines', String(l.id), 'formulationRevisions', versionId, { revisionId: versionId, elementId: gusId });
-                count('lines', 'mapped-with-uncertainty');
-                const target: C.LineTarget = l.ingredientId
-                  ? { kind: 'ingredient', ingredientId: String(l.ingredientId), productId: (l.productId as string | null) ?? null }
-                  : l.componentId
-                    ? { kind: 'preparation', preparationId: String(l.componentId), formulationId: null }
-                    : { kind: 'unresolved', text: '' };
-                return { id: gusId, derivedFromLineId: null, target, quantity: mepQuantity(l.quantity, l.unit), scaling: null, state: str(l.prepNote), basis: null, sourceRefs: [], uncertainties: [] };
-              }),
-            },
-          ],
-          steps: steps.map((s) => {
-            const gusId = stepIds.get(String(s.id))!;
-            mapEntry('steps', String(s.id), 'formulationRevisions', versionId, { revisionId: versionId, elementId: gusId });
-            count('steps', 'fully-mapped');
-            return { id: gusId, text: str(s.text), parts: stepParts(s.parts), confirmed: Boolean(s.confirmed), sourceRefs: [], uncertainties: [] };
-          }),
-          doneWhen: [],
-          storageAndUse: [],
-        },
+        content: { groups: [{ id: importedId('group', versionId), name: null, lines: groupLines }], steps: revisionSteps, doneWhen: [], storageAndUse: [] },
         createdAt: str(version.createdAt) || undefined,
         updatedAt: str(version.updatedAt) || str(version.createdAt) || undefined,
       };
-      revisions.push(revision);
-      mapEntry('versions', versionId, 'formulationRevisions', versionId);
-    });
+      await emit('formulationRevisions', revision);
+      await mapEntry('versions', versionId, 'formulationRevisions', versionId);
+    }
     // Adoption is never invented (D100, D-2 and D-3). Mep's current saved version becomes the
     // adopted revision for continuity: its changeKind 'import' and adoptedBy null tell it apart
     // from an adoption made in Gus. A recipe with no versions gets no revision at all, and one
@@ -385,48 +479,64 @@ export function mapMepV14(backup: MepBackup): MappingResult {
       if (ordered.some((o) => String(o.id) === current)) formulation.adoptedRevisionId = current;
       else review.historicalUncertainty.push(`A recipe’s current version wasn’t recorded in Mep, so none is adopted: its versions can be read, and it isn’t used in a kitchen until one is adopted (${formulation.id}).`);
     }
-  }
-  if (rows('versions').length) review.historicalUncertainty.push('Mep recorded yield for each recipe, not each version: only the adopted revision carries it, marked as such.');
+    await emit('formulations', formulation as Stampable);
+    const compact: Compact = { id: formulation.id, preparationId: formulation.preparationId, kitchenId: formulation.kitchenId, personalPractice: formulation.personalPractice, development: null, archivedAt: null, adoptedRevisionId: formulation.adoptedRevisionId, legacy: formulation.legacy, deletedAt: null, source: variation.source, createdAt: str(variation.createdAt) };
+    byPreparation.set(compact.preparationId, [...(byPreparation.get(compact.preparationId) ?? []), compact]);
+  });
+  if (ideas) review.informational.push('Recipes marked “idea” in Mep keep that as a legacy category; Gus doesn’t record them as experimental.');
+  // Duplicate source texts are kept apart, and listed as possible duplicates (§4.2).
+  for (const [title, ids] of sourceTitles) if (ids.length > 1) review.possibleDuplicateSources.push({ title, sourceIds: ids });
+  // Versions whose recipe isn't in the backup: kept as legacy, never dropped.
+  await each('versions', async (v) => {
+    if (!variationIds.has(String(v.variationId))) await keep(legacyRow('versions', String(v.id), 'orphan', false, v, null, 'unknown'));
+  });
+  if (source.count('versions')) review.historicalUncertainty.push('Mep recorded yield for each recipe, not each version: only the adopted revision carries it, marked as such.');
 
   // ─── Dishes and dish lines ────────────────────────────────────────────
-  const dishes = rows('dishes').map((d) => {
+  // For media's effective restriction (§6): each plating photo's dish marks.
+  const platingMarks = new Map<string, Restriction[]>();
+  await each('dishes', async (d) => {
     count('dishes', 'fully-mapped');
-    mapEntry('dishes', String(d.id), 'dishes', String(d.id));
-    return { id: String(d.id), name: str(d.name), description: str(d.description), kitchenId: realKitchen(d.kitchenId), restriction: fromMepMark(d.workplace as boolean | null), platingPhotoId: (d.platingPhotoId as string | null) ?? null, platingSpec: str(d.platingSpec), tagIds: (d.tagIds ?? []) as string[], ...timestamps(d) };
+    await mapEntry('dishes', String(d.id), 'dishes', String(d.id));
+    const restriction = fromMepMark(d.workplace as boolean | null);
+    const dish = { id: String(d.id), name: str(d.name), description: str(d.description), kitchenId: realKitchen(d.kitchenId), restriction, platingPhotoId: (d.platingPhotoId as string | null) ?? null, platingSpec: str(d.platingSpec), tagIds: (d.tagIds ?? []) as string[], ...timestamps(d) };
+    compare(`dish ${dish.id}`, restriction, dish.restriction);
+    if (dish.platingPhotoId) platingMarks.set(dish.platingPhotoId, [...(platingMarks.get(dish.platingPhotoId) ?? []), restriction]);
+    await emit('dishes', dish);
   });
-  const dishLines = rows('dishComponents').map((l) => {
+  await each('dishComponents', async (l) => {
     count('dishComponents', 'fully-mapped');
-    mapEntry('dishComponents', String(l.id), 'dishLines', String(l.id));
+    await mapEntry('dishComponents', String(l.id), 'dishLines', String(l.id));
     const per = l.quantityPerPortion as { amount: number; unit: string } | null;
     const target: C.DishLine['target'] = l.componentId
       ? { kind: 'preparation', preparationId: String(l.componentId), formulationId: null }
       : { kind: 'ingredient', ingredientId: String(l.ingredientId), productId: (l.productId as string | null) ?? null };
-    return { id: String(l.id), aggregateId: String(l.dishId), dishId: String(l.dishId), target, quantityPerPortion: per ? mepQuantity(per.amount, per.unit) : null, state: str(l.prepNote), inPrep: l.componentId ? null : ((l.inPrep as boolean | null) ?? null), order: Number(l.order ?? 0), ...timestamps(l) };
+    await emit('dishLines', { id: String(l.id), aggregateId: String(l.dishId), dishId: String(l.dishId), target, quantityPerPortion: per ? mepQuantity(per.amount, per.unit) : null, state: str(l.prepNote), inPrep: l.componentId ? null : ((l.inPrep as boolean | null) ?? null), order: Number(l.order ?? 0), ...timestamps(l) } as Stampable);
   });
 
   // ─── Formulation suggestions (§4.2, §9): wherever Gus can't resolve but Mep picked one ─────
   // Mep's getVariationInUse always picked something, falling back to the oldest recipe even
   // from another kitchen. Gus never assumes that (D100); Mep's pick is offered as a suggestion.
-  const suggestions: MappingResult['records']['formulationChoiceSuggestions'] = [];
-  const inForceData = { formulations, choices: [], suggestions: [] };
-  for (const preparation of preparations) {
-    const own = variations.filter((v) => v.componentId === preparation.id).sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)));
+  for (const preparationId of preparationIds) {
+    const own = [...(byPreparation.get(preparationId) ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     if (own.length === 0) continue;
-    for (const kitchen of kitchens) {
-      if (resolveInForce(preparation.id, [kitchen.id], inForceData).status !== 'unresolved') continue;
+    const inForceData = { formulations: own as unknown as C.Formulation[], choices: [], suggestions: [] };
+    for (const kitchenId of kitchenIds) {
+      if (resolveInForce(preparationId, [kitchenId], inForceData).status !== 'unresolved') continue;
       // What Mep's getVariationInUse would have picked: house recipe in this kitchen, else the chef's own, else the oldest.
-      const mepPick = own.find((v) => v.source === 'house' && v.kitchenId === kitchen.id) ?? own.find((v) => v.source === 'mine') ?? own[0]!;
+      const mepPick = own.find((v) => v.source === 'house' && v.kitchenId === kitchenId) ?? own.find((v) => v.source === 'mine') ?? own[0]!;
       // Only offered if it can be chosen: Mep's pick with no adopted revision can't be used yet.
-      if (!isOperational(formulations.find((f) => f.id === String(mepPick.id))!)) continue;
-      const id = importedId('suggestion', `${preparation.id}|${kitchen.id}`);
-      suggestions.push({ id, contextId: kitchen.id, preparationId: preparation.id, formulationId: String(mepPick.id), origin: 'mep-import' });
-      review.choicesToReview.push({ preparationId: preparation.id, kitchenId: kitchen.id, suggestionId: String(mepPick.id) });
+      if (!isOperational(mepPick as unknown as C.Formulation)) continue;
+      const id = importedId('suggestion', `${preparationId}|${kitchenId}`);
+      await emit('formulationChoiceSuggestions', { id, contextId: kitchenId, preparationId, formulationId: mepPick.id, origin: 'mep-import' } as Stampable);
+      review.choicesToReview.push({ preparationId, kitchenId, suggestionId: mepPick.id });
     }
   }
 
   // ─── Settings (§4.7) ──────────────────────────────────────────────────
   let place: string | null = null;
-  for (const s of rows('settings')) {
+  let omitted = false;
+  await each('settings', async (s) => {
     const key = String(s.key);
     if (key === 'place') {
       // Mep stored { kitchenId } (and, earlier, the bare id).
@@ -435,52 +545,69 @@ export function mapMepV14(backup: MepBackup): MappingResult {
       count('settings', 'fully-mapped');
     } else if (OMITTED_SETTINGS.includes(key)) {
       count('settings', 'omitted');
+      omitted = true;
     } else if (key === 'workplace.review' || key === 'workplace.unconfirmed') {
       for (const id of Array.isArray(s.value) ? (s.value as string[]) : []) review.restrictionFlags.push({ formulationId: id, flag: key === 'workplace.review' ? 'Check whether this is workplace material (copied from a workplace recipe)' : 'Workplace status wasn’t confirmed in Mep' });
-      legacy.push(legacyRow('settings', key, 'superseded-setting', true, s, null, 'workplace'));
+      await keep(legacyRow('settings', key, 'superseded-setting', true, s, null, 'workplace'));
       count('settings', 'temporary-legacy');
     } else if (key === 'tidy.kept') {
-      legacy.push(legacyRow('settings', key, 'superseded-setting', false, s, null, 'unknown'));
+      await keep(legacyRow('settings', key, 'superseded-setting', false, s, null, 'unknown'));
       count('settings', 'legacy');
     } else {
       // scale.<id>, portions.<id>, backup and anything else: kept until their features exist.
-      legacy.push(legacyRow('settings', key, key.startsWith('scale.') || key.startsWith('portions.') || key === 'backup' ? 'superseded-setting' : 'unmapped-field', true, s, null, 'unknown'));
+      await keep(legacyRow('settings', key, key.startsWith('scale.') || key.startsWith('portions.') || key === 'backup' ? 'superseded-setting' : 'unmapped-field', true, s, null, 'unknown'));
       count('settings', 'temporary-legacy');
     }
-  }
-  if (rows('settings').some((s) => OMITTED_SETTINGS.includes(String(s.key)))) review.informational.push(`Mep interface settings left out on purpose: ${OMITTED_SETTINGS.join(', ')}.`);
+  });
+  if (omitted) review.informational.push(`Mep interface settings left out on purpose: ${OMITTED_SETTINGS.join(', ')}.`);
 
   // ─── Everything else: temporary legacy until its slice ────────────────
-  for (const [table, list] of Object.entries(t)) {
+  // Notes using a photo, for the photo's effective restriction (§6): their marks and their legacy records'.
+  const noteMarks = new Map<string, { mep: Restriction[]; gus: Restriction[] }>();
+  for (const table of MEP_V14_TABLES) {
     if ((MAPPED_IN_S1 as readonly string[]).includes(table) || table === 'settings') continue;
-    for (const row of list) {
+    await each(table, async (row) => {
       const mark = 'workplace' in row ? fromMepMark(row.workplace as boolean | null) : table.startsWith('menu') || table === 'sheets' || table === 'sheetItems' || table === 'techniqueKitchenNotes' ? 'workplace' : 'unknown';
       const orphan = table === 'menuSectionAssignments' && row.dishLineId === null;
-      legacy.push(legacyRow(table, String(row.id), orphan ? 'orphan' : 'no-equivalent', !orphan, row, orphan ? { kind: 'menuDish', id: String(row.menuDishId) } : null, mark));
+      const kept = legacyRow(table, String(row.id), orphan ? 'orphan' : 'no-equivalent', !orphan, row, orphan ? { kind: 'menuDish', id: String(row.menuDishId) } : null, mark);
+      await keep(kept);
       count(table, orphan ? 'legacy' : 'temporary-legacy');
-    }
+      if (table === 'notes' && Array.isArray(row.mediaIds)) {
+        for (const mediaId of row.mediaIds as string[]) {
+          const entry = noteMarks.get(mediaId) ?? { mep: [], gus: [] };
+          entry.mep.push(fromMepMark(row.workplace as boolean | null));
+          entry.gus.push(kept.restriction);
+          noteMarks.set(mediaId, entry);
+        }
+      }
+    });
   }
-  for (const [table, list] of Object.entries(backup.unexpectedTables)) {
-    for (const row of list) {
-      legacy.push(legacyRow(table, typeof row.id === 'string' ? row.id : null, 'unexpected-table', false, row, null, 'unknown'));
+  for (const table of source.unexpectedTables) {
+    await each(table, async (row) => {
+      await keep(legacyRow(table, typeof row.id === 'string' ? row.id : null, 'unexpected-table', false, row, null, 'unknown'));
       count(table, 'legacy');
-    }
+    });
   }
-  review.informational.push(...backup.transformations);
+  review.informational.push(...source.transformations);
 
-  return {
-    records: { kitchens, listValues, preparations, formulations, formulationRevisions: revisions, formulationChoiceSuggestions: suggestions, ingredients, products, suppliers, dishes, dishLines, sources },
-    media,
-    legacy,
-    importMap,
-    accounting,
-    place,
-    review,
-  };
+  // Media: Mep's effective restriction (own mark, notes, plating photo of its dish, label and sheet photos) against Gus's.
+  const mepMarks = new Map(source.media.map((m) => [m.id, m.workplace]));
+  for (const m of media) {
+    const notes = noteMarks.get(m.id);
+    const plating = platingMarks.get(m.id) ?? [];
+    const mep = strictest(fromMepMark(mepMarks.get(m.id) ?? null), ...(notes?.mep ?? []), ...plating, ...(inherent.has(m.id) ? (['workplace'] as const) : []));
+    const gus = strictest(m.restriction, ...(notes?.gus ?? []), ...plating, ...(m.inherentlyWorkplace ? (['workplace'] as const) : []));
+    compare(`media ${m.id}`, mep, gus);
+  }
+
+  for (const table of [...out.keys()]) await flushTable(table);
+  await flushLegacy();
+  await flushMap();
+  return { media, accounting, place, review, created, temporaryLegacy, restrictions };
 
   function legacyRow(sourceTable: string, sourceId: string | null, reason: LegacyRow['reason'], temporary: boolean, data: unknown, related: LegacyRow['related'], restriction: Restriction): LegacyRow {
     // A legacy record is never looser than the row it came from (§6): unknown at the least, unless known personal.
-    return { id: importedId(`legacy:${sourceTable}:${reason}`, sourceId ?? JSON.stringify(data).slice(0, 200)), sourceTable, sourceId, reason, temporary, data, related, restriction, state: 'unreviewed', resolution: '' };
+    // Without an id, its identity comes from its content, canonically (the same whichever reader parsed it).
+    return { id: importedId(`legacy:${sourceTable}:${reason}`, sourceId ?? canonicalJson(data).slice(0, 200)), sourceTable, sourceId, reason, temporary, data, related, restriction, state: 'unreviewed', resolution: '' };
   }
 }
-

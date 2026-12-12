@@ -278,14 +278,14 @@ impl<R: Read> Read for Hashing<R> {
 
 // ─── Reading ──────────────────────────────────────────────────────────────
 
-const FILE_SIG: u32 = 0x0403_4b50;
+pub(crate) const FILE_SIG: u32 = 0x0403_4b50;
 const AFTER_FILE_SIG: u32 = 0x0807_4b50;
 const INDEX_SIG: u32 = 0x0201_4b50;
 const END_SIG: u32 = 0x0605_4b50;
 const ZIP64_END_SIG: u32 = 0x0606_4b50;
 const ZIP64_LOCATOR_SIG: u32 = 0x0706_4b50;
 const ZIP64_FIELD: u16 = 0x0001;
-const FILE_HEADER: u64 = 30;
+pub(crate) const FILE_HEADER: u64 = 30;
 const INDEX_HEADER: usize = 46;
 const END_SIZE: u64 = 22;
 const ZIP64_END_SIZE: u64 = 56;
@@ -300,14 +300,14 @@ const MORE_16: u16 = u16::MAX;
 /// allocated.
 const MAX_INDEX: u64 = 512 * 1024 * 1024;
 
-struct Entry {
-    name: String,
+pub(crate) struct Entry {
+    pub(crate) name: String,
     crc: u32,
     flags: u16,
     method: u16,
-    packed: u64,
-    size: u64,
-    position: u64,
+    pub(crate) packed: u64,
+    pub(crate) size: u64,
+    pub(crate) position: u64,
     /// Its sizes came from the Zip64 field (so a data descriptor after it is the 24-byte kind).
     zip64_sizes: bool,
 }
@@ -319,10 +319,10 @@ fn damaged(name: Option<&str>) -> StoreError {
     }
 }
 
-fn u16_at(b: &[u8], i: usize) -> u16 {
+pub(crate) fn u16_at(b: &[u8], i: usize) -> u16 {
     u16::from_le_bytes([b[i], b[i + 1]])
 }
-fn u32_at(b: &[u8], i: usize) -> u32 {
+pub(crate) fn u32_at(b: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
 }
 fn u64_at(b: &[u8], i: usize) -> u64 {
@@ -331,7 +331,7 @@ fn u64_at(b: &[u8], i: usize) -> u64 {
     u64::from_le_bytes(a)
 }
 
-fn read_at(f: &mut File, from: u64, len: u64, file_len: u64) -> Result<Vec<u8>> {
+pub(crate) fn read_at(f: &mut File, from: u64, len: u64, file_len: u64) -> Result<Vec<u8>> {
     if from.checked_add(len).is_none_or(|end| end > file_len) {
         return Err(damaged(None));
     }
@@ -402,7 +402,7 @@ fn read_end(f: &mut File, len: u64) -> Result<Index> {
     Ok(Index { start, size, count })
 }
 
-fn read_index(f: &mut File, len: u64) -> Result<(Vec<Entry>, u64)> {
+pub(crate) fn read_index(f: &mut File, len: u64) -> Result<(Vec<Entry>, u64)> {
     let at = read_end(f, len)?;
     if at.size > MAX_INDEX {
         return Err(problem("not-a-backup", "This backup's index is larger than Gus reads."));
@@ -499,7 +499,7 @@ impl<R: Read> Read for Crc<R> {
 }
 
 /// A reader over one entry's bytes, unpacked and checked against its CRC-32.
-fn entry_reader<'a>(f: &'a mut File, e: &Entry, start: u64) -> Result<Box<dyn Read + 'a>> {
+pub(crate) fn entry_reader<'a>(f: &'a mut File, e: &Entry, start: u64) -> Result<Box<dyn Read + 'a>> {
     let unpacked = unpacked_reader(f, e, start)?;
     Ok(Box::new(Crc { inner: unpacked, hasher: crc32fast::Hasher::new(), expected: e.crc }))
 }

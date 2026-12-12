@@ -33,7 +33,7 @@ interface Expectations {
 }
 
 const expected = JSON.parse(readFileSync(join(dir, 'mep-v14-expectations.json'), 'utf8')) as Expectations;
-const mapping = mapMepV14(await readMepExport(new Uint8Array(readFileSync(join(dir, 'mep-v14-synthetic.zip')))));
+const mapping = await mapMepV14(await readMepExport(new Uint8Array(readFileSync(join(dir, 'mep-v14-synthetic.zip')))));
 const r = mapping.records;
 const data = culinaryData({ preparations: r.preparations, formulations: r.formulations, revisions: r.formulationRevisions, suggestions: r.formulationChoiceSuggestions, ingredients: r.ingredients, products: r.products });
 

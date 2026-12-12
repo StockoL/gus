@@ -22,6 +22,8 @@
 pub mod backup;
 pub mod identity;
 pub mod jobs;
+pub mod mep;
+pub mod recovery;
 pub mod protocol;
 pub mod switch;
 
@@ -520,6 +522,22 @@ impl Store {
         Ok(Rows { rows, rev })
     }
 
+    /// Up to `limit` rows with keys after `after`, in key order, with the
+    /// table's revision: reading a large table in bounded pieces (F2 W2).
+    pub fn page(&self, name: &str, table: &str, after: Option<&str>, limit: u32) -> Result<Rows> {
+        let db = self.db(name)?;
+        Self::table(db, table)?;
+        let tx = db.conn.unchecked_transaction()?;
+        let rows = Self::rows(
+            &tx,
+            &format!("select k, rev, json from \"t_{table}\" where k > ?1 order by k limit ?2"),
+            vec![SqlValue::Text(after.unwrap_or("").to_string()), SqlValue::Integer(limit.clamp(1, 10_000) as i64)],
+        )?;
+        let rev = Self::table_rev(&tx, table)?;
+        tx.commit()?;
+        Ok(Rows { rows, rev })
+    }
+
     pub fn count(&self, name: &str, table: &str) -> Result<(i64, i64)> {
         let db = self.db(name)?;
         Self::table(db, table)?;
@@ -876,7 +894,7 @@ impl Store {
     /// Every database file in the folder, whatever its name: the working notebook,
     /// staging databases, and the recovery copies (`gus.pre-upgrade-v….sqlite`,
     /// `gus.before-restore-….sqlite`), whose names `list()` leaves out.
-    fn database_files(&self) -> Result<Vec<PathBuf>> {
+    pub(crate) fn database_files(&self) -> Result<Vec<PathBuf>> {
         let mut out = vec![];
         for e in fs::read_dir(&self.dir)? {
             let p = e?.path();

@@ -3,12 +3,14 @@
  * only after the candidate is verified, and only with the chef's confirmation
  * when it already has records. The review afterwards is ordered by urgency.
  *
- * Tap counts: Settings → Import from Mep → choose the file = 3 (+1 to confirm replacing).
+ * Tap counts: Settings → Choose a Mep backup → pick the file = 3 (+1 to confirm replacing).
+ * The storage core reads the file (F2 W2); the page never holds it.
  */
 
-import { useRef, useState } from 'preact/hooks';
-import { importMepBackup, type ImportOutcome } from '../../app/migration/importMepBackup';
+import { useState } from 'preact/hooks';
+import { importMepBackup, type ImportOutcome, type ImportQuestion } from '../../app/migration/importMepBackup';
 import { notebook } from '../../app/notebook';
+import { chooseFile } from '../../platform/files';
 import { useStored } from '../../ui/hooks/useStored';
 import { Notice } from '../../ui/primitives/Page';
 
@@ -17,25 +19,45 @@ function created(report: Extract<ImportOutcome, { kind: 'imported' }>['report'])
   return `${c.preparations ?? 0} preparations, ${c.formulations ?? 0} formulations, ${c.dishes ?? 0} dishes, ${c.ingredients ?? 0} ingredients, ${c.mediaRecords ?? 0} photos and recordings`;
 }
 
+/** A question the import is waiting on, with the answer to give it. */
+interface Pending {
+  question: ImportQuestion;
+  answer: (go: boolean) => void;
+}
+
 export function MepImportSection() {
-  const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
   const [outcome, setOutcome] = useState<ImportOutcome | { kind: 'failed'; message: string } | null>(null);
   const [kitchen, setKitchen] = useStored<string | null>('kitchen', null);
 
-  const run = async (chosen: File, options: { replace?: boolean; again?: boolean } = {}) => {
+  // The storage core reads the chosen file itself (F2 W2): the page never holds it.
+  // A chosen file can be read once, so questions are asked while the import waits.
+  const run = async () => {
+    const path = await chooseFile('openMepExport');
+    if (!path) return;
     setBusy(true);
     setOutcome(null);
     try {
-      const result = await importMepBackup(notebook, chosen, options);
+      const result = await importMepBackup(notebook, path, {
+        decide: (question) =>
+          new Promise<boolean>((resolve) =>
+            setPending({
+              question,
+              answer: (go) => {
+                setPending(null);
+                resolve(go);
+              },
+            }),
+          ),
+      });
       setOutcome(result);
       if (result.kind === 'imported' && result.report.place && !kitchen) setKitchen(result.report.place);
     } catch (error) {
       setOutcome({ kind: 'failed', message: error instanceof Error ? error.message : 'The import didn’t finish. Nothing was lost: your notebook is as it was.' });
     } finally {
+      setPending(null);
       setBusy(false);
-      if (input.current) input.current.value = '';
     }
   };
 
@@ -46,49 +68,45 @@ export function MepImportSection() {
       </h2>
       <p>Bring a Mep backup into Gus. Gus checks everything before changing your notebook, and keeps what it can’t use yet so nothing is lost.</p>
       <p>
-        <button type="button" class="button" onClick={() => input.current?.click()} disabled={busy}>
+        <button type="button" class="button" onClick={() => void run()} disabled={busy}>
           Choose a Mep backup
         </button>
-        <input
-          ref={input}
-          type="file"
-          accept=".zip,application/zip"
-          class="visually-hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(e) => {
-            const chosen = (e.currentTarget as HTMLInputElement).files?.[0];
-            if (chosen) {
-              setFile(chosen);
-              void run(chosen);
-            }
-          }}
-        />
       </p>
       <div aria-live="polite" class="flow">
-        {busy && <Notice tone="info">Reading and checking the backup…</Notice>}
+        {busy && !pending && <Notice tone="info">Reading and checking the backup…</Notice>}
+        {pending?.question.kind === 'already-imported' && (
+          <div class="alert flow" data-variant="info" role="status">
+            <p>This backup was already imported on {new Date(pending.question.on).toLocaleDateString('en-GB')}.</p>
+            <p class="cluster">
+              <button type="button" class="button" onClick={() => pending.answer(true)}>
+                Import it again
+              </button>
+              <button type="button" class="button" data-variant="ghost" onClick={() => pending.answer(false)}>
+                Don’t import
+              </button>
+            </p>
+          </div>
+        )}
+        {pending?.question.kind === 'needs-confirmation' && (
+          <div class="alert flow" data-variant="warning" role="status">
+            <p>Your Gus notebook already has records. Importing replaces them with what’s in the backup. Gus keeps your current notebook as a recovery copy (Settings → Recovery copies), so nothing is lost.</p>
+            <p class="cluster">
+              <button type="button" class="button" data-variant="danger" onClick={() => pending.answer(true)}>
+                Replace with the Mep backup
+              </button>
+              <button type="button" class="button" data-variant="ghost" onClick={() => pending.answer(false)}>
+                Keep my notebook
+              </button>
+            </p>
+          </div>
+        )}
         {outcome?.kind === 'imported' && (
           <Notice tone="success">
             Imported: {created(outcome.report)}. {outcome.report.review.operational.length ? `${outcome.report.review.operational.length} things to review. ` : ''}
             <a href="/settings/from-mep">Read the import report</a>.
           </Notice>
         )}
-        {outcome?.kind === 'already-imported' && file && (
-          <Notice tone="info">
-            This backup was already imported on {new Date(outcome.on).toLocaleDateString('en-GB')}.{' '}
-            <button type="button" class="button" onClick={() => void run(file, { again: true, replace: true })}>
-              Import it again
-            </button>
-          </Notice>
-        )}
-        {outcome?.kind === 'needs-confirmation' && file && (
-          <div class="alert flow" data-variant="warning" role="status">
-            <p>Your Gus notebook already has records. Importing replaces them with what’s in the backup. Gus keeps a checked copy of your current notebook until the import has finished, so nothing is lost if it fails.</p>
-            <button type="button" class="button" data-variant="danger" onClick={() => void run(file, { replace: true })}>
-              Replace with the Mep backup
-            </button>
-          </div>
-        )}
+        {outcome?.kind === 'cancelled' && <Notice tone="info">Not imported. Your notebook wasn’t changed.</Notice>}
         {outcome?.kind === 'refused' && <Notice tone="danger">Not imported: {outcome.message} Your notebook wasn’t changed.</Notice>}
         {outcome?.kind === 'failed' && <Notice tone="danger">{outcome.message}</Notice>}
       </div>

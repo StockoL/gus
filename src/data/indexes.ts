@@ -72,6 +72,41 @@ export async function rebuildIndexes(db: GusDatabase): Promise<void> {
   });
 }
 
+/**
+ * The same rebuild for a database nothing else writes to (an import
+ * candidate in staging), bounded (F2 W2): formulations and dishes read a
+ * batch at a time, each formulation's adopted revision fetched with them, the
+ * uses written a batch at a time. Never one transaction holding everything.
+ */
+export async function rebuildIndexesInBatches(db: GusDatabase): Promise<void> {
+  await db.ingredientUses.clear();
+  await db.preparationUses.clear();
+  const write = async (u: Uses) => {
+    if (u.ingredientUses.length) await db.ingredientUses.bulkPut(dedupe(u.ingredientUses));
+    if (u.preparationUses.length) await db.preparationUses.bulkPut(dedupe(u.preparationUses));
+  };
+  for await (const formulations of db.formulations.batches(200)) {
+    const live = formulations.filter((f) => !f.deletedAt && f.adoptedRevisionId);
+    const revisions = await db.formulationRevisions.bulkGet(live.map((f) => f.adoptedRevisionId!));
+    const all: Uses = { ingredientUses: [], preparationUses: [] };
+    live.forEach((f, i) => {
+      const u = usesOfRevision(f.id, f.preparationId, revisions[i]);
+      all.ingredientUses.push(...u.ingredientUses);
+      all.preparationUses.push(...u.preparationUses);
+    });
+    await write(all);
+  }
+  for await (const dishes of db.dishes.batches(200)) {
+    const all: Uses = { ingredientUses: [], preparationUses: [] };
+    for (const d of dishes) {
+      const u = await usesOfDish(db, d.id);
+      all.ingredientUses.push(...u.ingredientUses);
+      all.preparationUses.push(...u.preparationUses);
+    }
+    await write(all);
+  }
+}
+
 /** Brings the indexes up to date for one formulation (after adoption, archive or deletion). */
 export async function updateIndexesForFormulation(db: GusDatabase, formulationId: string): Promise<void> {
   await db.transaction(async (db) => {

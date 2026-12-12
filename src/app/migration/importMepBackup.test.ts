@@ -1,120 +1,194 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { restoreBackup } from '../../data/backup/restoreBackup';
 import { backupToBlob } from '../../data/backup/writeBackup';
 import { ensureNotebook } from '../../data/records';
 import { RECORD_TABLES, GusDatabase } from '../../data/schema';
-import { emptyDatabase, expectIntegrity, freshDatabase, seedDifficultCases } from '../../data/testing';
-import { importMepBackup, recoverImportRuns } from './importMepBackup';
+import { engine } from '../../data/store/engine';
+import { emptyDatabase, expectIntegrity, freshNotebook, seedDifficultCases } from '../../data/testing';
+import { mepFixture } from '../../../tests/setup/fixtures';
+import { importMepBackup, recoverImportRuns, type ImportRun } from './importMepBackup';
 
-const fixture = (v: string) => new Blob([readFileSync(join(__dirname, '../../data/mepImport/fixtures', `mep-v${v}-synthetic.zip`))]);
+/**
+ * The import end to end through the storage core (F2 W2): the core reads the
+ * file, the mapping streams into staging, and the core switches staging in,
+ * keeping the notebook as it was as a recovery copy.
+ */
+const dir = mkdtempSync(join(tmpdir(), 'gus-mep-import-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const opened: GusDatabase[] = [];
 afterEach(async () => {
-  await Promise.all(opened.splice(0).map((db) => db.delete()));
+  await Promise.all(opened.splice(0).map((db) => (db.name === 'gus' ? db.close() : db.delete())));
 });
-const track = <T extends GusDatabase>(db: T) => (opened.push(db), db);
+const notebook = async () => {
+  const db = await freshNotebook();
+  opened.push(db);
+  return db;
+};
 const stagingLeft = async () => (await GusDatabase.list()).filter((n) => n.startsWith('gus-staging-'));
 const sortedIds = async (db: GusDatabase, table: string) => ((await db.table(table).toArray()) as { id: string }[]).map((r) => r.id).sort();
+const runs = async (db: GusDatabase) => (await db.runs.toArray()) as ImportRun[];
 
 describe('importing a Mep backup (GUS_MIGRATION §3, §8)', () => {
-  it('imports into an empty notebook: staged, verified, committed, verified after, reported', async () => {
-    const db = track(await freshDatabase());
-    const outcome = await importMepBackup(db, fixture('14'));
+  it('imports into an empty notebook: read by the core, staged, verified, switched in, verified after, reported', async () => {
+    const db = await notebook();
+    const outcome = await importMepBackup(db, mepFixture('14'));
     expect(outcome.kind).toBe('imported');
     if (outcome.kind !== 'imported') return;
     expect(outcome.replaced).toBe(false);
+    expect(outcome.recovery).toMatch(/^gus\.before-import-\d+\.sqlite$/);
     expect(await db.preparations.count()).toBe(4);
     expect(await db.formulations.count()).toBeGreaterThan(4);
     expect(await db.preparationUses.count()).toBeGreaterThan(0); // indexes rebuilt
     expect(outcome.report.review.blocking).toEqual([]);
     expect(outcome.report.temporaryLegacy.map((t) => t.table)).toContain('notes');
-    const run = (await db.runs.toArray())[0]!;
-    expect(run).toMatchObject({ kind: 'import', state: 'complete', blobHashes: [] });
+    const [run] = await runs(db);
+    expect(run).toMatchObject({ kind: 'import', state: 'complete', recoveryDb: outcome.recovery });
     expect(await stagingLeft()).toEqual([]);
+    expect((await engine().recoveryCopies()).copies.map((c) => c.file)).toContain(outcome.recovery);
     await expectIntegrity(db);
   });
 
   it('recognises the same backup by its logical content, and says when it was imported', async () => {
-    const db = track(await freshDatabase());
-    await importMepBackup(db, fixture('14'));
-    const again = await importMepBackup(db, fixture('14'));
+    const db = await notebook();
+    await importMepBackup(db, mepFixture('14'));
+    const again = await importMepBackup(db, mepFixture('14'));
     expect(again.kind).toBe('already-imported');
+    expect(await stagingLeft()).toEqual([]);
   });
 
   it('gives the same records and ids in any notebook (deterministic)', async () => {
-    const a = track(await freshDatabase());
-    const b = track(await freshDatabase());
-    await importMepBackup(a, fixture('14'));
-    await importMepBackup(b, fixture('14'));
-    for (const table of ['preparations', 'formulations', 'formulationRevisions', 'sources', 'dishLines', 'legacyRecords']) expect(await sortedIds(b, table), table).toEqual(await sortedIds(a, table));
+    const a = await notebook();
+    await importMepBackup(a, mepFixture('14'));
+    const first: Record<string, string[]> = {};
+    const tables = ['preparations', 'formulations', 'formulationRevisions', 'sources', 'dishLines', 'legacyRecords'];
+    for (const table of tables) first[table] = await sortedIds(a, table);
+    const b = await notebook();
+    await importMepBackup(b, mepFixture('14'));
+    for (const table of tables) expect(await sortedIds(b, table), table).toEqual(first[table]);
   });
 
-  it('asks before replacing a notebook that has records; replacing keeps a verified recovery copy until it’s done, and starts a new epoch', async () => {
-    const db = track(await freshDatabase());
+  it('asks before replacing a notebook that has records; replacing keeps it as a recovery copy and starts a new epoch', async () => {
+    const db = await notebook();
     await seedDifficultCases(db);
     const before = (await ensureNotebook(db)).notebook;
-    expect((await importMepBackup(db, fixture('14'))).kind).toBe('needs-confirmation');
+    expect((await importMepBackup(db, mepFixture('14'))).kind).toBe('needs-confirmation');
     expect(await db.preparations.get('prep-romesco')).toBeDefined(); // nothing changed
+    expect(await stagingLeft()).toEqual([]);
 
-    const outcome = await importMepBackup(db, fixture('14'), { replace: true });
+    const outcome = await importMepBackup(db, mepFixture('14'), { replace: true });
     expect(outcome).toMatchObject({ kind: 'imported', replaced: true });
+    if (outcome.kind !== 'imported') return;
     expect(await db.preparations.get('prep-romesco')).toBeUndefined();
     const after = (await ensureNotebook(db)).notebook;
     expect(after.notebookId).toBe(before.notebookId);
     expect(after.epoch).not.toBe(before.epoch);
     expect(await stagingLeft()).toEqual([]);
     await expectIntegrity(db);
+
+    // The notebook as it was is kept whole: putting it back gives it again.
+    await engine().putBack(outcome.recovery);
+    await db.open();
+    expect(await db.preparations.get('prep-romesco')).toBeDefined();
+    expect((await ensureNotebook(db)).notebook.epoch).toBe(before.epoch);
+    await expectIntegrity(db);
   });
 
-  it('refuses a file that isn’t a readable Mep backup, changing nothing', async () => {
-    const db = track(await freshDatabase());
-    expect(await importMepBackup(db, new Blob(['not a zip']))).toMatchObject({ kind: 'refused', problem: 'not-a-mep-backup' });
+  it('asks part-way when given a way to ask: the file is read once, and declining changes nothing', async () => {
+    const db = await notebook();
+    await seedDifficultCases(db);
+    const asked: string[] = [];
+    const declined = await importMepBackup(db, mepFixture('14'), { decide: async (q) => (asked.push(q.kind), false) });
+    expect(declined).toEqual({ kind: 'cancelled' });
+    expect(await db.preparations.get('prep-romesco')).toBeDefined();
+    expect(await stagingLeft()).toEqual([]);
+    const accepted = await importMepBackup(db, mepFixture('14'), { decide: async (q) => (asked.push(q.kind), true) });
+    expect(accepted.kind).toBe('imported');
+    const repeated = await importMepBackup(db, mepFixture('14'), { decide: async (q) => (asked.push(q.kind), false) });
+    expect(repeated).toEqual({ kind: 'cancelled' });
+    expect(asked).toEqual(['needs-confirmation', 'needs-confirmation', 'already-imported']);
+  });
+
+  it('refuses what isn’t a readable Mep backup, changing nothing and leaving nothing behind', async () => {
+    const db = await notebook();
+    const cases: [string, Uint8Array | null, string][] = [
+      ['not-a-zip.zip', new TextEncoder().encode('not a zip'), 'not-a-mep-backup'],
+      ['missing.zip', null, 'not-found'],
+    ];
+    for (const [name, bytes, problem] of cases) {
+      const path = join(dir, name);
+      if (bytes) writeFileSync(path, bytes);
+      expect(await importMepBackup(db, path), name).toMatchObject({ kind: 'refused', problem });
+    }
     expect(await db.runs.count()).toBe(0);
+    expect(await stagingLeft()).toEqual([]);
   });
 
   it('an imported notebook survives a Gus backup and restore unchanged (§11.3)', async () => {
-    const db = track(await freshDatabase());
-    await importMepBackup(db, fixture('09'));
+    const db = await notebook();
+    await importMepBackup(db, mepFixture('09'));
     const { blob } = await backupToBlob(db, { appVersion: 'test' });
-    const restored = track(await emptyDatabase());
+    const restored = await emptyDatabase();
+    opened.push(restored);
     await restoreBackup(restored, blob);
     for (const table of RECORD_TABLES) expect(await restored.table(table).toArray(), table).toEqual(await db.table(table).toArray());
   });
 });
 
 describe('recovery after an interruption (§8.4)', () => {
-  it('interrupted after staging: the staging data is discarded and the notebook was never touched', async () => {
-    const db = track(await freshDatabase());
+  it('interrupted after staging: the staging and scratch databases are dropped and the notebook was never touched', async () => {
+    const db = await notebook();
     await seedDifficultCases(db);
-    await expect(importMepBackup(db, fixture('14'), { replace: true, stopAfter: 'staged' })).rejects.toThrow();
-    expect((await db.runs.toArray())[0]!.state).toBe('staged');
+    await expect(importMepBackup(db, mepFixture('14'), { replace: true, stopAfter: 'staged' })).rejects.toThrow();
+    expect((await runs(db))[0]!.state).toBe('staged');
+    expect((await stagingLeft()).length).toBe(2); // the scratch database and the candidate
     expect(await recoverImportRuns(db)).toBe(1);
-    expect((await db.runs.toArray())[0]!.state).toBe('failed');
+    expect((await runs(db))[0]!.state).toBe('failed');
     expect(await db.preparations.get('prep-romesco')).toBeDefined();
     expect(await stagingLeft()).toEqual([]);
     await expectIntegrity(db);
   });
 
-  it('interrupted before the commit transaction completed: rolled back, recovered as failed, notebook unchanged', async () => {
-    const db = track(await freshDatabase());
+  it('interrupted just before the switch: recovered as failed, notebook unchanged', async () => {
+    const db = await notebook();
     await seedDifficultCases(db);
-    await expect(importMepBackup(db, fixture('14'), { replace: true, stopAfter: 'committing' })).rejects.toThrow();
+    await expect(importMepBackup(db, mepFixture('14'), { replace: true, stopAfter: 'committing' })).rejects.toThrow();
+    expect((await runs(db))[0]!.state).toBe('committing');
     await recoverImportRuns(db);
-    expect((await db.runs.toArray())[0]!.state).toBe('failed');
+    expect((await runs(db))[0]!.state).toBe('failed');
     expect(await db.preparations.get('prep-romesco')).toBeDefined();
     expect(await stagingLeft()).toEqual([]);
   });
 
-  it('interrupted after the commit: recovery verifies the result and completes the run; repeating it changes nothing', async () => {
-    const db = track(await freshDatabase());
-    await expect(importMepBackup(db, fixture('14'), { stopAfter: 'committed' })).rejects.toThrow();
-    expect((await db.runs.toArray())[0]!.state).toBe('committed');
+  it('interrupted after the switch: recovery verifies the result and completes the run; repeating it changes nothing', async () => {
+    const db = await notebook();
+    await expect(importMepBackup(db, mepFixture('14'), { stopAfter: 'committed' })).rejects.toThrow();
+    expect((await runs(db))[0]!.state).toBe('committed');
     await recoverImportRuns(db);
     await recoverImportRuns(db);
-    expect((await db.runs.toArray())[0]!.state).toBe('complete');
+    expect((await runs(db))[0]!.state).toBe('complete');
     expect(await db.preparations.count()).toBe(4);
     expect(await stagingLeft()).toEqual([]);
+    await expectIntegrity(db);
+  });
+
+  it('a switched-in notebook that fails its check is put back from the recovery copy, which recovery finds even if it wasn’t recorded', async () => {
+    const db = await notebook();
+    await seedDifficultCases(db);
+    await expect(importMepBackup(db, mepFixture('14'), { replace: true, stopAfter: 'committed' })).rejects.toThrow();
+    // As if the app ended between the switch and recording its recovery copy, and the result were damaged.
+    const [run] = await runs(db);
+    await db.runs.put({ ...run!, recoveryDb: null, expected: { ...run!.expected, preparations: 999 } } as ImportRun);
+    await recoverImportRuns(db);
+    expect(await db.preparations.get('prep-romesco')).toBeDefined(); // the notebook as it was
+    const [after] = await runs(db);
+    expect(after).toMatchObject({ state: 'failed' });
+    expect(after!.error).toMatch(/^Put back the notebook as it was before the import/);
+    expect(await stagingLeft()).toEqual([]);
+    // The notebook that failed is kept too.
+    expect((await engine().recoveryCopies()).copies.some((c) => c.reason === 'put-back')).toBe(true);
     await expectIntegrity(db);
   });
 });

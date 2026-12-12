@@ -22,6 +22,10 @@ pub enum Purpose {
     SaveBackup,
     /// A backup to check or restore.
     OpenBackup,
+    /// A Mep export to import (F2 W2).
+    OpenMepExport,
+    /// A file to add to the notebook (F2 W2.7).
+    AddFile,
 }
 
 /// Shows the native dialog; answers the chosen path, or null if the chef cancelled.
@@ -47,20 +51,24 @@ fn pick(app: &AppHandle, purpose: Purpose, suggested_name: Option<String>) -> Op
 }
 
 fn native(app: &AppHandle, purpose: Purpose, suggested_name: Option<String>) -> Option<PathBuf> {
-    let dialog = app.dialog().file().add_filter("Gus backup", &["zip"]);
+    let dialog = app.dialog().file();
     let picked = match purpose {
-        Purpose::SaveBackup => dialog.set_file_name(suggested_name.unwrap_or_else(|| "gus-backup.zip".into())).blocking_save_file(),
-        Purpose::OpenBackup => dialog.blocking_pick_file(),
+        Purpose::SaveBackup => dialog.add_filter("Gus backup", &["zip"]).set_file_name(suggested_name.unwrap_or_else(|| "gus-backup.zip".into())).blocking_save_file(),
+        Purpose::OpenBackup => dialog.add_filter("Gus backup", &["zip"]).blocking_pick_file(),
+        Purpose::OpenMepExport => dialog.add_filter("Mep backup", &["zip"]).blocking_pick_file(),
+        Purpose::AddFile => dialog.blocking_pick_file(),
     }?;
     picked.into_path().ok()
 }
 
-/// A backup message may only use a path the chef chose, and each choice works once.
+/// A message naming a file (backups, a Mep export, a file to add) may only use a path the chef chose, and each choice works once.
 /// Other messages pass untouched.
 pub fn check(granted: &Granted, message: &Value) -> Result<(), gus_store::StoreError> {
     let path = match message.get("op").and_then(Value::as_str) {
         Some("writeBackup") => message.pointer("/request/out"),
         Some("readBackup") => message.pointer("/request/path"),
+        Some("readMepExport") => message.pointer("/request/path"),
+        Some("addFile") => message.pointer("/path"),
         _ => return Ok(()),
     };
     let path = path.and_then(Value::as_str).map(PathBuf::from);

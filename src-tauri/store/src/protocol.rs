@@ -20,6 +20,7 @@ pub enum Msg {
     Get { name: String, table: String, key: String },
     BulkGet { name: String, table: String, keys: Vec<String> },
     All { name: String, table: String },
+    Page { name: String, table: String, after: Option<String>, limit: u32 },
     Count { name: String, table: String },
     Rev { name: String, table: String },
     Query { name: String, table: String, query: Query },
@@ -33,7 +34,19 @@ pub enum Msg {
     Sweep { #[serde(rename = "graceMs")] grace_ms: u64 },
     WriteBackup { request: crate::backup::WriteRequest },
     ReadBackup { request: crate::backup::ReadRequest },
-    Adopt { from: String },
+    Adopt { from: String, #[serde(default)] reason: Option<String> },
+    /// Puts a recovery copy back as the notebook (F2 W2).
+    PutBack { recovery: String },
+    /// Every recovery copy, with what removing it would free (F2 W3).
+    RecoveryCopies,
+    /// Removes one recovery copy, once the chef has confirmed it (F2 W3).
+    RemoveRecoveryCopy { file: String },
+    /// A Mep export, read into a scratch database (mep.rs, F2 W2).
+    ReadMepExport { request: crate::mep::MepReadRequest },
+    /// A file the chef chose, streamed into the content store (F2 W2.7).
+    AddFile { path: std::path::PathBuf },
+    /// Bytes free on the notebook's disk (F2 W2.6).
+    DiskFree,
     Installation,
     StartJob { name: String, kind: String },
     ResumeJobs { name: String },
@@ -63,6 +76,7 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::Get { name, table, key } => to(&store.get(&name, &table, &key)?),
         Msg::BulkGet { name, table, keys } => to(&store.bulk_get(&name, &table, &keys)?),
         Msg::All { name, table } => to(&store.all(&name, &table)?),
+        Msg::Page { name, table, after, limit } => to(&store.page(&name, &table, after.as_deref(), limit)?),
         Msg::Count { name, table } => {
             let (n, rev) = store.count(&name, &table)?;
             json!({ "count": n, "rev": rev })
@@ -82,7 +96,20 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::Sweep { grace_ms } => json!(store.sweep(Duration::from_millis(grace_ms))?),
         Msg::WriteBackup { request } => crate::backup::write_backup(store, request)?,
         Msg::ReadBackup { request } => crate::backup::read_backup(store, request)?,
-        Msg::Adopt { from } => json!({ "recovery": store.adopt(&from)? }),
+        Msg::Adopt { from, reason } => json!({ "recovery": store.adopt_for(&from, reason.as_deref().unwrap_or("restore"))? }),
+        Msg::PutBack { recovery } => json!({ "recovery": store.put_back(&recovery)? }),
+        Msg::RecoveryCopies => to_json(store.recovery_copies()?)?,
+        Msg::RemoveRecoveryCopy { file } => {
+            store.remove_recovery_copy(&file)?;
+            Value::Null
+        }
+        Msg::ReadMepExport { request } => store.read_mep_export(request)?,
+        Msg::AddFile { path } => {
+            let file = std::fs::File::open(&path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { StoreError::new("not-found", "The file isn't there.") } else { e.into() })?;
+            let (hash, size) = store.put_blob_stream(std::io::BufReader::new(file))?;
+            json!({ "hash": hash, "size": size })
+        }
+        Msg::DiskFree => json!({ "free": store.disk_free() }),
         Msg::StartJob { name, kind } => to_json(store.start_job(&name, &kind)?)?,
         Msg::ResumeJobs { name } => to_json(store.resume_jobs(&name)?)?,
         Msg::Job { name, job } => to_json(store.job(&name, &job)?)?,

@@ -261,3 +261,42 @@ fn no_room_for_the_pre_upgrade_copy_refuses_the_upgrade_and_changes_nothing() {
     assert!(pre_upgrade_copies(&dir).is_empty());
     assert!(!dir.join("gus.pre-upgrade.tmp").exists(), "no part-made copy left behind");
 }
+
+#[test]
+fn a_mep_read_killed_part_way_leaves_the_notebook_as_it_was_and_its_media_kept_until_the_scratch_database_goes() {
+    // A synthetic fixture: 4 photos and data.json (src/data/mepImport/fixtures).
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/data/mepImport/fixtures/mep-v14-synthetic.zip");
+    for point in ["mep:rows-written", "mep:media-copied"] {
+        let dir = temp("mep");
+        let scratch = json!({ "op": "open", "name": "gus-staging-mep", "decl": { "version": 1, "tables": [ { "name": "mepRows", "key": "k", "indexes": ["t", "g"] }, { "name": "mepMedia", "key": "k" }, { "name": "blobs", "key": "hash" } ] } });
+        let read = json!({ "op": "readMepExport", "request": { "path": fixture, "into": "gus-staging-mep", "groupBy": { "lines": "versionId" }, "mediaTable": "media", "mediaFileField": "file", "maxSchema": 14 } });
+        let (replies, killed) = run(&dir, Some(point), &[open(), put_meta("which", json!("old")), scratch, read]);
+        assert!(killed, "{point}");
+        assert_eq!(replies.len(), 3, "{point}: the read never answered");
+
+        // The notebook is exactly as it was, and both databases are sound.
+        assert_eq!(meta(&dir, "which"), Some(json!("old")), "{point}");
+        assert_eq!(integrity(&dir, "gus"), "ok", "{point}");
+        assert_eq!(integrity(&dir, "gus-staging-mep"), "ok", "{point}");
+
+        // Media already copied are referenced by the scratch database, so cleanup keeps them while it exists.
+        let c = rusqlite::Connection::open(dir.join("gus-staging-mep.sqlite")).unwrap();
+        let hashes: Vec<String> = c.prepare("select k from t_blobs").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        drop(c);
+        if point == "mep:media-copied" {
+            // The fixture's four photos have the same bytes: one file, referenced once.
+            assert_eq!(hashes.len(), 1, "{point}: every photo copied and referenced");
+        }
+        let mut s = Store::new(&dir).unwrap();
+        s.sweep(std::time::Duration::ZERO).unwrap();
+        for h in &hashes {
+            assert!(s.has_blob(h), "{point}: a referenced photo was swept");
+        }
+        // Recovery drops the scratch database; then cleanup may take them.
+        s.drop_db("gus-staging-mep").unwrap();
+        s.sweep(std::time::Duration::ZERO).unwrap();
+        for h in &hashes {
+            assert!(!s.has_blob(h), "{point}: an unreferenced photo stays after cleanup");
+        }
+    }
+}

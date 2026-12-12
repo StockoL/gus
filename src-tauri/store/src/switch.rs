@@ -4,7 +4,8 @@
 //! The steps, each safe to repeat:
 //!
 //! 1. write `switch.json` (from, to, recovery copy), flushed, then renamed in;
-//! 2. move the old notebook to its recovery copy (`gus.before-restore-<time>.sqlite`);
+//! 2. move the old notebook to its recovery copy (`gus.before-<reason>-<time>.sqlite`:
+//!    restore, import, or put-back);
 //! 3. move the staging database to the notebook's name;
 //! 4. remove `switch.json`.
 //!
@@ -90,19 +91,46 @@ impl Store {
     /// is kept as a recovery copy; its file name is returned. The notebook is
     /// reopened with the declaration it had, so every window carries on.
     pub fn adopt(&mut self, from: &str) -> Result<String> {
+        self.adopt_for(from, "restore")
+    }
+
+    /// `adopt`, with the reason the recovery copy's name records: `restore` or `import` (F2 W3).
+    pub fn adopt_for(&mut self, from: &str, reason: &str) -> Result<String> {
         valid_name(from)?;
         if !from.starts_with("gus-staging-") {
             return Err(StoreError::new("bad-name", "Only a staging database can replace the notebook."));
         }
+        if !["restore", "import"].contains(&reason) {
+            return Err(StoreError::new("bad-name", "unknown reason for replacing the notebook"));
+        }
         if !self.path(from).exists() {
             return Err(StoreError::new("not-found", format!("no staging database \"{from}\"")));
         }
+        self.switch_in(from, reason)
+    }
+
+    /// Puts a recovery copy back as the notebook (an import whose result
+    /// didn't verify after the switch, F2 W2). The notebook it replaces is kept
+    /// in turn, as `gus.before-put-back-<time>.sqlite`: nothing is lost.
+    pub fn put_back(&mut self, recovery: &str) -> Result<String> {
+        let stem = recovery.strip_suffix(".sqlite").unwrap_or(recovery);
+        let ok = stem.strip_prefix("gus.before-").and_then(|rest| rest.rsplit_once('-')).is_some_and(|(reason, time)| ["restore", "import", "put-back", "upgrade"].contains(&reason) && !time.is_empty() && time.chars().all(|c| c.is_ascii_digit()));
+        if !ok || stem.contains(['/', '\\']) {
+            return Err(StoreError::new("bad-name", "Only a recovery copy can be put back."));
+        }
+        if !self.path(stem).exists() {
+            return Err(StoreError::new("not-found", format!("no recovery copy \"{recovery}\"")));
+        }
+        self.switch_in(stem, "put-back")
+    }
+
+    fn switch_in(&mut self, from: &str, reason: &str) -> Result<String> {
         let decl = self.dbs.get(NOTEBOOK).map(|d| d.decl.clone());
         // A job reading the old notebook keeps its progress there (in the recovery copy); none follows to the new one.
         self.pause_jobs();
         self.close(from);
         self.close(NOTEBOOK);
-        let s = Switch { from: from.into(), to: NOTEBOOK.into(), recovery: format!("{NOTEBOOK}.before-restore-{}.sqlite", crate::now_millis()) };
+        let s = Switch { from: from.into(), to: NOTEBOOK.into(), recovery: format!("{NOTEBOOK}.before-{reason}-{}.sqlite", crate::now_millis()) };
         write_record(&self.dir, &s)?;
         kill_point("switch:recorded");
         finish(&self.dir, &s)?;

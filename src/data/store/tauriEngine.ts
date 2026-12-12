@@ -8,7 +8,7 @@
  * transport from src/platform/ipc.ts, the only place that does.
  */
 
-import { notifyChange, StoreError, type BlobCheck, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type Job, type JobKind, type OpenInfo, type Query, type ReadBackupRequest, type Row, type Rows, type WriteBackupRequest } from './engine';
+import { notifyChange, StoreError, type BlobCheck, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type Job, type JobKind, type MepExportSummary, type OpenInfo, type Query, type ReadBackupRequest, type ReadMepExportRequest, type RecoveryListing, type Row, type Rows, type WriteBackupRequest } from './engine';
 
 /** How messages reach the app (src/platform/ipc.ts). */
 export interface Transport {
@@ -67,6 +67,9 @@ export class TauriEngine implements Engine {
   all(name: string, table: string): Promise<Rows> {
     return this.send('all', { name, table });
   }
+  page(name: string, table: string, after: string | null, limit: number): Promise<Rows> {
+    return this.send('page', { name, table, after, limit });
+  }
   query(name: string, table: string, query: Query): Promise<Rows> {
     return this.send('query', { name, table, query });
   }
@@ -108,8 +111,26 @@ export class TauriEngine implements Engine {
   readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
     return this.send('readBackup', { request });
   }
-  adopt(from: string): Promise<{ recovery: string }> {
-    return this.send('adopt', { from });
+  adopt(from: string, reason?: 'restore' | 'import'): Promise<{ recovery: string }> {
+    return this.send('adopt', { from, ...(reason ? { reason } : {}) });
+  }
+  putBack(recovery: string): Promise<{ recovery: string }> {
+    return this.send('putBack', { recovery });
+  }
+  recoveryCopies(): Promise<RecoveryListing> {
+    return this.send('recoveryCopies', {});
+  }
+  async removeRecoveryCopy(file: string): Promise<void> {
+    await this.send('removeRecoveryCopy', { file });
+  }
+  readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary> {
+    return this.send('readMepExport', { request });
+  }
+  addFile(path: string): Promise<{ hash: string; size: number }> {
+    return this.send('addFile', { path });
+  }
+  async diskFree(): Promise<number | null> {
+    return ((await this.send('diskFree')) as { free: number | null }).free;
   }
   startJob(name: string, kind: JobKind): Promise<Job> {
     return this.send('startJob', { name, kind });

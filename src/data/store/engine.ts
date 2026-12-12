@@ -97,6 +97,8 @@ export interface Engine {
   get(name: string, table: string, key: string): Promise<Row | null>;
   bulkGet(name: string, table: string, keys: string[]): Promise<(Row | null)[]>;
   all(name: string, table: string): Promise<Rows>;
+  /** Up to `limit` rows with keys after `after` (null: from the start), in key order: a large table read in bounded pieces. */
+  page(name: string, table: string, after: string | null, limit: number): Promise<Rows>;
   /** How many rows, and the table's revision (for a transaction's assumptions). */
   count(name: string, table: string): Promise<{ count: number; rev: number }>;
   query(name: string, table: string, query: Query): Promise<Rows>;
@@ -122,7 +124,19 @@ export interface Engine {
    * that a restart finishes if the app ends part-way. The old notebook is kept;
    * answers its recovery copy's file name.
    */
-  adopt(from: string): Promise<{ recovery: string }>;
+  adopt(from: string, reason?: 'restore' | 'import'): Promise<{ recovery: string }>;
+  /** Puts a recovery copy back as the notebook, keeping the one it replaces as another (F2 W2). */
+  putBack(recovery: string): Promise<{ recovery: string }>;
+  /** Every recovery copy, with its reason, date, size and the media only it refers to (F2 W3). */
+  recoveryCopies(): Promise<RecoveryListing>;
+  /** Removes one recovery copy; the app calls it only once the chef has confirmed (F2 W3). */
+  removeRecoveryCopy(file: string): Promise<void>;
+  /** Reads a Mep export into a scratch database, row by row, its media into the content store (store/src/mep.rs, F2 W2). */
+  readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary>;
+  /** Streams a file the chef chose into the content store; answers its hash and size (F2 W2.7). */
+  addFile(path: string): Promise<{ hash: string; size: number }>;
+  /** Bytes free on the notebook's disk, or null where the system doesn't say (F2 W2.6). */
+  diskFree(): Promise<number | null>;
   /** This installation's identity, kept outside every database (F1-8). */
   installation(): Promise<{ installationId: string; createdAt: string }>;
   /** Durable background jobs, carried out by the core (store/src/jobs.rs). */
@@ -161,6 +175,49 @@ export interface WriteBackupRequest {
   simulateFullAfter?: number;
   /** Test builds only: Zip64 sizes on every media entry, as a file over 4 GiB has. */
   forceZip64?: boolean;
+}
+
+/** A recovery copy kept beside the notebook (store/src/recovery.rs). */
+export interface RecoveryCopy {
+  file: string;
+  reason: 'pre-upgrade' | 'restore' | 'import' | 'put-back';
+  madeAtMs: number;
+  storageVersion: number | null;
+  databaseBytes: number;
+  /** Media only this copy refers to; null when they can't be counted. */
+  reclaimableFiles: number | null;
+  reclaimableBytes: number | null;
+}
+
+export interface RecoveryListing {
+  copies: RecoveryCopy[];
+  /** Why media couldn't be counted, if so. */
+  mediaUnknown: string | null;
+}
+
+/** A Mep export read by the core: what TypeScript asks (mep.rs → MepReadRequest). */
+export interface ReadMepExportRequest {
+  path: string;
+  /** A staging database opened with the `mepRows` and `mepMedia` tables, empty. */
+  into: string;
+  /** Per table, the field whose value groups its rows. */
+  groupBy: Record<string, string>;
+  mediaTable: string;
+  mediaFileField: string;
+  maxSchema: number;
+}
+
+export interface MepExportSummary {
+  format: string;
+  formatVersion: number;
+  schemaVersion: number;
+  exportedAt: string | null;
+  logicalHash: string;
+  /** Every table in the export, in file order: its row count, or -1 for a value that isn't a list. */
+  tables: { name: string; count: number }[];
+  media: number;
+  mediaBytes: number;
+  dataBytes: number;
 }
 
 export interface ReadBackupRequest {

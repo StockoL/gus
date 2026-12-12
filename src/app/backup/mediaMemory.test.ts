@@ -1,14 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { checkIntegrity } from '../../data/integrity';
 import { addMedia, getBlob, putBlob, unreferencedBlobs } from '../../data/mediaStore';
-import { copyNotebook, replaceWithCandidate } from '../../data/mepImport/commit';
 import { setSetting } from '../../data/records';
 import { GusDatabase } from '../../data/schema';
 import { engine } from '../../data/store/engine';
-import { emptyDatabase, expectIntegrity, freshDatabase, seedDifficultCases, syntheticImage } from '../../data/testing';
+import { expectIntegrity, freshDatabase, freshNotebook, seedDifficultCases, syntheticImage } from '../../data/testing';
+import { mepFixture } from '../../../tests/setup/fixtures';
 import { collectGarbage } from '../media/collectGarbage';
 import { importMepBackup } from '../migration/importMepBackup';
 import { backUpNotebook, restoreNotebook, verifyBackupFile } from './backup';
@@ -113,38 +113,32 @@ describe('no media bytes in the page unless one file is asked for', () => {
     working.close();
   });
 
-  it('the Mep import’s recovery copy shares the media: records copied, no bytes fetched, and it puts the notebook back whole', async () => {
-    const { db, hashes } = await withMedia();
-    const recovery = track(await emptyDatabase());
+  it('a Mep import replacing a notebook with media fetches no bytes, and putting the recovery copy back gives it whole', async () => {
+    const db = await freshNotebook();
+    await seedDifficultCases(db);
+    const hashes: string[] = [];
+    for (const seed of [1, 2, 3]) {
+      const id = await addMedia(db, syntheticImage(seed, 64 * 1024), { restriction: 'personal' });
+      hashes.push((await db.mediaRecords.get(id))!.blobHash);
+    }
     bytesFetched.mockClear();
-    await copyNotebook(db, recovery);
-    expect(await checkIntegrity(recovery, { deep: true })).toEqual([]);
+    const outcome = await importMepBackup(db, mepFixture('14'), { replace: true });
+    expect(outcome).toMatchObject({ kind: 'imported', replaced: true });
+    if (outcome.kind !== 'imported') return;
     expect(bytesFetched).not.toHaveBeenCalled();
+    await expectIntegrity(db);
 
-    // Replace the notebook with an empty one, then put it back from the recovery copy.
-    const empty = track(await emptyDatabase());
-    const runId = crypto.randomUUID();
-    await db.runs.add({ id: runId, kind: 'import', state: 'committing', startedAt: 'now', updatedAt: 'now', blobHashes: [], error: null, logicalHash: 'x', stagingDb: null, recoveryDb: null, report: null });
-    await replaceWithCandidate(db, empty, runId, { newEpoch: false });
-    expect(await db.blobs.count()).toBe(0);
-    await replaceWithCandidate(db, recovery, runId, { newEpoch: true });
-    expect(await db.blobs.count()).toBe(3);
+    // The notebook as it was is the recovery copy, its media still there: putting it back fetches nothing.
+    await engine().putBack(outcome.recovery);
+    await db.open();
+    expect((await db.blobs.toCollection().primaryKeys()).sort()).toEqual([...hashes].sort());
+    expect(await db.preparations.get('prep-romesco')).toBeDefined();
     expect(bytesFetched).not.toHaveBeenCalled();
     await expectIntegrity(db);
     // Asking for one photo fetches exactly that one.
     expect((await getBlob(db, hashes[1]!))!.size).toBe(64 * 1024);
     expect(bytesFetched).toHaveBeenCalledTimes(1);
     expect(bytesFetched).toHaveBeenCalledWith(hashes[1]);
-  });
-
-  it('a Mep import replacing a notebook with media verifies its recovery copy without fetching bytes', async () => {
-    const db = track(await freshDatabase());
-    await seedDifficultCases(db);
-    await addMedia(db, syntheticImage(5, 32 * 1024), { restriction: 'personal' });
-    const mep = new Blob([readFileSync(join(__dirname, '../../data/mepImport/fixtures', 'mep-v14-synthetic.zip'))]);
-    bytesFetched.mockClear();
-    expect(await importMepBackup(db, mep, { replace: true })).toMatchObject({ kind: 'imported', replaced: true });
-    expect(bytesFetched).not.toHaveBeenCalled();
-    await expectIntegrity(db);
+    db.close();
   });
 });

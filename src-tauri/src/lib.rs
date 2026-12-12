@@ -51,13 +51,14 @@ fn store(app: AppHandle, window: tauri::Window, core: State<'_, Core>, granted: 
     let op = message.get("op").and_then(Value::as_str).unwrap_or_default().to_string();
     let is_commit = op == "commit";
     let name = message.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
-    if op == "adopt" && app.webview_windows().len() > 1 {
+    let replaces = op == "adopt" || op == "putBack";
+    if replaces && app.webview_windows().len() > 1 {
         // Another window may hold typing not yet saved; replacing the notebook under it would lose it.
-        return Err(StoreError { code: "other-windows", message: "Close Gus’s other windows first: a restore replaces the notebook they’re showing.".into() });
+        return Err(StoreError { code: "other-windows", message: "Close Gus’s other windows first: this replaces the notebook they’re showing.".into() });
     }
     let result = protocol::handle(&mut *lock(&core)?, message)?;
-    if op == "adopt" {
-        // The notebook was replaced (a restore): every window starts again on the new one.
+    if replaces {
+        // The notebook was replaced (a restore or an import): every window starts again on the new one.
         let _ = app.emit("gus:replaced", ());
     }
     if is_commit && result.get("result").and_then(Value::as_str) == Some("ok") {

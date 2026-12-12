@@ -2,11 +2,19 @@
  * Import reports (GUS_MIGRATION §10): a technical reconciliation, and a review
  * for the chef ordered by urgency. The sections are never shown as equally
  * urgent. Reports may contain restricted information: they stay local (§12).
- * Pure.
+ * Pure. Built from the mapping's summary (counts, review, restrictions checked
+ * as each record was made), never from the records themselves (F2 W2).
  */
 
-import type { MepBackup } from './legacy/readMepExport';
-import type { MappingResult } from './map';
+/** What the report says about the backup itself. */
+export interface ReportSource {
+  logicalHash: string;
+  schemaVersion: number;
+  exportedAt: string | null;
+  transformations: string[];
+}
+
+import type { MappingResult, MappingSummary } from './map';
 import type { RestrictionCheck } from './restrictions';
 import type { CandidateCheck } from './stage';
 
@@ -37,13 +45,12 @@ export interface ImportReport {
   place: string | null;
 }
 
-export function buildReport(runId: string, backup: MepBackup, mapping: MappingResult, restrictions: RestrictionCheck, check: CandidateCheck): ImportReport {
-  const created: Record<string, number> = Object.fromEntries(Object.entries(mapping.records).map(([t, rows]) => [t, rows.length]));
-  created.mediaRecords = mapping.media.length;
-  created.legacyRecords = mapping.legacy.length;
-  const temporary = new Map<string, number>();
-  for (const l of mapping.legacy) if (l.temporary) temporary.set(l.sourceTable, (temporary.get(l.sourceTable) ?? 0) + 1);
-  const r = mapping.review;
+export function buildReport(runId: string, backup: ReportSource, summary: MappingSummary, check: CandidateCheck): ImportReport {
+  const created: Record<string, number> = { ...summary.created };
+  delete created.importMap;
+  const temporary = Object.entries(summary.temporaryLegacy).filter(([, n]) => n > 0);
+  const restrictions = summary.restrictions;
+  const r = summary.review;
   const blocking = [
     ...restrictions.looser.map((l) => `Would loosen a restriction: ${l.what} (Mep: ${l.mep}, Gus: ${l.gus}).`),
     ...check.integrity.map((p) => `Integrity: ${p.table} ${p.id}: ${p.problem}.`),
@@ -56,13 +63,13 @@ export function buildReport(runId: string, backup: MepBackup, mapping: MappingRe
     schemaVersion: backup.schemaVersion,
     exportedAt: backup.exportedAt,
     importedAt: new Date().toISOString(),
-    accounting: mapping.accounting,
+    accounting: summary.accounting,
     created,
-    media: { records: mapping.media.length, distinctBlobs: new Set(mapping.media.map((m) => m.hash)).size, problems: check.media },
+    media: { records: summary.media.length, distinctBlobs: new Set(summary.media.map((m) => m.hash)).size, problems: check.media },
     restrictions,
     integrity: check.integrity,
     transformations: backup.transformations,
-    temporaryLegacy: [...temporary].map(([table, rows]) => ({ table, rows })).sort((a, b) => a.table.localeCompare(b.table)),
+    temporaryLegacy: temporary.map(([table, rows]) => ({ table, rows })).sort((a, b) => a.table.localeCompare(b.table)),
     review: {
       blocking,
       operational: [
@@ -78,10 +85,10 @@ export function buildReport(runId: string, backup: MepBackup, mapping: MappingRe
         ...r.informational,
         ...restrictions.tightened.map((t) => `Tightened: ${t.what} (Mep: ${t.mep}, Gus: ${t.gus}).`),
         ...(r.readinessDifferences.length ? [`${r.readinessDifferences.length} recipes were “ready” in Mep; Gus works out suitability with its own rules when Today arrives.`] : []),
-        ...[...temporary].map(([table, rows]) => `Kept for later (${rows}): ${table}. Gus keeps these as they were until the part of Gus that uses them is built.`),
+        ...temporary.map(([table, rows]) => `Kept for later (${rows}): ${table}. Gus keeps these as they were until the part of Gus that uses them is built.`),
       ],
     },
-    place: mapping.place,
+    place: summary.place,
   };
 }
 

@@ -8,7 +8,7 @@
 import type { LineTarget } from '../domain/culinary/types';
 import { contentProblems } from '../domain/formulations/editing';
 import { checkBlobFiles } from './mediaStore';
-import { RECORD_TABLES, TERMINAL_RUN_STATES, type GusDatabase, type MediaRecord, type NotebookMeta, type RecordBase } from './schema';
+import { RECORD_TABLES, TERMINAL_RUN_STATES, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationChoiceSuggestion, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type NotebookMeta, type Product, type RecordBase } from './schema';
 
 export interface IntegrityProblem {
   table: string;
@@ -23,28 +23,37 @@ const RESTRICTIONS = new Set(['workplace', 'unknown', 'personal']);
  * size (read from the file system, no bytes). `deep` also re-hashes every file
  * (slower; used on import and restore candidates). Either way the hashing and
  * reading happen in the storage core, streamed: no media bytes enter the page.
+ *
+ * Bounded (F2 W2): tables are read a batch at a time. A first pass keeps only
+ * what references are checked against (ids, and a formulation's preparation,
+ * a revision's formulation, a product's ingredient); a second checks each
+ * record as its batch arrives. The problems and their order are as before.
  */
 export async function checkIntegrity(db: GusDatabase, options: { deep?: boolean } = {}): Promise<IntegrityProblem[]> {
   const problems: IntegrityProblem[] = [];
   const report = (table: string, id: string, problem: string) => problems.push({ table, id, problem });
+  const each = async <T>(table: string, fn: (row: T) => void | Promise<void>) => {
+    for await (const rows of db.table<T>(table).batches(BATCH)) for (const row of rows) await fn(row);
+  };
 
   const notebook = (await db.meta.get('notebook'))?.value as NotebookMeta | undefined;
   if (!notebook) report('meta', 'notebook', 'missing notebook identity');
 
   for (const name of RECORD_TABLES) {
-    for (const record of (await db.table(name).toArray()) as RecordBase[]) {
+    await each<RecordBase>(name, (record) => {
       for (const problem of recordProblems(record)) report(name, record.id, problem);
-    }
+    });
   }
 
-  const blobs = new Map((await db.blobs.toArray()).map((b) => [b.hash, b]));
-  for (const media of (await db.mediaRecords.toArray()) as MediaRecord[]) {
-    const blob = blobs.get(media.blobHash);
-    if (!blob) report('mediaRecords', media.id, `blob ${media.blobHash} is missing`);
-    else if (blob.size !== media.size) report('mediaRecords', media.id, `size ${media.size} doesn't match its blob (${blob.size})`);
+  const blobs = new Map<string, number>();
+  await each<{ hash: string; size: number }>('blobs', (b) => void blobs.set(b.hash, b.size));
+  await each<MediaRecord>('mediaRecords', (media) => {
+    const size = blobs.get(media.blobHash);
+    if (size === undefined) report('mediaRecords', media.id, `blob ${media.blobHash} is missing`);
+    else if (size !== media.size) report('mediaRecords', media.id, `size ${media.size} doesn't match its blob (${size})`);
     if (!RESTRICTIONS.has(media.restriction)) report('mediaRecords', media.id, `unknown restriction "${media.restriction}"`);
     if (media.inherentlyWorkplace && media.restriction !== 'workplace') report('mediaRecords', media.id, 'label or sheet photo is not workplace');
-  }
+  });
 
   for (const run of await db.runs.toArray()) {
     if (TERMINAL_RUN_STATES.includes(run.state)) continue;
@@ -53,15 +62,21 @@ export async function checkIntegrity(db: GusDatabase, options: { deep?: boolean 
 
   problems.push(...(await culinaryProblems(db)));
 
-  const files = await checkBlobFiles([...blobs.keys()], { deep: options.deep ?? false });
-  for (const [hash, row] of blobs) {
-    const file = files.get(hash);
-    if (!file || file.size === null) report('blobs', hash, 'the file is missing');
-    else if (file.size !== row.size) report('blobs', hash, 'stored size differs from the bytes');
-    else if (file.intact === false) report('blobs', hash, 'bytes don’t match their hash');
+  const hashes = [...blobs.keys()];
+  for (let i = 0; i < hashes.length; i += BATCH) {
+    const part = hashes.slice(i, i + BATCH);
+    const files = await checkBlobFiles(part, { deep: options.deep ?? false });
+    for (const hash of part) {
+      const file = files.get(hash);
+      if (!file || file.size === null) report('blobs', hash, 'the file is missing');
+      else if (file.size !== blobs.get(hash)) report('blobs', hash, 'stored size differs from the bytes');
+      else if (file.intact === false) report('blobs', hash, 'bytes don’t match their hash');
+    }
   }
   return problems;
 }
+
+const BATCH = 500;
 
 function recordProblems(record: RecordBase): string[] {
   const problems: string[] = [];
@@ -85,32 +100,31 @@ function recordProblems(record: RecordBase): string[] {
 async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
   const problems: IntegrityProblem[] = [];
   const report = (table: string, id: string, problem: string) => problems.push({ table, id, problem });
-  const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
-  const [preparations, formulations, revisions, drafts, ingredients, products, dishes, dishLines, choices, suggestions, kitchens, sources] = await Promise.all([
-    db.preparations.toArray(),
-    db.formulations.toArray(),
-    db.formulationRevisions.toArray(),
-    db.formulationDrafts.toArray(),
-    db.ingredients.toArray(),
-    db.products.toArray(),
-    db.dishes.toArray(),
-    db.dishLines.toArray(),
-    db.formulationChoices.toArray(),
-    db.formulationChoiceSuggestions.toArray(),
-    db.kitchens.toArray(),
-    db.sources.toArray(),
-  ]);
-  const ids = (rows: { id: string }[]) => new Set(rows.map((r) => r.id));
-  const preparationIds = ids(preparations);
-  const formulationById = new Map(formulations.map((f) => [f.id, f]));
-  const revisionById = new Map(revisions.map((r) => [r.id, r]));
-  const ingredientIds = ids(ingredients);
-  const productById = new Map(products.map((p) => [p.id, p]));
-  const kitchenIds = ids(kitchens);
-  const sourceIds = ids(sources);
+  const each = async <T extends { deletedAt?: string | null }>(table: string, fn: (row: T) => void, liveOnly = true) => {
+    for await (const rows of db.table<T>(table).batches(BATCH)) for (const row of rows) if (!liveOnly || !row.deletedAt) fn(row);
+  };
+  type Row = { id: string; deletedAt: string | null };
+
+  // First pass: what references are checked against (every row, live or not, as before).
+  const preparationIds = new Set<string>();
+  const formulationById = new Map<string, { preparationId: string }>();
+  const revisionById = new Map<string, { formulationId: string }>();
+  const ingredientIds = new Set<string>();
+  const productById = new Map<string, { ingredientId: string }>();
+  const kitchenIds = new Set<string>();
+  const sourceIds = new Set<string>();
+  const dishIds = new Set<string>();
+  await each<Row>('preparations', (p) => void preparationIds.add(p.id), false);
+  await each<Row & { preparationId: string }>('formulations', (f) => void formulationById.set(f.id, { preparationId: f.preparationId }), false);
+  await each<Row & { formulationId: string }>('formulationRevisions', (r) => void revisionById.set(r.id, { formulationId: r.formulationId }), false);
+  await each<Row>('ingredients', (i) => void ingredientIds.add(i.id), false);
+  await each<Row & { ingredientId: string }>('products', (p) => void productById.set(p.id, { ingredientId: p.ingredientId }), false);
+  await each<Row>('kitchens', (k) => void kitchenIds.add(k.id), false);
+  await each<Row>('sources', (s) => void sourceIds.add(s.id), false);
+  await each<Row>('dishes', (d) => void dishIds.add(d.id));
   const refs: ContentReferences = { ingredientIds, productById, preparationIds, formulationById };
 
-  for (const f of live(formulations)) {
+  await each<Formulation>('formulations', (f) => {
     if (!preparationIds.has(f.preparationId)) report('formulations', f.id, `preparation ${f.preparationId} is missing`);
     if (!RESTRICTIONS.has(f.restriction)) report('formulations', f.id, `unknown restriction "${f.restriction}"`);
     if (f.kitchenId && !kitchenIds.has(f.kitchenId)) report('formulations', f.id, `kitchen ${f.kitchenId} is missing`);
@@ -122,9 +136,9 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
     }
     if (f.derivedFrom && !formulationById.has(f.derivedFrom.formulationId)) report('formulations', f.id, 'derived from a formulation that is missing');
     for (const ref of f.sourceRefs) if (!sourceIds.has(ref.sourceId)) report('formulations', f.id, `source ${ref.sourceId} is missing`);
-  }
+  });
 
-  for (const r of live(revisions)) {
+  await each<FormulationRevision>('formulationRevisions', (r) => {
     if (!formulationById.has(r.formulationId)) report('formulationRevisions', r.id, `formulation ${r.formulationId} is missing`);
     if (r.parentRevisionId && !revisionById.has(r.parentRevisionId)) report('formulationRevisions', r.id, 'parent revision is missing');
     const seen = new Set<string>();
@@ -140,11 +154,9 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
     for (const s of r.content.steps) unique(s.id, 'step');
     const y = r.yield?.quantity.value;
     if (y && y.kind === 'exact' && !(y.amount > 0)) report('formulationRevisions', r.id, 'yield must be more than zero');
-  }
+  });
 
-  // Drafts (S2): one per formulation, keyed by it; the base belongs to the same formulation.
-  // References inside a draft are checked at adoption, not here: a draft may be mid-edit.
-  for (const d of live(drafts)) {
+  await each<FormulationDraft>('formulationDrafts', (d) => {
     const f = formulationById.get(d.formulationId);
     if (d.id !== d.formulationId) report('formulationDrafts', d.id, 'a draft’s id must be its formulation’s');
     if (!f) report('formulationDrafts', d.id, `formulation ${d.formulationId} is missing`);
@@ -152,13 +164,16 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
     for (const problem of contentProblems(d.content)) report('formulationDrafts', d.id, problem);
     for (const alt of d.alternatives ?? []) for (const problem of contentProblems(alt.content)) report('formulationDrafts', d.id, `alternative from ${alt.sessionId}: ${problem}`);
     if (new Set((d.alternatives ?? []).map((a) => a.sessionId)).size !== (d.alternatives ?? []).length) report('formulationDrafts', d.id, 'two alternatives from the same window');
-  }
+  });
 
-  for (const p of live(products)) if (!ingredientIds.has(p.ingredientId)) report('products', p.id, `ingredient ${p.ingredientId} is missing`);
+  await each<Product>('products', (p) => {
+    if (!ingredientIds.has(p.ingredientId)) report('products', p.id, `ingredient ${p.ingredientId} is missing`);
+  });
 
-  const dishIds = ids(live(dishes));
-  for (const d of live(dishes)) if (!RESTRICTIONS.has(d.restriction)) report('dishes', d.id, `unknown restriction "${d.restriction}"`);
-  for (const line of live(dishLines)) {
+  await each<Dish>('dishes', (d) => {
+    if (!RESTRICTIONS.has(d.restriction)) report('dishes', d.id, `unknown restriction "${d.restriction}"`);
+  });
+  await each<DishLine>('dishLines', (line) => {
     if (!dishIds.has(line.dishId)) report('dishLines', line.id, `dish ${line.dishId} is missing`);
     const t = line.target;
     if (t.kind === 'ingredient') {
@@ -168,16 +183,16 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
       if (!preparationIds.has(t.preparationId)) report('dishLines', line.id, 'preparation is missing');
       if (line.inPrep !== null) report('dishLines', line.id, 'a preparation line has an in-prep choice');
     }
-  }
+  });
 
-  for (const c of live(choices)) {
+  await each<FormulationChoice>('formulationChoices', (c) => {
     const f = formulationById.get(c.formulationId);
     if (!f || f.preparationId !== c.preparationId) report('formulationChoices', c.id, 'chosen formulation is missing or belongs to another preparation');
-  }
-  for (const s of live(suggestions)) {
+  });
+  await each<FormulationChoiceSuggestion>('formulationChoiceSuggestions', (s) => {
     const f = formulationById.get(s.formulationId);
     if (!f || f.preparationId !== s.preparationId) report('formulationChoiceSuggestions', s.id, 'suggested formulation is missing or belongs to another preparation');
-  }
+  });
   return problems;
 }
 

@@ -6,7 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
+import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, MepExportSummary, OpenInfo, Query, ReadBackupRequest, ReadMepExportRequest, RecoveryListing, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
 import { StoreError } from '../../src/data/store/engine';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
@@ -70,6 +70,9 @@ export class CliEngine implements Engine {
   all(name: string, table: string): Promise<Rows> {
     return this.call('all', { name, table });
   }
+  page(name: string, table: string, after: string | null, limit: number): Promise<Rows> {
+    return this.call('page', { name, table, after, limit });
+  }
   count(name: string, table: string): Promise<{ count: number; rev: number }> {
     return this.call('count', { name, table });
   }
@@ -103,8 +106,26 @@ export class CliEngine implements Engine {
   readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
     return this.call('readBackup', { request });
   }
-  adopt(from: string): Promise<{ recovery: string }> {
-    return this.call('adopt', { from });
+  adopt(from: string, reason?: 'restore' | 'import'): Promise<{ recovery: string }> {
+    return this.call('adopt', { from, ...(reason ? { reason } : {}) });
+  }
+  putBack(recovery: string): Promise<{ recovery: string }> {
+    return this.call('putBack', { recovery });
+  }
+  recoveryCopies(): Promise<RecoveryListing> {
+    return this.call('recoveryCopies', {});
+  }
+  async removeRecoveryCopy(file: string): Promise<void> {
+    await this.call('removeRecoveryCopy', { file });
+  }
+  readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary> {
+    return this.call('readMepExport', { request });
+  }
+  addFile(path: string): Promise<{ hash: string; size: number }> {
+    return this.call('addFile', { path });
+  }
+  async diskFree(): Promise<number | null> {
+    return ((await this.call('diskFree', {})) as { free: number | null }).free;
   }
   startJob(name: string, kind: JobKind): Promise<Job> {
     return this.call('startJob', { name, kind });

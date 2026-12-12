@@ -9,17 +9,39 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readMepExport } from './legacy/readMepExport';
-import { mapMepV14, MAPPED_IN_S1 } from './map';
-import { verifyRestrictions } from './restrictions';
-import { verifyCandidate, writeCandidate } from './stage';
+import { mapMep, mapMepV14, MAPPED_IN_S1, type ImportMapRow, type LegacyRow, type MappingResult, type Stampable } from './map';
+import { verifyRestrictions, type RestrictionCheck } from './restrictions';
+import { readMepExportNative } from './source';
+import { beginCandidate, finishCandidate, stageMedia, stagingSink, verifyCandidate } from './stage';
+import { stagingDatabaseName } from '../../config/deployment';
 import { ensureNotebook } from '../records';
-import type { GusDatabase } from '../schema';
+import { GusDatabase } from '../schema';
 import { emptyDatabase, freshDatabase } from '../testing';
 
 const dir = join(__dirname, 'fixtures');
 const fixtures = readdirSync(dir).filter((f) => /^mep-v\d\d(-states|-showcase)?-synthetic\.zip$/.test(f)).sort();
 
 const opened: GusDatabase[] = [];
+
+/** A mapping sink that keeps everything, as mapMepV14 does. */
+function collecting() {
+  // Every table, as mapMepV14 starts them, so empty ones compare equal.
+  const records: Record<string, Stampable[]> = Object.fromEntries(['kitchens', 'listValues', 'preparations', 'formulations', 'formulationRevisions', 'formulationChoiceSuggestions', 'ingredients', 'products', 'suppliers', 'dishes', 'dishLines', 'sources'].map((t) => [t, []]));
+  const legacy: LegacyRow[] = [];
+  const importMap: ImportMapRow[] = [];
+  return {
+    records: records as unknown as MappingResult['records'],
+    legacy,
+    importMap,
+    sink: {
+      records: async (table: string, rows: Stampable[]) => void (records[table] ??= []).push(...rows),
+      legacy: async (rows: LegacyRow[]) => void legacy.push(...rows),
+      importMap: async (rows: ImportMapRow[]) => void importMap.push(...rows),
+    },
+  };
+}
+
+const sortedCheck = (c: RestrictionCheck) => ({ looser: [...c.looser].sort((a, b) => a.what.localeCompare(b.what)), tightened: [...c.tightened].sort((a, b) => a.what.localeCompare(b.what)) });
 afterEach(async () => {
   await Promise.all(opened.splice(0).map((db) => db.delete()));
 });
@@ -28,23 +50,43 @@ describe.each(fixtures)('%s', (file) => {
   it('imports within S1’s scope: every row accounted for, nothing loosened, a sound candidate', async () => {
     const backup = await readMepExport(new Uint8Array(readFileSync(join(dir, file))));
     expect(backup.schemaVersion).toBe(Number(file.slice(5, 7)));
-    const mapping = mapMepV14(backup);
+    const mapping = await mapMepV14(backup);
 
     // Every source row falls into exactly one category (§7).
     for (const [table, rows] of Object.entries(backup.tables)) {
       const accounted = Object.values(mapping.accounting[table] ?? {}).reduce((a, b) => a + b, 0);
       expect(accounted, `${table} rows accounted for`).toBe(rows.length);
     }
-    // Restrictions never loosen (§6, blocking).
+    // Restrictions never loosen (§6, blocking); the check made inline as each record is mapped agrees with the reference check.
     const restrictions = verifyRestrictions(backup, mapping);
     expect(restrictions.looser).toEqual([]);
+    expect(sortedCheck(mapping.summary.restrictions)).toEqual(sortedCheck(restrictions));
 
-    // Staged and checked (§8.2).
+    // The storage core's streamed reading gives the reference reader's backup: same identity, same rows, same mapping (F2 W2).
+    const scratch = new GusDatabase(stagingDatabaseName(`mep-${crypto.randomUUID()}`));
+    opened.push(scratch);
+    const source = await readMepExportNative(join(dir, file), scratch.name);
+    expect(source.logicalHash).toBe(backup.logicalHash);
+    expect(source.schemaVersion).toBe(backup.schemaVersion);
+    expect(source.exportedAt).toBe(backup.exportedAt);
+    expect(source.transformations).toEqual(backup.transformations);
+    expect(source.media.map(({ bytes: _, ...m }) => m)).toEqual(backup.media.map((m) => ({ id: m.id, type: m.type, workplace: m.workplace, createdAt: m.createdAt, updatedAt: m.updatedAt, hash: m.hash, size: m.size })));
+    const native = collecting();
+    const nativeSummary = await mapMep(source, native.sink);
+    expect(native.records).toEqual(mapping.records);
+    expect(native.legacy).toEqual(mapping.legacy);
+    expect(native.importMap).toEqual(mapping.importMap);
+    expect(nativeSummary).toEqual(mapping.summary);
+
+    // Staged a batch at a time from the native source, and checked (§8.2).
     const working = await freshDatabase();
     const staging = await emptyDatabase();
     opened.push(working, staging);
-    await writeCandidate(staging, backup, mapping, await ensureNotebook(working), 'run-test');
-    const check = await verifyCandidate(staging, mapping);
+    await beginCandidate(staging, await ensureNotebook(working));
+    const summary = await mapMep(source, stagingSink(staging, 'run-test'));
+    await stageMedia(staging, source.media, summary.media);
+    await finishCandidate(staging);
+    const check = await verifyCandidate(staging, summary);
     expect(check).toEqual({ integrity: [], counts: [], media: [] });
 
     // Unimplemented mappings are named as temporary legacy.
@@ -54,8 +96,8 @@ describe.each(fixtures)('%s', (file) => {
 
   it('is deterministic: the same backup gives the same records and ids', async () => {
     const bytes = new Uint8Array(readFileSync(join(dir, file)));
-    const a = mapMepV14(await readMepExport(bytes));
-    const b = mapMepV14(await readMepExport(bytes));
+    const a = await mapMepV14(await readMepExport(bytes));
+    const b = await mapMepV14(await readMepExport(bytes));
     expect(b).toEqual(a);
   });
 });
@@ -63,7 +105,7 @@ describe.each(fixtures)('%s', (file) => {
 describe('what the mapping produces (v14 fixture, made by Mep at the baseline)', () => {
   const load = async (v: string) => {
     const backup = await readMepExport(new Uint8Array(readFileSync(join(dir, `mep-v${v}-synthetic.zip`))));
-    return { backup, mapping: mapMepV14(backup) };
+    return { backup, mapping: await mapMepV14(backup) };
   };
 
   it('maps the culinary core with its dimensions, nothing invented', async () => {
@@ -125,7 +167,7 @@ describe('suggestions where Gus won’t assume (§4.2, §9)', () => {
   it('a kitchen with no formulation of its own gets Mep’s pick as a suggestion, never a choice', async () => {
     const backup = await readMepExport(new Uint8Array(readFileSync(join(dir, 'mep-v14-synthetic.zip'))));
     backup.tables.kitchens!.push({ id: 'kitchen-second', name: 'Example Bistro', archived: false, builtIn: false, createdAt: '2026-12-01T00:00:00.000Z' });
-    const mapping = mapMepV14(backup);
+    const mapping = await mapMepV14(backup);
     const stock = mapping.records.preparations.find((p) => p.name === 'Chicken stock')!;
     const suggestion = mapping.records.formulationChoiceSuggestions.find((s) => s.contextId === 'kitchen-second' && s.preparationId === stock.id);
     // Mep fell back to the only recipe, from the other kitchen; Gus offers it, and resolves nothing by itself.

@@ -39,7 +39,7 @@ const cases = {
 const tables = { ...backup.tables };
 for (const table of ['components', 'variations', 'versions'] as const) tables[table] = [...(tables[table] ?? []), ...Object.values(cases).flatMap((c) => c[table])];
 const extended = { ...backup, tables };
-const mapping = mapMepV14(extended);
+const mapping = await mapMepV14(extended);
 const r = mapping.records;
 const data = culinaryData({ preparations: r.preparations, formulations: r.formulations, revisions: r.formulationRevisions, suggestions: r.formulationChoiceSuggestions, ingredients: r.ingredients, products: r.products });
 const formulation = (key: string) => r.formulations.find((f) => f.id === `v-${key}`)!;
@@ -96,7 +96,7 @@ describe('restrictions are preserved', () => {
 
 describe('the states fixture (mep-v14-states-synthetic.zip)', () => {
   it('maps its three recipes to the states it was made for', async () => {
-    const states = mapMepV14(await readMepExport(new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'mep-v14-states-synthetic.zip')))));
+    const states = await mapMepV14(await readMepExport(new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'mep-v14-states-synthetic.zip')))));
     const s = states.records;
     const d = culinaryData({ preparations: s.preparations, formulations: s.formulations, revisions: s.formulationRevisions, suggestions: s.formulationChoiceSuggestions, ingredients: s.ingredients, products: s.products });
     const byName = (name: string) => s.formulations.find((f) => s.preparations.find((p) => p.id === f.preparationId)?.name === name)!;

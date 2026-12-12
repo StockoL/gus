@@ -69,7 +69,7 @@ describe('databases and backups', () => {
     opened.push(db);
     expect(db.verno).toBe(SCHEMA_VERSION);
     expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(3);
-    const mapping = mapMepV14(await readMepExport(new Uint8Array(readFileSync(join(__dirname, 'mepImport', 'fixtures', 'mep-v14-synthetic.zip')))));
+    const mapping = await mapMepV14(await readMepExport(new Uint8Array(readFileSync(join(__dirname, 'mepImport', 'fixtures', 'mep-v14-synthetic.zip')))));
     for (const f of mapping.records.formulations) expect(f.personalPractice).toBe(f.legacy?.sourceCategory === 'mine' ? true : null);
   });
 
