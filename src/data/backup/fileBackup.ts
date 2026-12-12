@@ -1,0 +1,57 @@
+/**
+ * Backups as files, streamed by the storage core (F1_PLAN §5.3). This side
+ * decides what a backup holds and finishes a restore by the same rules as the
+ * reference reader (restoreBackup.ts → finishRestore); the core reads and
+ * writes the zip, hashes, and moves the bytes, so a large backup never passes
+ * through the web view. The TypeScript writer and reader stay as the
+ * reference: tests restore each one's backups with the other.
+ */
+
+import { ensureNotebook } from '../records';
+import { RECORD_TABLES, SCHEMA_VERSION, type GusDatabase } from '../schema';
+import { engine, StoreError } from '../store/engine';
+import { BackupError, type BackupData, type BackupManifest, type BackupProblem } from './format';
+import { assertEmpty, finishRestore, type RestoreResult } from './restoreBackup';
+
+const PROBLEMS: readonly string[] = [
+  'not-a-backup', 'missing-manifest', 'unknown-format', 'unsupported-format-version', 'newer-schema', 'missing-data',
+  'data-hash-mismatch', 'malformed-data', 'count-mismatch', 'media-missing', 'media-hash-mismatch', 'unexpected-file',
+];
+
+/** The core's refusal, as the same BackupError the reference reader gives. */
+function asBackupError(error: unknown): unknown {
+  if (error instanceof StoreError && PROBLEMS.includes(error.code)) return new BackupError(error.code as BackupProblem, error.message);
+  return error;
+}
+
+/** Writes a complete backup of `db` to `path`; an earlier file there is replaced only when the new one is complete. */
+export async function writeBackupFile(db: GusDatabase, path: string, options: { appVersion: string; simulateFullAfter?: number }): Promise<BackupManifest> {
+  await ensureNotebook(db);
+  await db.open();
+  return (await engine().writeBackup({
+    name: db.name,
+    out: path,
+    tables: RECORD_TABLES,
+    mediaTable: 'mediaRecords',
+    mediaField: 'blobHash',
+    blobsTable: 'blobs',
+    metaTable: 'meta',
+    appVersion: options.appVersion,
+    schemaVersion: SCHEMA_VERSION,
+    createdAt: new Date().toISOString(),
+    ...(options.simulateFullAfter === undefined ? {} : { simulateFullAfter: options.simulateFullAfter }),
+  })) as BackupManifest;
+}
+
+/** Restores a backup file into an empty (staging) database. */
+export async function restoreBackupFile(target: GusDatabase, path: string, options: { newEpoch?: boolean } = {}): Promise<RestoreResult> {
+  await assertEmpty(target);
+  let read: { manifest: unknown; data: unknown; mediaRestored: number };
+  try {
+    read = await engine().readBackup({ path, maxSchema: SCHEMA_VERSION, tables: RECORD_TABLES });
+  } catch (error) {
+    throw asBackupError(error);
+  }
+  const manifest = read.manifest as BackupManifest;
+  return finishRestore(target, manifest, read.data as BackupData, { mediaRestored: read.mediaRestored, blobRows: manifest.media }, options);
+}

@@ -13,6 +13,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "gus-store-cli"
 path = "src/bin/cli.rs"
+required-features = ["test-hooks"]
 
 [dependencies]
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
@@ -20,3 +21,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "=0.11.3"
 base64 = "=0.23.1"
+# Backups (format 1): the zip writer tested in C2.1, and inflate for the strict reader.
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+flate2 = "=1.1.11"
+crc32fast = "=1.5.6"
+
+[features]
+# Test builds only: a simulated full disk for backup tests.
+test-hooks = []

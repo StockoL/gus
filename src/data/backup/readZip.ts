@@ -31,6 +31,7 @@ const AFTER_FILE_SIZE = 16;
 
 interface Entry {
   name: string;
+  crc: number;
   flags: number;
   method: number;
   packed: number;
@@ -72,7 +73,8 @@ export async function* readZip(source: BackupSource): AsyncGenerator<{ name: str
     }
 
     const bytes = unpack(entry, packed);
-    if (bytes.length !== entry.size) throw damaged(entry.name);
+    // The CRC-32 is what protects the manifest, which has no hash of its own (F1, found by the storage core's tests).
+    if (bytes.length !== entry.size || crc32(bytes) !== entry.crc) throw damaged(entry.name);
     yield { name: entry.name, bytes };
   }
   if (at !== indexStart) throw damaged();
@@ -98,6 +100,7 @@ async function readIndex(length: number, read: (from: number, to: number) => Pro
       name: text(index.subarray(i + INDEX_HEADER, nameEnd)),
       flags: fields.getUint16(i + 8, true),
       method: fields.getUint16(i + 10, true),
+      crc: fields.getUint32(i + 16, true),
       packed: fields.getUint32(i + 20, true),
       size: fields.getUint32(i + 24, true),
       position: fields.getUint32(i + 42, true),
@@ -106,6 +109,23 @@ async function readIndex(length: number, read: (from: number, to: number) => Pro
   }
   if (entries.length % 2 ** 16 !== end.getUint16(10, true)) throw damaged();
   return { entries, indexStart };
+}
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+/** The zip's CRC-32 (IEEE 802.3), as in the entry's index record. */
+export function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
 }
 
 function unpack(entry: Entry, packed: Uint8Array): Uint8Array {

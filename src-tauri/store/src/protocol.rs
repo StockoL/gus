@@ -30,6 +30,8 @@ pub enum Msg {
     HasBlob { hash: String },
     VerifyBlob { hash: String },
     Sweep { #[serde(rename = "graceMs")] grace_ms: u64 },
+    WriteBackup { request: crate::backup::WriteRequest },
+    ReadBackup { request: crate::backup::ReadRequest },
 }
 
 /// Runs one message.
@@ -66,6 +68,8 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::HasBlob { hash } => json!(store.has_blob(&hash)),
         Msg::VerifyBlob { hash } => json!(store.verify_blob(&hash)?),
         Msg::Sweep { grace_ms } => json!(store.sweep(Duration::from_millis(grace_ms))?),
+        Msg::WriteBackup { request } => crate::backup::write_backup(store, request)?,
+        Msg::ReadBackup { request } => crate::backup::read_backup(store, request)?,
     })
 }
 

@@ -101,6 +101,32 @@ export interface Engine {
   verifyBlob(hash: string): Promise<boolean>;
   /** Removes files nothing refers to, older than the grace period. */
   sweep(graceMs: number): Promise<string[]>;
+  /** Writes a backup file (format 1) from one snapshot; answers its manifest. */
+  writeBackup(request: WriteBackupRequest): Promise<unknown>;
+  /** Reads and checks a backup file, storing its media; answers what TypeScript needs to finish the restore. */
+  readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }>;
+}
+
+/** What a backup holds is decided here, in TypeScript; Rust streams it (src-tauri/store/src/backup.rs). */
+export interface WriteBackupRequest {
+  name: string;
+  out: string;
+  tables: readonly string[];
+  mediaTable: string;
+  mediaField: string;
+  blobsTable: string;
+  metaTable: string;
+  appVersion: string;
+  schemaVersion: number;
+  createdAt: string;
+  /** Test builds only: a full disk after this many bytes. */
+  simulateFullAfter?: number;
+}
+
+export interface ReadBackupRequest {
+  path: string;
+  maxSchema: number;
+  tables: readonly string[];
 }
 
 let current: Engine | null = null;

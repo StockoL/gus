@@ -29,7 +29,7 @@ webview2-com = "=0.39.1"
 # Set by `tauri build`; without it the app loads the dev server.
 custom-protocol = ["tauri/custom-protocol"]
 # Test builds only: a data folder and off-screen windows chosen by environment (never in a release).
-test-hooks = []
+test-hooks = ["gus-store/test-hooks"]
 
 [workspace]
 resolver = "2"

@@ -6,7 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { BlobInfo, Commit, CommitResult, Decl, Engine, OpenInfo, Query, Row, Rows } from '../../src/data/store/engine';
+import type { BlobInfo, Commit, CommitResult, Decl, Engine, OpenInfo, Query, ReadBackupRequest, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
 import { StoreError } from '../../src/data/store/engine';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
@@ -90,6 +90,12 @@ export class CliEngine implements Engine {
   }
   verifyBlob(hash: string): Promise<boolean> {
     return this.call('verifyBlob', { hash });
+  }
+  writeBackup(request: WriteBackupRequest): Promise<unknown> {
+    return this.call('writeBackup', { request });
+  }
+  readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
+    return this.call('readBackup', { request });
   }
   sweep(graceMs: number): Promise<string[]> {
     return this.call('sweep', { graceMs });

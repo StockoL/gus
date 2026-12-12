@@ -47,12 +47,17 @@ function checkManifest(value: unknown): BackupManifest {
   return manifest as BackupManifest;
 }
 
-export async function restoreBackup(target: GusDatabase, source: BackupSource, options: { newEpoch?: boolean } = {}): Promise<RestoreResult> {
+/** A backup is only ever restored into an empty database (a staging one). */
+export async function assertEmpty(target: GusDatabase): Promise<void> {
   let existing = await target.blobs.count();
   for (const name of RECORD_TABLES) existing += await target.table(name).count();
   if (existing > 0) {
     throw new BackupError('target-not-empty', 'A backup is only restored into an empty notebook.');
   }
+}
+
+export async function restoreBackup(target: GusDatabase, source: BackupSource, options: { newEpoch?: boolean } = {}): Promise<RestoreResult> {
+  await assertEmpty(target);
 
   let manifest: BackupManifest | null = null;
   let data: BackupData | null = null;
@@ -104,16 +109,35 @@ export async function restoreBackup(target: GusDatabase, source: BackupSource, o
   const missing = finalManifest.media.filter((m) => !mediaSeen.has(m.hash));
   if (missing.length) throw new BackupError('media-missing', `${missing.length} photo or recording file(s) are missing from the backup.`);
 
+  return finishRestore(target, finalManifest, finalData, { mediaRestored: mediaSeen.size, blobRows: [] }, options);
+}
+
+/**
+ * The rules half of a restore, shared by both readers (this file's, and the
+ * storage core's in fileBackup.ts): row fixes for an older schema, the
+ * records and identity in one transaction, rebuilt indexes, the integrity
+ * check. `blobRows` describes media the storage core has already stored.
+ */
+export async function finishRestore(
+  target: GusDatabase,
+  finalManifest: BackupManifest,
+  finalData: BackupData,
+  media: { mediaRestored: number; blobRows: { hash: string; size: number; type: string }[] },
+  options: { newEpoch?: boolean } = {},
+): Promise<RestoreResult> {
   // A backup from an earlier schema gets the same row fixes as a database upgrade.
   const tables = Object.fromEntries(Object.entries(finalData.tables).map(([name, rows]) => [name, upgradeRows(name, rows ?? [], finalManifest.schemaVersion)]));
 
-  // Records, then identity, in one transaction.
+  // Records, media descriptions, then identity, in one transaction.
   const notebook = { ...finalData.notebook, epoch: options.newEpoch ? crypto.randomUUID() : finalData.notebook.epoch };
+  const createdAt = new Date().toISOString();
   await target.transaction(async (target) => {
     for (const name of RECORD_TABLES) {
       const rows = tables[name];
       if (rows?.length) await target.table(name).bulkAdd(rows);
     }
+    // The bytes are already in the content store: the row describes them, with no Blob to write.
+    for (const b of media.blobRows) await target.table('blobs').put({ hash: b.hash, size: b.size, type: b.type, createdAt });
     await target.meta.put({ key: 'notebook', value: notebook });
     // This installation's device identity is its own, never the backup's (CONTINUITY.md §4).
   });
@@ -127,7 +151,7 @@ export async function restoreBackup(target: GusDatabase, source: BackupSource, o
   return {
     manifest: finalManifest,
     counts: Object.fromEntries(Object.entries(finalData.tables).map(([table, rows]) => [table, (rows ?? []).length])),
-    mediaRestored: mediaSeen.size,
+    mediaRestored: media.mediaRestored,
   };
 }
 

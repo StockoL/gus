@@ -8,7 +8,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { notifyChange, StoreError, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type OpenInfo, type Query, type Row, type Rows } from './engine';
+import { notifyChange, StoreError, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type OpenInfo, type Query, type ReadBackupRequest, type Row, type Rows, type WriteBackupRequest } from './engine';
 
 /** True inside the Gus app (Tauri puts its bridge on the window). */
 export function inApp(): boolean {
@@ -91,6 +91,12 @@ export class TauriEngine implements Engine {
   }
   verifyBlob(hash: string): Promise<boolean> {
     return send('verifyBlob', { hash });
+  }
+  writeBackup(request: WriteBackupRequest): Promise<unknown> {
+    return send('writeBackup', { request });
+  }
+  readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
+    return send('readBackup', { request });
   }
   sweep(graceMs: number): Promise<string[]> {
     return send('sweep', { graceMs });

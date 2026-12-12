@@ -17,6 +17,7 @@
 //!
 //! Every notebook file is `<dir>/<name>.sqlite`; media are `<dir>/media/ab/<hash>`.
 
+pub mod backup;
 pub mod protocol;
 
 use rusqlite::types::Value as SqlValue;
@@ -223,7 +224,7 @@ fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn is_hash(h: &str) -> bool {
+pub(crate) fn is_hash(h: &str) -> bool {
     h.len() == 64 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
 
@@ -621,7 +622,7 @@ impl Store {
 
     // ─── Files (qualification 4) ────────────────────────────────────────
 
-    fn blob_path(&self, hash: &str) -> PathBuf {
+    pub(crate) fn blob_path(&self, hash: &str) -> PathBuf {
         self.dir.join("media").join(&hash[..2]).join(hash)
     }
 
