@@ -290,3 +290,14 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Decided**: the independent review's amendments (D166): W7 split into foundations before the Library work and refinement after search; bounded processing through the whole import pipeline; a field-level migration register; per-kind archive semantics and stricter deletion; indefinite recovery-copy retention; search freshness and input-to-visible latency; layout invariants; F9 note scope.
 - **Added**: Notebook release reconciliation for F3 and F9 (§9); F9 to be re-estimated at the W4 checkpoint.
 - **Estimate**: F2 about 3.7–5.6 units (was 3.4–5.1); Notebook release about 12–15 units in all.
+
+## F2 W0–W4: migration checkpoint (12 Dec 2026)
+
+- **W0**: build records with built and packaged hashes and an installed-binary check; install and isolation journeys refuse to run while a kept session folder exists; journey failures classified (worker, application, assertion). F9 feasibility note (`feasibility/F9_AUTHORITY_TRANSFER.md`) and the Notebook release reconciliation (`reports/F2-NOTEBOOK-RECONCILIATION.md`).
+- **W1**: interleaved-writer tests on every guarded data-layer operation; clearing a formulation choice decided in one transaction.
+- **W2**: the storage core reads Mep exports itself, streamed into a scratch database, and refuses bad input as the reference reader does; the import commits by the recorded switch, keeping the notebook as a recovery copy; files added from disk are read by the core; the page sends bytes in 4 MiB pieces when it must; a room check before reading.
+- **W3**: recovery copies listed in Settings with reason, date, size and what removing each would free; removed only when confirmed.
+- **W4**: the migration register (`GUS_MIGRATION.md` §7.1) for all 43 Mep tables, every field and settings key, kept in step by a test; menus, menu dishes and section assignments imported (schema 6); fields the mapping doesn't place kept as legacy; legacy records carry their planned step and resolved links; photo links checked; per-field accounting in the report.
+- **Found and fixed**: a put-back rewound the device counter (dots could repeat); the importing window never showed its outcome (the switch reloads it); the W2 rewrite had dropped the import's room check.
+- **Found, for decision**: importing the structured-data fixture peaks at about 2.1 GB in the app (WebView2's renderer), above F2-6's limit; see the checkpoint report.
+- **Report**: `reports/F2-CHECKPOINT-W4.md`. No new dependency.
