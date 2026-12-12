@@ -23,6 +23,7 @@ pub mod backup;
 pub mod identity;
 pub mod jobs;
 pub mod mep;
+pub mod mep_legacy;
 pub mod recovery;
 pub mod protocol;
 pub mod switch;
@@ -198,6 +199,8 @@ pub struct Store {
     /// Background jobs running in this process (jobs.rs): how to stop each, and its thread.
     cancels: HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
     workers: HashMap<String, std::thread::JoinHandle<()>>,
+    /// Ids per Mep table of a scratch database, for resolving kept rows' references (mep_legacy.rs).
+    mep_ids: HashMap<(String, String), std::collections::HashSet<String>>,
 }
 
 /// Test builds only: ends the process abruptly at the named point when
@@ -324,7 +327,11 @@ pub(crate) fn now_millis() -> u128 {
 
 /// The time now in UTC, as `2026-12-12T01:02:03Z`.
 pub(crate) fn now_iso() -> String {
-    let secs = now_secs();
+    iso_at(now_secs())
+}
+
+/// `secs` since 1970 in UTC, as `2026-12-12T01:02:03Z`.
+fn iso_at(secs: u64) -> String {
     let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
     // Days since 1970-01-01 to a civil date (H. Hinnant's algorithm).
     let z = days + 719_468;
@@ -337,6 +344,13 @@ pub(crate) fn now_iso() -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+/// The time now in UTC with milliseconds, as JavaScript writes it (`2026-12-12T01:02:03.456Z`).
+pub(crate) fn now_iso_ms() -> String {
+    let ms = now_millis();
+    let base = iso_at((ms / 1000) as u64);
+    format!("{}.{:03}Z", &base[..base.len() - 1], ms % 1000)
 }
 
 pub(crate) fn is_hash(h: &str) -> bool {
@@ -358,7 +372,7 @@ impl Store {
         let dir = dir.into();
         fs::create_dir_all(dir.join("media").join("tmp"))?;
         Self::recover_switch(&dir)?;
-        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into(), cancels: HashMap::new(), workers: HashMap::new() })
+        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into(), cancels: HashMap::new(), workers: HashMap::new(), mep_ids: HashMap::new() })
     }
 
     /// This installation's identity, created on first use.
@@ -455,6 +469,7 @@ impl Store {
             return Err(StoreError::new("protected", "The working notebook can't be dropped."));
         }
         self.dbs.remove(name);
+        self.mep_ids.retain(|(db, _), _| db != name);
         for suffix in ["", "-wal", "-shm"] {
             let p = self.dir.join(format!("{name}.sqlite{suffix}"));
             if p.exists() {

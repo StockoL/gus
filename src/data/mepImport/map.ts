@@ -28,12 +28,13 @@ import { fromMepMark, strictest, type Restriction } from '../../domain/restricti
 import { isOperational, resolveInForce } from '../../domain/formulations/inForce';
 import type * as C from '../../domain/culinary/types';
 import type { Quantity } from '../../domain/quantity/types';
-import { importedId } from './uuidv5';
+import { importedId, NAMESPACE } from './uuidv5';
+import type { KeepWholePart, KeepWholeRequest, KeepWholeTablePlan } from '../store/engine';
 import { canonicalJson, MEP_V14_TABLES, type MepBackup, type MepRow } from './legacy/readMepExport';
 import { isAtLeastAsStrict } from '../../domain/restriction/restriction';
 import { memorySource, type MepSource } from './source';
 import type { RestrictionCheck } from './restrictions';
-import { MAPPED_KIND, noteRelease, placedFields, REGISTER, settingEntry, type FieldTreatment, type Release } from './register';
+import { MAPPED_KIND, NOTE_RELEASE, placedFields, REGISTER, settingEntry, type FieldTreatment, type Release } from './register';
 
 const NO_KITCHEN = 'none';
 const realKitchen = (id: unknown): string | null => (typeof id === 'string' && id && id !== NO_KITCHEN ? id : null);
@@ -183,7 +184,16 @@ export interface MappingSink {
   records(table: keyof MappingResult['records'], rows: Stampable[]): Promise<void>;
   legacy(rows: LegacyRow[]): Promise<void>;
   importMap(rows: ImportMapRow[]): Promise<void>;
+  /**
+   * Optional (staging only): the core keeps a piece of a table whole, from the
+   * source's scratch database, by `request.table`'s plan (F2-6 Option A). Only
+   * offered tables the source says are unchanged there.
+   */
+  keepWhole?(request: Omit<KeepWholeRequest, 'staging' | 'runId'>): Promise<KeepWholePart>;
 }
+
+/** Tables whose rows are workplace material by nature, whatever their own mark (§6). */
+const INHERENTLY_WORKPLACE_TABLES = new Set(['sheets', 'sheetItems', 'techniqueKitchenNotes']);
 
 /** What the mapping knows when it's done: everything except the records themselves. */
 export interface MappingSummary {
@@ -209,6 +219,8 @@ export interface MappingSummary {
 export type FieldAccounting = Record<string, Record<string, Partial<Record<FieldTreatment | 'unexpected', number>>>>;
 
 const BATCH = 500;
+/** Rows of a table the core keeps whole in one call: bounded, and short enough not to hold up other windows. */
+const KEEP_WHOLE_PIECE = 2000;
 
 /** The reference mapping: the whole result collected in memory (tests, fixtures). */
 export async function mapMepV14(backup: MepBackup): Promise<MappingResult & { summary: MappingSummary }> {
@@ -294,9 +306,9 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
 
   // ─── The register: every field accounted for, nothing vanishes (W4) ────
   const fields: FieldAccounting = {};
-  const countField = (table: string, name: string, treatment: FieldTreatment | 'unexpected') => {
+  const countField = (table: string, name: string, treatment: FieldTreatment | 'unexpected', n = 1) => {
     const entry = ((fields[table] ??= {})[name] ??= {});
-    entry[treatment] = (entry[treatment] ?? 0) + 1;
+    entry[treatment] = (entry[treatment] ?? 0) + n;
   };
   const countFields = (table: string, row: MepRow) => {
     const register = REGISTER[table]?.fields ?? {};
@@ -734,34 +746,50 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   if (omittedKeys.size) review.informational.push(`Mep interface and app-state settings left out on purpose: ${[...omittedKeys].sort().join(', ')}.`);
 
   // ─── Every other table: kept whole as legacy until its step (register.ts) ──
-  // Ids of every table a kept row can refer to, to resolve its references (compact: ids only).
   const NOTE_LINK_TABLES: Record<string, string> = { dish: 'dishes', component: 'components', variation: 'variations', ingredient: 'ingredients', technique: 'techniques', kitchen: 'kitchens', 'sheet-item': 'sheetItems' };
-  const targets = new Set<string>([...Object.values(NOTE_LINK_TABLES)]);
-  for (const entry of Object.values(REGISTER)) for (const f of Object.values(entry.fields)) if (f.target) targets.add(f.target);
-  const known = new Map<string, Set<string>>();
-  for (const table of targets) {
-    const ids = new Set<string>();
-    await each(table, async (row) => void ids.add(String(row.id)));
-    known.set(table, ids);
-  }
-  const resolve = (field: string, mepTable: string, mepId: string): LegacyLink => {
+  /** What a kept table's rows become: every decision here, applied by `keepRowWhole` below or by the core (F2-6 Option A). */
+  const wholeTablePlan = (table: string): KeepWholeTablePlan => ({
+    table,
+    reason: 'no-equivalent',
+    plannedFor: table === 'notes' ? { field: 'kind', values: NOTE_RELEASE.byKind as Record<string, string>, otherwise: NOTE_RELEASE.otherwise } : { otherwise: REGISTER[table]?.release ?? null },
+    mark: { field: 'workplace', whenTrue: fromMepMark(true), whenFalse: fromMepMark(false), otherwise: fromMepMark(null), whenAbsent: INHERENTLY_WORKPLACE_TABLES.has(table) ? 'workplace' : 'unknown' },
+    links: Object.entries(REGISTER[table]?.fields ?? {}).flatMap(([field, f]) => (f.target ? [{ field, target: f.target }] : [])),
+    ...(table === 'notes' ? { listLinks: { field: 'links', kindField: 'kind', idField: 'id', kinds: NOTE_LINK_TABLES }, mediaField: 'mediaIds' } : {}),
+  });
+
+  // Ids of every table a kept row can refer to, to resolve its references (compact: ids only). Read
+  // only if a table is kept here rather than by the core (an older export whose rows the frozen fixes change).
+  let knownIds: Map<string, Set<string>> | undefined;
+  const known = async () => {
+    if (knownIds) return knownIds;
+    const targets = new Set<string>([...Object.values(NOTE_LINK_TABLES)]);
+    for (const entry of Object.values(REGISTER)) for (const f of Object.values(entry.fields)) if (f.target) targets.add(f.target);
+    knownIds = new Map();
+    for (const table of targets) {
+      const ids = new Set<string>();
+      await each(table, async (row) => void ids.add(String(row.id)));
+      knownIds.set(table, ids);
+    }
+    return knownIds;
+  };
+  const resolve = (ids: Map<string, Set<string>>, field: string, mepTable: string, mepId: string): LegacyLink => {
     if (mepTable === 'kitchens' && mepId === NO_KITCHEN) return { field, mepTable, mepId, to: null, resolution: 'no kitchen' };
-    if (!known.get(mepTable)?.has(mepId)) return { field, mepTable, mepId, to: null, resolution: 'not in the backup' };
+    if (!ids.get(mepTable)?.has(mepId)) return { field, mepTable, mepId, to: null, resolution: 'not in the backup' };
     const kind = MAPPED_KIND[mepTable];
     if (kind) return { field, mepTable, mepId, to: { kind, id: mepId }, resolution: 'record' };
     return { field, mepTable, mepId, to: { kind: 'legacyRecords', id: importedId(`legacy:${mepTable}:no-equivalent`, mepId) }, resolution: 'legacy' };
   };
-  const linksOf = (table: string, row: MepRow): LegacyLink[] => {
+  const linksOf = (ids: Map<string, Set<string>>, plan: KeepWholeTablePlan, row: MepRow): LegacyLink[] => {
     const out: LegacyLink[] = [];
-    for (const [field, f] of Object.entries(REGISTER[table]?.fields ?? {})) {
-      if (!f.target) continue;
+    for (const { field, target } of plan.links) {
       const value = row[field];
-      for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string' && id) out.push(resolve(field, f.target, id));
+      for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string' && id) out.push(resolve(ids, field, target, id));
     }
-    if (table === 'notes' && Array.isArray(row.links)) {
-      for (const link of row.links as { kind?: unknown; id?: unknown }[]) {
-        const target = NOTE_LINK_TABLES[String(link.kind)];
-        if (target && typeof link.id === 'string') out.push(resolve('links', target, link.id));
+    if (plan.listLinks && Array.isArray(row[plan.listLinks.field])) {
+      for (const link of row[plan.listLinks.field] as Record<string, unknown>[]) {
+        const target = plan.listLinks.kinds[String(link[plan.listLinks.kindField])];
+        const id = link[plan.listLinks.idField];
+        if (target && typeof id === 'string') out.push(resolve(ids, plan.listLinks.field, target, id));
       }
     }
     return out;
@@ -769,25 +797,66 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
 
   // Notes using a photo, for the photo's effective restriction (§6): their marks and their legacy records'.
   const noteMarks = new Map<string, { mep: Restriction[]; gus: Restriction[] }>();
+  const markMedia = (mediaId: string, mep: Restriction, gus: Restriction) => {
+    const entry = noteMarks.get(mediaId) ?? { mep: [], gus: [] };
+    entry.mep.push(mep);
+    entry.gus.push(gus);
+    noteMarks.set(mediaId, entry);
+  };
+  const keepRowWhole = async (plan: KeepWholeTablePlan, row: MepRow) => {
+    const table = plan.table;
+    countFields(table, row);
+    const own = row[plan.mark.field];
+    const mark = (!(plan.mark.field in row) ? plan.mark.whenAbsent : own === true ? plan.mark.whenTrue : own === false ? plan.mark.whenFalse : plan.mark.otherwise) as Restriction;
+    const byField = plan.plannedFor.field ? row[plan.plannedFor.field] : undefined;
+    const plannedFor = ((typeof byField === 'string' ? plan.plannedFor.values?.[byField] : undefined) ?? plan.plannedFor.otherwise) as Release | null;
+    const kept = legacyRow(table, String(row.id), 'no-equivalent', plannedFor, row, null, mark, linksOf(await known(), plan, row));
+    await keep(kept);
+    await mapEntry(table, String(row.id), 'legacyRecords', kept.id);
+    count(table, plannedFor ? 'temporary-legacy' : 'legacy');
+    if (plan.mediaField && Array.isArray(row[plan.mediaField])) for (const mediaId of row[plan.mediaField] as string[]) markMedia(mediaId, fromMepMark(row[plan.mark.field] as boolean | null), kept.restriction);
+  };
+  /** The core kept a piece of a table: account for it exactly as `keepRowWhole` would have, from the core's summary. */
+  const accountKeptByCore = (table: string, part: KeepWholePart) => {
+    created.legacyRecords = (created.legacyRecords ?? 0) + part.rows;
+    created.importMap = (created.importMap ?? 0) + part.rows;
+    for (const [release, n] of Object.entries(part.planned)) {
+      temporaryLegacy[table] = (temporaryLegacy[table] ?? 0) + n;
+      const byTable = (plannedLegacy[release as Release] ??= {});
+      byTable[table] = (byTable[table] ?? 0) + n;
+      count(table, 'temporary-legacy', n);
+    }
+    if (part.permanent) count(table, 'legacy', part.permanent);
+    const register = REGISTER[table]?.fields ?? {};
+    for (const [name, n] of Object.entries(part.fields)) countField(table, name, register[name]?.treatment ?? 'unexpected', n);
+    // Each kept record's restriction against its row's own mark, as `keep` checks it (§6).
+    for (const m of part.marks) {
+      const mep = fromMepMark(m.mep as boolean | null);
+      const gus = m.gus as Restriction;
+      if (gus === mep) continue;
+      for (const id of m.ids) compare(`legacy ${table} ${id}`, mep, gus);
+      if (m.rows > m.ids.length) compare(`legacy ${table} (${m.rows - m.ids.length} more)`, mep, gus);
+    }
+    for (const m of part.media) markMedia(m.mediaId, fromMepMark(m.mep as boolean | null), m.gus as Restriction);
+  };
+
   for (const table of MEP_V14_TABLES) {
     if ((MAPPED_TABLES as readonly string[]).includes(table) || table === 'settings') continue;
-    await each(table, async (row) => {
-      countFields(table, row);
-      const mark = 'workplace' in row ? fromMepMark(row.workplace as boolean | null) : table === 'sheets' || table === 'sheetItems' || table === 'techniqueKitchenNotes' ? 'workplace' : 'unknown';
-      const plannedFor = table === 'notes' ? noteRelease(row.kind) : (REGISTER[table]?.release ?? null);
-      const kept = legacyRow(table, String(row.id), 'no-equivalent', plannedFor, row, null, mark, linksOf(table, row));
-      await keep(kept);
-      await mapEntry(table, String(row.id), 'legacyRecords', kept.id);
-      count(table, plannedFor ? 'temporary-legacy' : 'legacy');
-      if (table === 'notes' && Array.isArray(row.mediaIds)) {
-        for (const mediaId of row.mediaIds as string[]) {
-          const entry = noteMarks.get(mediaId) ?? { mep: [], gus: [] };
-          entry.mep.push(fromMepMark(row.workplace as boolean | null));
-          entry.gus.push(kept.restriction);
-          noteMarks.set(mediaId, entry);
-        }
-      }
-    });
+    const plan = wholeTablePlan(table);
+    if (sink.keepWhole && source.scratch?.unchanged.has(table)) {
+      // Kept by the core: its rows never come into the page (F2-6 Option A). Written in order with what's buffered here.
+      for (const t of [...out.keys()]) await flushTable(t);
+      await flushLegacy();
+      await flushMap();
+      let after: string | null = null;
+      do {
+        const part: KeepWholePart = await sink.keepWhole({ scratch: source.scratch.name, namespace: NAMESPACE, mappedKind: MAPPED_KIND, noKitchen: NO_KITCHEN, table: plan, after, limit: KEEP_WHOLE_PIECE });
+        accountKeptByCore(table, part);
+        after = part.next;
+      } while (after);
+    } else {
+      await each(table, (row) => keepRowWhole(plan, row));
+    }
   }
   for (const table of source.unexpectedTables) {
     await each(table, async (row) => {

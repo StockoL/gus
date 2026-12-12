@@ -6,7 +6,7 @@ import { restoreBackup } from '../../data/backup/restoreBackup';
 import { backupToBlob } from '../../data/backup/writeBackup';
 import { ensureNotebook } from '../../data/records';
 import { RECORD_TABLES, GusDatabase } from '../../data/schema';
-import { engine } from '../../data/store/engine';
+import { engine, setEngine } from '../../data/store/engine';
 import { emptyDatabase, expectIntegrity, freshNotebook, seedDifficultCases } from '../../data/testing';
 import { mepFixture } from '../../../tests/setup/fixtures';
 import { importMepBackup, importOutcomeSince, recoverImportRuns, type ImportRun } from './importMepBackup';
@@ -155,6 +155,38 @@ describe('importing a Mep backup (GUS_MIGRATION §3, §8)', () => {
 });
 
 describe('recovery after an interruption (§8.4)', () => {
+  it('fails part-way while the core keeps tables whole: nothing changes, nothing is left, and trying again gives the same records', async () => {
+    const db = await notebook();
+    await seedDifficultCases(db);
+    const before = await sortedIds(db, 'preparations');
+    const core = engine();
+    let calls = 0;
+    const failing = Object.create(core) as typeof core;
+    failing.mepKeepWhole = (request) => (++calls === 3 ? Promise.reject(new Error('the core stopped part-way')) : core.mepKeepWhole(request));
+    setEngine(failing);
+    try {
+      await expect(importMepBackup(db, mepFixture('14'), { replace: true })).rejects.toThrow('the core stopped part-way');
+    } finally {
+      setEngine(core);
+    }
+    expect(calls).toBe(3);
+    expect((await runs(db))[0]).toMatchObject({ state: 'failed' });
+    expect(await sortedIds(db, 'preparations')).toEqual(before);
+    expect(await stagingLeft()).toEqual([]);
+    await expectIntegrity(db);
+
+    const first = await importMepBackup(db, mepFixture('14'), { replace: true });
+    expect(first.kind).toBe('imported');
+    const legacy = await sortedIds(db, 'legacyRecords');
+    const map = await sortedIds(db, 'importMap');
+    expect(legacy.length).toBeGreaterThan(0);
+    // Deterministic: importing the same backup again makes the same identities.
+    expect((await importMepBackup(db, mepFixture('14'), { replace: true, again: true })).kind).toBe('imported');
+    expect(await sortedIds(db, 'legacyRecords')).toEqual(legacy);
+    expect(await sortedIds(db, 'importMap')).toEqual(map);
+    await expectIntegrity(db);
+  });
+
   it('interrupted after staging: the staging and scratch databases are dropped and the notebook was never touched', async () => {
     const db = await notebook();
     await seedDifficultCases(db);

@@ -15,7 +15,7 @@ import { readMepExportNative } from './source';
 import { beginCandidate, finishCandidate, stageMedia, stagingSink, verifyCandidate } from './stage';
 import { stagingDatabaseName } from '../../config/deployment';
 import { ensureNotebook } from '../records';
-import { GusDatabase } from '../schema';
+import { GusDatabase, RECORD_TABLES } from '../schema';
 import { emptyDatabase, freshDatabase } from '../testing';
 
 const dir = join(__dirname, 'fixtures');
@@ -39,6 +39,25 @@ function collecting() {
       importMap: async (rows: ImportMapRow[]) => void importMap.push(...rows),
     },
   };
+}
+
+/**
+ * Two stagings hold the same records: every field, except when each was
+ * stamped (the dot and vector, whose counters run in a different order on the
+ * two paths, and, for records made now rather than kept from Mep, the time).
+ * Both used the same number of counters.
+ */
+async function expectSameRecords(a: GusDatabase, b: GusDatabase) {
+  const made = new Set(['legacyRecords', 'importMap', 'formulationChoiceSuggestions']);
+  for (const table of RECORD_TABLES) {
+    const rows = async (db: GusDatabase) =>
+      ((await db.table(table).toArray()) as Record<string, unknown>[])
+        .map(({ dot: _d, vv: _v, ...rest }) => (made.has(table) ? (({ createdAt: _c, updatedAt: _u, ...r }) => r)(rest) : rest))
+        .sort((x, y) => String(x.id).localeCompare(String(y.id)));
+    expect(await rows(a), table).toEqual(await rows(b));
+  }
+  const counter = async (db: GusDatabase) => ((await db.meta.get('device'))!.value as { counter: number }).counter;
+  expect(await counter(a)).toBe(await counter(b));
 }
 
 const sortedCheck = (c: RestrictionCheck) => ({ looser: [...c.looser].sort((a, b) => a.what.localeCompare(b.what)), tightened: [...c.tightened].sort((a, b) => a.what.localeCompare(b.what)) });
@@ -83,11 +102,25 @@ describe.each(fixtures)('%s', (file) => {
     const staging = await emptyDatabase();
     opened.push(working, staging);
     await beginCandidate(staging, await ensureNotebook(working));
-    const summary = await mapMep(source, stagingSink(staging, 'run-test'));
+    const sink = stagingSink(staging, 'run-test');
+    const keptByCore = new Set<string>();
+    const summary = await mapMep(source, { ...sink, keepWhole: (request) => (keptByCore.add(request.table.table), sink.keepWhole!(request)) });
     await stageMedia(staging, source.media, summary.media);
     await finishCandidate(staging);
     const check = await verifyCandidate(staging, summary);
     expect(check).toEqual({ integrity: [], counts: [], media: [] });
+
+    // F2-6 Option A: the records the core builds (tables kept whole, import-map entries) are the
+    // records the TypeScript path builds, record by record, and the mapping's summary is the same.
+    expect(summary).toEqual(mapping.summary);
+    if (source.schemaVersion === 14) expect([...keptByCore]).toEqual(expect.arrayContaining(['notes', 'sections', 'services', 'sheets', 'timings']));
+    const reference = await emptyDatabase();
+    opened.push(reference);
+    await beginCandidate(reference, await ensureNotebook(working));
+    expect(await mapMep(source, stagingSink(reference, 'run-test', { native: false }))).toEqual(summary);
+    await stageMedia(reference, source.media, summary.media);
+    await finishCandidate(reference);
+    await expectSameRecords(staging, reference);
 
     // Unimplemented mappings are named as temporary legacy. A mapped table's
     // own leftovers are field-level legacy ('unmapped-field'), kept per release.

@@ -46,6 +46,10 @@ pub enum Msg {
     RemoveRecoveryCopy { file: String },
     /// A Mep export, read into a scratch database (mep.rs, F2 W2).
     ReadMepExport { request: crate::mep::MepReadRequest },
+    /// Keeps a piece of one Mep table whole as legacy records, with their import-map entries (mep_legacy.rs, F2-6).
+    MepKeepWhole { request: crate::mep_legacy::KeepWholeRequest },
+    /// Import-map records from compact entries (mep_legacy.rs, F2-6).
+    MepImportMap { request: crate::mep_legacy::ImportMapRequest },
     /// A file the chef chose, streamed into the content store (F2 W2.7).
     AddFile { path: std::path::PathBuf },
     /// Bytes free on the notebook's disk (F2 W2.6).
@@ -117,6 +121,8 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
             Value::Null
         }
         Msg::ReadMepExport { request } => store.read_mep_export(request)?,
+        Msg::MepKeepWhole { request } => to_json(store.mep_keep_whole(request)?)?,
+        Msg::MepImportMap { request } => json!({ "written": store.mep_import_map(request)? }),
         Msg::AddFile { path } => {
             let file = std::fs::File::open(&path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { StoreError::new("not-found", "The file isn't there.") } else { e.into() })?;
             let (hash, size) = store.put_blob_stream(std::io::BufReader::new(file))?;

@@ -8,7 +8,7 @@
  * transport from src/platform/ipc.ts, the only place that does.
  */
 
-import { notifyChange, StoreError, type BlobCheck, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type Job, type JobKind, type MepExportSummary, type OpenInfo, type Query, type ReadBackupRequest, type ReadMepExportRequest, type RecoveryListing, type Row, type Rows, type WriteBackupRequest } from './engine';
+import { notifyChange, StoreError, type BlobCheck, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type ImportMapRequest, type Job, type JobKind, type KeepWholePart, type KeepWholeRequest, type MepExportSummary, type OpenInfo, type Query, type ReadBackupRequest, type ReadMepExportRequest, type RecoveryListing, type Row, type Rows, type WriteBackupRequest } from './engine';
 
 /** How messages reach the app (src/platform/ipc.ts). */
 export interface Transport {
@@ -134,6 +134,12 @@ export class TauriEngine implements Engine {
   }
   readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary> {
     return this.send('readMepExport', { request });
+  }
+  mepKeepWhole(request: KeepWholeRequest): Promise<KeepWholePart> {
+    return this.send('mepKeepWhole', { request });
+  }
+  mepImportMap(request: ImportMapRequest): Promise<{ written: number }> {
+    return this.send('mepImportMap', { request });
   }
   addFile(path: string): Promise<{ hash: string; size: number }> {
     return this.send('addFile', { path });

@@ -263,9 +263,11 @@ export function settingEntry(key: string): SettingEntry | undefined {
   return SETTINGS.find((s) => (s.key.endsWith('.*') ? key.startsWith(s.key.slice(0, -1)) : s.key === key));
 }
 
-/** A note's planned release, by kind (F2-Q3). */
+/** A note's planned release, by kind (F2-Q3): attempts and journal entries in F8, every other note in F3. */
+export const NOTE_RELEASE: { byKind: Partial<Record<string, Release>>; otherwise: Release } = { byKind: { attempt: 'F8', journal: 'F8' }, otherwise: 'F3' };
+
 export function noteRelease(kind: unknown): Release {
-  return kind === 'attempt' || kind === 'journal' ? 'F8' : 'F3';
+  return (typeof kind === 'string' ? NOTE_RELEASE.byKind[kind] : undefined) ?? NOTE_RELEASE.otherwise;
 }
 
 /** Where a Mep row's Gus record is, for resolving references: mapped tables keep their ids. */

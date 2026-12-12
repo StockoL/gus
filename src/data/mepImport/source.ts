@@ -21,7 +21,7 @@
 import { Database } from '../store/database';
 import { engine, StoreError, type MepExportSummary } from '../store/engine';
 import { inferDishKitchens } from './legacy/dishKitchens';
-import { linkAssignmentsToLines, markWorkplaceV14, upgradeRow } from './legacy/migrations';
+import { linkAssignmentsToLines, markWorkplaceV14, ROW_FIXES, upgradeRow } from './legacy/migrations';
 import { MEP_SCHEMA_VERSION, MEP_V14_TABLES, MepImportError, type MepBackup, type MepRow } from './legacy/readMepExport';
 
 /** A photo or recording: what the mapping needs, no bytes (they're in the content store, or in `bytes` for the reference). */
@@ -50,6 +50,13 @@ export interface MepSource {
   batches(table: string, size?: number): AsyncGenerator<MepRow[]>;
   /** The rows of `table` whose grouping field (GROUP_BY) equals `value`, in order. */
   group(table: string, value: string): Promise<MepRow[]>;
+  /**
+   * The native source only: its scratch database, and the tables whose rows
+   * there are already exactly the rows `batches` gives (no frozen row fix for
+   * this export's version, no cross-table fix). Only those can be kept whole
+   * by the core without passing through the page (F2-6 Option A).
+   */
+  scratch?: { name: string; unchanged: ReadonlySet<string> };
 }
 
 /** The related rows the mapping asks for together: lines and steps by version, versions by variation. */
@@ -249,6 +256,11 @@ async function prepareNative(scratch: MepScratch, summary: MepExportSummary): Pr
     }
   }
 
+  // Tables `finished` leaves as they are: no frozen fix between this export's version and 14, no cross-table fix.
+  const fixed = new Set<string>(['media', ...patches.keys()]);
+  for (let v = fileVersion + 1; v <= MEP_SCHEMA_VERSION; v++) for (const table of Object.keys(ROW_FIXES[v] ?? {})) fixed.add(table);
+  const unchanged = new Set(known.filter((t) => !fixed.has(t) && (counts.get(t) ?? 0) >= 0));
+
   return {
     schemaVersion: fileVersion,
     exportedAt: typeof summary.exportedAt === 'string' ? summary.exportedAt : null,
@@ -256,6 +268,7 @@ async function prepareNative(scratch: MepScratch, summary: MepExportSummary): Pr
     unexpectedTables,
     transformations,
     media,
+    scratch: { name: scratch.name, unchanged },
     count: (table) => Math.max(0, counts.get(table) ?? 0),
     async *batches(table, size = 500) {
       if (!known.includes(table) && counts.get(table) === -1) return; // an unknown table that isn't a list: kept as nothing, as the reference reader keeps []

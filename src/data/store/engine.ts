@@ -139,6 +139,14 @@ export interface Engine {
   removeRecoveryCopy(file: string): Promise<void>;
   /** Reads a Mep export into a scratch database, row by row, its media into the content store (store/src/mep.rs, F2 W2). */
   readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary>;
+  /**
+   * Keeps up to `limit` rows of one Mep table whole as legacy records in staging,
+   * with their import-map entries, by the plan TypeScript gives (store/src/mep_legacy.rs; F2-6 Option A).
+   * Answers what the mapping needs to account for them, and where to carry on.
+   */
+  mepKeepWhole(request: KeepWholeRequest): Promise<KeepWholePart>;
+  /** Writes import-map records into staging from compact entries, ids made as uuidv5.ts makes them (F2-6 Option A). */
+  mepImportMap(request: ImportMapRequest): Promise<{ written: number }>;
   /** Streams a file the chef chose into the content store; answers its hash and size (F2 W2.7). */
   addFile(path: string): Promise<{ hash: string; size: number }>;
   /** Bytes free on the notebook's disk, or null where the system doesn't say (F2 W2.6). */
@@ -154,6 +162,51 @@ export interface Engine {
 }
 
 export type JobKind = 'verifyMedia';
+
+/** How the core keeps one Mep table whole (store/src/mep_legacy.rs → TablePlan). Every decision in it is TypeScript's. */
+export interface KeepWholeTablePlan {
+  table: string;
+  reason: string;
+  /** The planned step: `field`'s text value in `values`, else `otherwise` (null: permanent). */
+  plannedFor: { field?: string; values?: Record<string, string>; otherwise: string | null };
+  /** The restriction: from `field` when the row has it, else `whenAbsent`. */
+  mark: { field: string; whenTrue: string; whenFalse: string; otherwise: string; whenAbsent: string };
+  links: { field: string; target: string }[];
+  listLinks?: { field: string; kindField: string; idField: string; kinds: Record<string, string> };
+  mediaField?: string;
+}
+
+export interface KeepWholeRequest {
+  scratch: string;
+  staging: string;
+  runId: string;
+  namespace: string;
+  mappedKind: Record<string, string>;
+  noKitchen: string;
+  table: KeepWholeTablePlan;
+  after: string | null;
+  limit: number;
+}
+
+export interface KeepWholePart {
+  rows: number;
+  planned: Record<string, number>;
+  permanent: number;
+  fields: Record<string, number>;
+  marks: { mep: unknown; gus: string; rows: number; ids: string[] }[];
+  media: { mediaId: string; mep: unknown; gus: string }[];
+  next: string | null;
+}
+
+/** `[mepTable, mepId, gusKind, gusId, element]`. */
+export type CompactMapEntry = [string, string, string, string, { revisionId: string; elementId: string } | null];
+
+export interface ImportMapRequest {
+  staging: string;
+  runId: string;
+  namespace: string;
+  rows: CompactMapEntry[];
+}
 
 export interface Job {
   id: string;

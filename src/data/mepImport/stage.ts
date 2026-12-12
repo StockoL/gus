@@ -19,6 +19,7 @@ import { stampNew } from '../records';
 import type { DeviceMeta, GusDatabase, NotebookMeta } from '../schema';
 import { engine } from '../store/engine';
 import type { ImportedMedia, MappingSink, MappingSummary } from './map';
+import { NAMESPACE } from './uuidv5';
 import type { MepMediaInfo } from './source';
 
 /** Writes the candidate's identity; staging must be empty. */
@@ -29,15 +30,28 @@ export async function beginCandidate(staging: GusDatabase, identity: { notebook:
   ]);
 }
 
-/** Where the mapping's batches go: stamped and added to staging, one commit a batch. */
-export function stagingSink(staging: GusDatabase, runId: string): MappingSink {
+/**
+ * Where the mapping's batches go: stamped and added to staging, one commit a batch.
+ *
+ * F2-6 (Option A): the mechanical records are made by the core, so their rows
+ * don't travel to it whole. Import-map entries go as compact entries (the core
+ * makes each id as uuidv5.ts does, and stamps it); tables kept whole are kept
+ * by the core straight from the scratch database (`keepWhole`). `native:
+ * false` keeps everything in TypeScript: the reference path the tests compare with.
+ */
+export function stagingSink(staging: GusDatabase, runId: string, options: { native?: boolean } = {}): MappingSink {
+  const native = options.native ?? true;
   const add = async (table: string, rows: { id: string }[]) => {
     if (rows.length) await staging.table(table).bulkAdd(await stampNew(staging, rows as never));
   };
   return {
     records: (table, rows) => add(table, rows),
     legacy: (rows) => add('legacyRecords', rows.map((l) => ({ ...l, importRunId: runId }))),
-    importMap: (rows) => add('importMap', rows.map((m) => ({ ...m, importRunId: runId }))),
+    importMap: async (rows) => {
+      if (!native) return add('importMap', rows.map((m) => ({ ...m, importRunId: runId })));
+      if (rows.length) await engine().mepImportMap({ staging: staging.name, runId, namespace: NAMESPACE, rows: rows.map((m) => [m.mepTable, m.mepId, m.gusKind, m.gusId, m.element]) });
+    },
+    ...(native ? { keepWhole: (request) => engine().mepKeepWhole({ ...request, staging: staging.name, runId }) } : {}),
   };
 }
 

@@ -6,7 +6,7 @@
  */
 
 /** Gus's namespace for imported identities (a fixed, random UUID). */
-const NAMESPACE = 'c6f4e2a8-3b1d-4c55-9f0e-7a2d8b6e1c94';
+export const NAMESPACE = 'c6f4e2a8-3b1d-4c55-9f0e-7a2d8b6e1c94';
 
 function sha1(bytes: Uint8Array): Uint8Array {
   const words: number[] = [];

@@ -6,7 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, MepExportSummary, OpenInfo, Query, ReadBackupRequest, ReadMepExportRequest, RecoveryListing, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
+import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, ImportMapRequest, Job, JobKind, KeepWholePart, KeepWholeRequest, MepExportSummary, OpenInfo, Query, ReadBackupRequest, ReadMepExportRequest, RecoveryListing, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
 import { StoreError } from '../../src/data/store/engine';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
@@ -133,6 +133,12 @@ export class CliEngine implements Engine {
   }
   readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary> {
     return this.call('readMepExport', { request });
+  }
+  mepKeepWhole(request: KeepWholeRequest): Promise<KeepWholePart> {
+    return this.call('mepKeepWhole', { request });
+  }
+  mepImportMap(request: ImportMapRequest): Promise<{ written: number }> {
+    return this.call('mepImportMap', { request });
   }
   addFile(path: string): Promise<{ hash: string; size: number }> {
     return this.call('addFile', { path });
