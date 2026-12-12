@@ -265,3 +265,10 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Zip64 (fixed)**: the core's reader reads Zip64 records; every backup is read back structurally before it replaces an earlier one or reports success; the in-page reader refuses Zip64 as `too-large`. Real archive of 5.0 GB restored.
 - **Coordination**: Web Locks shown to exclude across an installation's windows; what the core enforces is listed in `reports/F1-CORRECTIVE.md` §4. No new locking.
 - **Decided**: D163. **Report**: `reports/F1-CORRECTIVE.md`. No new dependency.
+
+## F1 manual acceptance: multiline paste (12 Dec 2026)
+
+- **Incident**: the window flickered and stopped responding after six ingredient lines were pasted (installer A, 0.1.2); everything pasted was saved. **Unreproduced**: off-screen, with two windows, and with a genuine clipboard paste in an activated window, the original build stayed responsive. Kept as a qualification.
+- **Fixed**: pasting several lines into the empty row showed the first line in the row that had become the last ingredient, hiding it (`IngredientEditor.tsx`).
+- **Tests**: `e2e/paste-responsiveness.spec.ts`; the 24-line paste checks every row.
+- **Installers**: 0.1.4 (`dca0a55`) and 0.1.5 (`05fb624`). **Report**: `reports/F1-PASTE.md`. No new dependency.
