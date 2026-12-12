@@ -124,3 +124,119 @@ test('memory of the whole app while backing up, checking and restoring 100 media
   writeFileSync(testInfo.outputPath('memory.json'), JSON.stringify({ ...result, samples: s.samples }, null, 2));
   console.log(JSON.stringify(result, null, 2));
 });
+
+/**
+ * F2 W2.8: the whole app's memory while importing a Mep export and adding files
+ * from disk, both read by the core, never passed through the page. The page's
+ * own JavaScript heap is sampled too (WebView2's Performance metrics), to show
+ * that no export, JSON text, parsed export or media is held whole in it.
+ *
+ *   $env:GUS_MEASURE_MEMORY = '1'; $env:GUS_MEASURE_JOURNEY = 'import'; $env:GUS_MEASURE_FILE = '<a Mep export>'
+ *   $env:GUS_MEASURE_MEMORY = '1'; $env:GUS_MEASURE_JOURNEY = 'add-files'; $env:GUS_MEASURE_FILES = '<a folder of files>'
+ *
+ * Fixtures: scripts/mep-fixture-large.mjs (synthetic, generated; never real data).
+ */
+test('memory of the whole app while importing a Mep export or adding files from disk', async ({ app, page }, testInfo) => {
+  const journey = process.env.GUS_MEASURE_JOURNEY;
+  test.skip(!process.env.GUS_MEASURE_MEMORY || !journey || journey === 'backup', 'a measurement: set GUS_MEASURE_MEMORY=1 and GUS_MEASURE_JOURNEY');
+  test.skip((page.viewportSize()?.width ?? 0) !== 1400, 'one width');
+  test.setTimeout(60 * 60_000);
+  const { readdirSync, statSync } = await import('node:fs');
+  const { join } = await import('node:path');
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const heap: { at: number; used: number }[] = [];
+  let sampling = true;
+  const heapLoop = (async () => {
+    while (sampling) {
+      try {
+        const { metrics } = await cdp.send('Performance.getMetrics');
+        const used = metrics.find((m) => m.name === 'JSHeapUsedSize')?.value;
+        if (used !== undefined) heap.push({ at: Date.now(), used });
+      } catch {
+        // The page may be reloading; carry on.
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  })();
+
+  await openApp(page, '/settings');
+  const build = (await page.getByTestId('build-id').textContent()) ?? '';
+  const about = await invoke<{ version: string }>(page, 'about');
+  let input = '';
+  let inputBytes = 0;
+  const s = sampler(app.child.pid!);
+  const phases: { phase: string; from: number; to: number }[] = [];
+  const phase = async (name: string, work: () => Promise<void>) => {
+    await page.waitForTimeout(3000);
+    const from = Date.now();
+    await work();
+    await page.waitForTimeout(1500);
+    phases.push({ phase: name, from, to: Date.now() });
+  };
+  try {
+    await phase('idle (Settings open)', async () => void (await page.waitForTimeout(3000)));
+    if (journey === 'import') {
+      const file = process.env.GUS_MEASURE_FILE;
+      test.skip(!file, 'set GUS_MEASURE_FILE to a Mep export');
+      input = file!.split(/[\/]/).pop()!;
+      inputBytes = statSync(file!).size;
+      await phase('import the Mep export (read by the core, staged, verified, switched in)', async () => {
+        await invoke(page, 'test_choose_next', { path: file });
+        await page.getByRole('button', { name: 'Choose a Mep backup' }).click();
+        const imported = page.getByText(/^Imported:/);
+        const replace = page.getByRole('button', { name: 'Replace with the Mep backup' });
+        await expect(imported.or(replace)).toBeVisible({ timeout: 45 * 60_000 });
+        if (await replace.isVisible()) {
+          await replace.click();
+          await expect(imported).toBeVisible({ timeout: 45 * 60_000 });
+        }
+      });
+    } else if (journey === 'add-files') {
+      const folder = process.env.GUS_MEASURE_FILES;
+      test.skip(!folder, 'set GUS_MEASURE_FILES to a folder of files');
+      const files = readdirSync(folder!).sort().map((f) => join(folder!, f));
+      input = `${files.length} files`;
+      inputBytes = files.reduce((n, f) => n + statSync(f).size, 0);
+      await openApp(page, '/dev/tools');
+      await phase(`add ${files.length} files from disk (read by the core)`, async () => {
+        for (const f of files) await invoke(page, 'test_choose_next', { path: f });
+        await invoke(page, 'test_choose_next', { path: null }); // then cancel
+        await page.getByRole('button', { name: 'Add files from disk' }).click();
+        await expect(page.getByLabel('Results log')).toContainText(`Add files from disk: ${files.length} added`, { timeout: 45 * 60_000 });
+      });
+    } else {
+      throw new Error(`unknown journey ${journey}`);
+    }
+  } finally {
+    s.stop();
+    sampling = false;
+    await heapLoop;
+  }
+
+  const report = phases.map(({ phase, from, to }) => {
+    const within = s.samples.filter((x) => x.at >= from && x.at <= to);
+    const before = s.samples.filter((x) => x.at < from).slice(-4);
+    const peak = (k: keyof Sample) => Math.max(0, ...within.map((x) => x[k]));
+    const base = before.length ? Math.min(...before.map((x) => x.total)) : NaN;
+    const pageHeap = heap.filter((x) => x.at >= from && x.at <= to).map((x) => x.used);
+    const heapBefore = heap.filter((x) => x.at < from).slice(-4).map((x) => x.used);
+    return {
+      phase,
+      seconds: (to - from) / 1000,
+      samples: within.length,
+      baseTotalMb: MB(base),
+      peakTotalMb: MB(peak('total')),
+      peakCoreMb: MB(peak('core')),
+      peakWebviewMb: MB(peak('webview')),
+      riseMb: MB(peak('total') - base),
+      processes: peak('processes'),
+      pageHeapBaseMb: heapBefore.length ? MB(Math.min(...heapBefore)) : null,
+      pageHeapPeakMb: pageHeap.length ? MB(Math.max(...pageHeap)) : null,
+    };
+  });
+  const result = { version: about.version, build, journey, input, inputMb: MB(inputBytes), measure: 'private bytes (commit) of gus.exe and every process under it, sampled every ~0.3 s; page JS heap (JSHeapUsedSize) every ~0.3 s', report };
+  writeFileSync(testInfo.outputPath('memory.json'), JSON.stringify({ ...result, samples: s.samples, heap }, null, 2));
+  console.log(JSON.stringify(result, null, 2));
+});
