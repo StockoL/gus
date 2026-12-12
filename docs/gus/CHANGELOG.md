@@ -272,3 +272,9 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Fixed**: pasting several lines into the empty row showed the first line in the row that had become the last ingredient, hiding it (`IngredientEditor.tsx`).
 - **Tests**: `e2e/paste-responsiveness.spec.ts`; the 24-line paste checks every row.
 - **Installers**: 0.1.4 (`dca0a55`) and 0.1.5 (`05fb624`). **Report**: `reports/F1-PASTE.md`. No new dependency.
+
+## F1 completion (12 Dec 2026)
+
+- **Manual session**: resumed with 0.1.4 and 0.1.5; reported passed throughout; the paste freeze didn't recur (unreproduced, retained). Saved data corroborates install, paste, two windows, update and reopening; backup, check, restore and free use left no trace and await Louis's account.
+- **Design finding** (non-blocking): fluid layout foundations, for F2 planning with the Library.
+- **Report**: `reports/F1-COMPLETION.md`, for independent review before F2.

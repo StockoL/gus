@@ -610,7 +610,7 @@ Use the **test installation** ("Gus Test", `io.github.stockol.notebook.test`, in
 | G-6 | Install the dev build and the test build at the same time and open both. Each shows its own name and folder in Settings; data written in one isn't seen in the other | The dev build has visible windows (no `GUS_QUIET`) | Side by side (F1-12) |
 | G-7 | Production installation side by side with the test one | Production builds must not be launched in this phase (L-1, no production deployment) | Deferred: not to run until authorised |
 
-**Status at 12 Dec 2026**: first attempt (0.1.2): steps 1–3 passed, typed entry in step 4 satisfactory, paste saved everything but the window flickered and stopped responding; suspended (`reports/F1-PASTE.md`). Resume with R1–R4, then steps 5–15. Builds replaced after the F1 correction (same steps; the session's length and synthetic data are unchanged). Automated equivalents run hidden (e2e/lifecycle.spec.ts, shell.spec.ts, isolation.spec.ts, install.spec.ts); they aren't foreground or device evidence. Simulated phone and tablet viewports in those runs, including their scrollbars, aren't mobile-device evidence either.
+**Status at 12 Dec 2026**: first attempt (0.1.2) suspended at the paste (`reports/F1-PASTE.md`); resumed with 0.1.4 and 0.1.5 and reported passed throughout. Compared with the saved data, every step is corroborated except 10–14: no backup file, no restore recovery copy and no free-use recipe were found (`reports/F1-COMPLETION.md` §3.2). Awaiting Louis's account; installation kept.
 
 ## 14. F1 focused acceptance session on Windows (F1-16, G-1, G-2; D161)
 
