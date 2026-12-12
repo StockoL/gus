@@ -1,44 +1,23 @@
 /**
- * Saving files the chef keeps (backups, exports). On the desk, where the File
- * System Access API exists, a backup streams straight to disk; elsewhere (iOS)
- * it's collected into a Blob and handed to the browser as a download.
- * A started download isn't proof a backup exists (§8.6): verification re-reads it.
+ * Files the chef keeps. Backups go through the app: it shows the native save
+ * or open dialog and answers the chosen path, and the storage core may then
+ * use that one path, once (src-tauri/src/files.rs). The page never makes up
+ * a path itself. A saved backup isn't proof it can be restored (§8.6):
+ * checking re-reads it.
  */
 
-export type ChunkWriter = { write: (chunk: Uint8Array) => Promise<void>; close: () => Promise<void>; abort: () => Promise<void> };
+import { invoke } from '@tauri-apps/api/core';
 
-interface SaveFilePickerWindow {
-  showSaveFilePicker?: (options: {
-    suggestedName: string;
-    types?: { description: string; accept: Record<string, string[]> }[];
-  }) => Promise<{ createWritable: () => Promise<WritableStreamLike> }>;
-}
-interface WritableStreamLike {
-  write: (data: Uint8Array) => Promise<void>;
-  close: () => Promise<void>;
-  abort: () => Promise<void>;
+export type FilePurpose = 'saveBackup' | 'openBackup';
+
+/** Shows the native dialog; the chosen path, or null if the chef cancelled. */
+export async function chooseFile(purpose: FilePurpose, suggestedName?: string): Promise<string | null> {
+  return invoke<string | null>('choose_file', { purpose, suggestedName: suggestedName ?? null });
 }
 
-/** True where a file can be streamed to disk (desktop Chromium). */
-export function canStreamToFile(): boolean {
-  return typeof window !== 'undefined' && typeof (window as SaveFilePickerWindow).showSaveFilePicker === 'function';
-}
-
-/**
- * Asks where to save and returns a writer that streams there, or null if the
- * chef cancelled. Only call when canStreamToFile().
- */
-export async function chooseFileToStream(suggestedName: string): Promise<ChunkWriter | null> {
-  const picker = (window as SaveFilePickerWindow).showSaveFilePicker;
-  if (!picker) return null;
-  try {
-    const handle = await picker({ suggestedName, types: [{ description: 'Gus backup', accept: { 'application/zip': ['.zip'] } }] });
-    const writable = await handle.createWritable();
-    return { write: (chunk) => writable.write(chunk), close: () => writable.close(), abort: () => writable.abort() };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return null;
-    throw error;
-  }
+/** The file name at the end of a path, for messages. */
+export function fileNameOf(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
 }
 
 /** Hands a Blob to the browser as a download. */

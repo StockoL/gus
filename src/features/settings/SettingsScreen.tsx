@@ -3,15 +3,16 @@
  * what this build is. Every action confirms itself in words.
  *
  * Tap counts (common paths):
- *   Back up now: Settings → Back up now = 2 taps (+ the browser's save step)
+ *   Back up now: Settings → Back up now → Save in the dialog = 3 taps
  *   Check a saved backup: Settings → Check a saved backup → choose the file = 3 taps
  */
 
-import { useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { backUpNotebook, verifyBackupFile, type VerifyOutcome } from '../../app/backup/backup';
 import { notebook } from '../../app/notebook';
 import { DEPLOYMENT, workingDatabaseName } from '../../config/deployment';
 import { readNotebookIdentity } from '../../data/records';
+import { chooseFile, fileNameOf } from '../../platform/files';
 import { hasWebLocks } from '../../platform/locks';
 import { requestPersistence, storageState } from '../../platform/storagePersistence';
 import { Focused } from '../../ui/compositions/Compositions';
@@ -34,7 +35,6 @@ export function SettingsScreen() {
   const [checkStatus, setCheckStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
   const [storageVersion, setStorageVersion] = useState(0);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const identity = useLiveQuery(() => readNotebookIdentity(notebook), []);
   const counts = useLiveQuery(async () => ({ settings: await notebook.settings.count(), media: await notebook.mediaRecords.count() }), []);
@@ -52,7 +52,7 @@ export function SettingsScreen() {
         const total = Object.values(c).reduce((a, b) => a + b, 0);
         setBackupStatus({
           tone: 'success',
-          text: `Backup ${outcome.streamed ? 'saved' : 'downloaded'} in ${seconds(started)}: ${total} records and ${media.length} media files. Check it below to be sure it can be restored.`,
+          text: `Backup saved as ${fileNameOf(outcome.path)} in ${seconds(started)}: ${total} records and ${media.length} media files. Check it below to be sure it can be restored.`,
         });
       }
     } catch (error) {
@@ -62,26 +62,27 @@ export function SettingsScreen() {
     }
   };
 
-  const check = async (file: File | undefined) => {
-    if (!file) return;
+  const check = async () => {
+    const path = await chooseFile('openBackup');
+    if (!path) return;
+    const name = fileNameOf(path);
     setBusy(true);
-    setCheckStatus({ tone: 'info', text: `Checking ${file.name}…` });
+    setCheckStatus({ tone: 'info', text: `Checking ${name}…` });
     const started = performance.now();
     try {
-      const outcome: VerifyOutcome = await verifyBackupFile(file);
+      const outcome: VerifyOutcome = await verifyBackupFile(path);
       setCheckStatus(
         outcome.ok
           ? {
               tone: 'success',
-              text: `${file.name} is complete and can be restored (checked in ${seconds(started)}): ${Object.values(outcome.result.counts).reduce((a, b) => a + b, 0)} records and ${outcome.result.mediaRestored} media files, every file checked.`,
+              text: `${name} is complete and can be restored (checked in ${seconds(started)}): ${Object.values(outcome.result.counts).reduce((a, b) => a + b, 0)} records and ${outcome.result.mediaRestored} media files, every file checked.`,
             }
-          : { tone: 'danger', text: `${file.name} can’t be trusted: ${outcome.message}` },
+          : { tone: 'danger', text: `${name} can’t be trusted: ${outcome.message}` },
       );
     } catch (error) {
       setCheckStatus({ tone: 'danger', text: error instanceof Error ? error.message : 'The check didn’t finish.' });
     } finally {
       setBusy(false);
-      if (fileInput.current) fileInput.current.value = '';
     }
   };
 
@@ -110,18 +111,9 @@ export function SettingsScreen() {
           <button type="button" class="button" data-variant="primary" onClick={backUp} disabled={busy}>
             Back up now
           </button>
-          <button type="button" class="button" onClick={() => fileInput.current?.click()} disabled={busy}>
+          <button type="button" class="button" onClick={() => void check()} disabled={busy}>
             Check a saved backup
           </button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".zip,application/zip"
-            class="visually-hidden"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(event) => void check((event.currentTarget as HTMLInputElement).files?.[0])}
-          />
         </div>
         <div aria-live="polite" class="flow">
           {backupStatus && <Notice tone={backupStatus.tone}>{backupStatus.text}</Notice>}

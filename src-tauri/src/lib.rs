@@ -11,6 +11,7 @@
 
 #[cfg(feature = "test-hooks")]
 mod hold;
+mod files;
 mod windows;
 
 use gus_store::{protocol, Store, StoreError};
@@ -41,7 +42,8 @@ fn lock(core: &Core) -> Result<std::sync::MutexGuard<'_, Store>, StoreError> {
 
 /// Every storage operation except blob bytes: see store/src/protocol.rs.
 #[tauri::command(async)]
-fn store(app: AppHandle, window: tauri::Window, core: State<'_, Core>, message: Value) -> Result<Value, StoreError> {
+fn store(app: AppHandle, window: tauri::Window, core: State<'_, Core>, granted: State<'_, files::Granted>, message: Value) -> Result<Value, StoreError> {
+    files::check(&granted, &message)?;
     #[cfg(feature = "test-hooks")]
     hold::wait_for(&message);
     let is_commit = message.get("op").and_then(Value::as_str) == Some("commit");
@@ -112,9 +114,9 @@ fn data_folder(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
 /// The commands the page may call; test builds add the hold for browser tests.
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     #[cfg(feature = "test-hooks")]
-    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, hold::test_hold, hold::test_release];
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, files::choose_file, hold::test_hold, hold::test_release, files::test::test_choose_next];
     #[cfg(not(feature = "test-hooks"))]
-    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window];
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, files::choose_file];
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -125,6 +127,8 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| windows::bring_forward(app)));
     builder
+        .plugin(tauri_plugin_dialog::init())
+        .manage(files::Granted::default())
         .setup(|app| {
             let dir = data_folder(app.handle())?;
             let store = Store::new(&dir).map_err(|e| format!("can't use the notebook folder {}: {e}", dir.display()))?;

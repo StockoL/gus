@@ -1,4 +1,4 @@
-import { expect, test } from './app';
+import { expect, invoke, test } from './app';
 import { openApp } from './helpers';
 
 test.describe('testing tools (device checks)', () => {
@@ -7,9 +7,6 @@ test.describe('testing tools (device checks)', () => {
   // Each wait names its step, so an intermittent failure says where it happened (one, unattributed, was
   // seen on 2 Dec 2026: "toBeVisible … element(s) not found"; S1 report, addendum 6).
   test('fills with synthetic media, backs up and checks it, removes it, and runs the continuity probe', async ({ page }, testInfo) => {
-    await page.addInitScript(() => {
-      delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
-    });
     await openApp(page, '/dev/tools');
     await page.getByRole('button', { name: 'Add 25 × 1 MB' }).click();
     await expect(page.getByLabel('Results log')).toContainText('Add 25 × 1 MB: added', { timeout: 30_000 });
@@ -17,13 +14,12 @@ test.describe('testing tools (device checks)', () => {
 
     // Back up and check it, with timings shown.
     await openApp(page, '/settings');
-    const downloading = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Back up now' }).click();
-    const download = await downloading;
-    await expect(page.getByRole('status').filter({ hasText: /Backup downloaded in \d+\.\d s: \d+ records and 25 media files/ }), 'step 2: the backup reports its download').toBeVisible();
     const saved = testInfo.outputPath('synthetic.zip');
-    await download.saveAs(saved);
-    await page.locator('section[aria-labelledby="backups"] input[type="file"]').setInputFiles(saved);
+    await invoke(page, 'test_choose_next', { path: saved });
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /Backup saved as synthetic\.zip in \d+\.\d s: \d+ records and 25 media files/ }), 'step 2: the backup reports where it was saved').toBeVisible({ timeout: 30_000 });
+    await invoke(page, 'test_choose_next', { path: saved });
+    await page.getByRole('button', { name: 'Check a saved backup' }).click();
     await expect(page.getByRole('status').filter({ hasText: /complete and can be restored \(checked in \d+\.\d s\)/ }), 'step 3: the saved backup checks as complete').toBeVisible({ timeout: 30_000 });
 
     // Remove it all again.

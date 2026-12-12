@@ -1,11 +1,16 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { backupToBlob } from '../../data/backup/writeBackup';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { addMedia, putBlob } from '../../data/mediaStore';
 import { setSetting } from '../../data/records';
 import { GusDatabase } from '../../data/schema';
 import { freshDatabase, syntheticImage } from '../../data/testing';
 import { collectGarbage } from '../media/collectGarbage';
-import { verifyBackupFile } from './backup';
+import { backUpNotebook, verifyBackupFile } from './backup';
+
+const dir = mkdtempSync(join(tmpdir(), 'gus-app-backup-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 let db: GusDatabase;
 afterEach(async () => db?.delete());
@@ -15,16 +20,25 @@ describe('verifying a saved backup', () => {
     db = await freshDatabase();
     await setSetting(db, 'units', 'metric');
     await addMedia(db, syntheticImage(1), { restriction: 'personal' });
-    const { blob } = await backupToBlob(db, { appVersion: 'test' });
-    const outcome = await verifyBackupFile(blob);
+    const path = join(dir, 'saved.zip');
+    const saved = await backUpNotebook(db, 'test', async (name) => (expect(name).toMatch(/^gus-backup-.*\.zip$/), path));
+    expect(saved).toMatchObject({ kind: 'saved', path });
+    const outcome = await verifyBackupFile(path);
     expect(outcome).toMatchObject({ ok: true, result: { counts: { settings: 1, mediaRecords: 1 }, mediaRestored: 1 } });
     const names = await GusDatabase.list();
     expect(names.filter((n) => n.startsWith('gus-staging-'))).toEqual([]);
   });
 
   it('reports a damaged backup in words, without throwing', async () => {
-    const outcome = await verifyBackupFile(new Blob([new Uint8Array([1, 2, 3])]));
-    expect(outcome.ok).toBe(false);
+    const path = join(dir, 'damaged.zip');
+    writeFileSync(path, new Uint8Array([1, 2, 3]));
+    const outcome = await verifyBackupFile(path);
+    expect(outcome).toMatchObject({ ok: false, problem: 'not-a-backup' });
+  });
+
+  it('does nothing when the chef cancels the save dialog', async () => {
+    db = await freshDatabase();
+    expect(await backUpNotebook(db, 'test', async () => null)).toEqual({ kind: 'cancelled' });
   });
 });
 

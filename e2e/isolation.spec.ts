@@ -77,8 +77,12 @@ test.describe('installation isolation', () => {
     await store({ op: 'close', name: 'gus-isolation-probe' });
     await store({ op: 'drop', name: 'gus-isolation-probe' });
 
-    // The page has no file, shell or network access of its own (src-tauri/capabilities/default.json).
-    for (const command of ['plugin:fs|read_file', 'plugin:fs|read_dir', 'plugin:shell|execute', 'plugin:http|fetch']) {
+    // Backups can't reach it either: the core only uses a file the chef chose in a dialog (src-tauri/src/files.rs).
+    expect(await store({ op: 'readBackup', request: { path: PROBE, maxSchema: 99, tables: [] } })).toEqual({ err: 'not-chosen' });
+    expect(await store({ op: 'writeBackup', request: { name: 'gus', out: PROBE, tables: [], mediaTable: 'mediaRecords', mediaField: 'blobHash', blobsTable: 'blobs', metaTable: 'meta', appVersion: 't', schemaVersion: 1, createdAt: '2026-01-01T00:00:00Z' } })).toEqual({ err: 'not-chosen' });
+
+    // The page has no file, shell, dialog or network access of its own (src-tauri/capabilities/default.json).
+    for (const command of ['plugin:fs|read_file', 'plugin:fs|read_dir', 'plugin:dialog|open', 'plugin:dialog|save', 'plugin:shell|execute', 'plugin:http|fetch']) {
       await expect(invoke(page, command, { path: PROBE }), command).rejects.toBeTruthy();
     }
 
