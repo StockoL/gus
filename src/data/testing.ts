@@ -42,6 +42,46 @@ export async function failNextCommit(message = 'interrupted'): Promise<() => voi
   return () => setEngine(real);
 }
 
+/**
+ * Interleaved writers (F1-17, F2 W1): the first time a transaction on `db`
+ * reaches the storage core with writes, `other` runs first, as another window
+ * writing between this transaction's reads and its commit. Returns how many
+ * commits of `db` were sent while armed, and a function that disarms it.
+ */
+export async function interleaveBeforeCommit(db: { name: string }, other: () => Promise<unknown>): Promise<{ commits: () => number; disarm: () => void }> {
+  const { engine, setEngine } = await import('./store/engine');
+  const real = engine();
+  let armed = true;
+  let commits = 0;
+  setEngine(
+    new Proxy(real, {
+      get(target, prop) {
+        if (prop === 'commit') {
+          return async (name: string, commit: { writes: unknown[] }) => {
+            if (name === db.name && commit.writes.length) {
+              commits++;
+              if (armed) {
+                armed = false;
+                setEngine(real); // the other writer commits straight through
+                try {
+                  await other();
+                } finally {
+                  setEngine(proxy);
+                }
+              }
+            }
+            return real.commit(name, commit as never);
+          };
+        }
+        const value = Reflect.get(target, prop) as unknown;
+        return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    }),
+  );
+  const proxy = engine();
+  return { commits: () => commits, disarm: () => setEngine(real) };
+}
+
 /** Fails the test with the problems listed, if the database isn't sound. */
 export async function expectIntegrity(db: GusDatabase): Promise<void> {
   const problems = await checkIntegrity(db, { deep: true });

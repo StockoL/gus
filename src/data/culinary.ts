@@ -59,8 +59,11 @@ export async function chooseFormulation(db: GusDatabase, kitchenId: string, prep
 
 /** Removes the explicit choice, so the rules (or "unresolved") apply again. */
 export async function clearFormulationChoice(db: GusDatabase, kitchenId: string, preparationId: string): Promise<void> {
-  const existing = (await db.formulationChoices.where('[contextId+preparationId]').equals([kitchenId, preparationId]).toArray()).find((c) => !c.deletedAt);
-  if (existing) await tombstone(db, 'formulationChoices', existing.id);
+  // Read and cleared in one transaction (F2 W1): the choice cleared is the one there at the commit.
+  await db.transaction(async (db) => {
+    const existing = (await db.formulationChoices.where('[contextId+preparationId]').equals([kitchenId, preparationId]).toArray()).find((c) => !c.deletedAt);
+    if (existing) await tombstone(db, 'formulationChoices', existing.id);
+  });
 }
 
 
