@@ -30,7 +30,7 @@ import { mapMep } from '../../data/mepImport/map';
 import { buildReport, type ImportReport } from '../../data/mepImport/report';
 import { readMepExportNative, type MepSource } from '../../data/mepImport/source';
 import { beginCandidate, finishCandidate, stageMedia, stagingSink, verifyCandidate } from '../../data/mepImport/stage';
-import { afterPutBack, ensureNotebook } from '../../data/records';
+import { ensureNotebook } from '../../data/records';
 import { GusDatabase, RECORD_TABLES, TERMINAL_RUN_STATES, type Run, type RunState } from '../../data/schema';
 import { engine, StoreError } from '../../data/store/engine';
 import { withLock } from '../../platform/locks';
@@ -227,6 +227,12 @@ async function recoveryFor(run: ImportRun): Promise<string | null> {
   return copies.sort((a, b) => b.madeAtMs - a.madeAtMs)[0]?.file ?? null;
 }
 
+/** Whether a put-back was made since the run started (only an import's failed verification makes one). */
+async function putBackSince(run: ImportRun): Promise<boolean> {
+  const since = Date.parse(run.startedAt);
+  return (await engine().recoveryCopies()).copies.some((c) => c.reason === 'put-back' && c.madeAtMs >= since);
+}
+
 /** Recovers one unfinished run (§8.4). Idempotent: safe to repeat after another interruption. */
 async function recoverRun(working: GusDatabase, runId: string): Promise<void> {
   const run = (await working.runs.get(runId)) as ImportRun | undefined;
@@ -235,11 +241,21 @@ async function recoverRun(working: GusDatabase, runId: string): Promise<void> {
     case 'preparing':
     case 'staged':
     case 'verified':
-    case 'committing': // this notebook is the one in place, so the switch didn't happen
+    case 'committing': {
+      // This notebook is the one in place, so either the switch didn't happen,
+      // or it did, the result didn't verify, and this notebook was put back
+      // (the app ended before the run could say so). The core gave it a new
+      // epoch and device as it put it back, so nothing is left to do but say which.
       await dropDatabase(run.stagingDb);
       await dropDatabase(run.scratchDb);
-      await setState(working, runId, 'failed', { error: `Interrupted (${run.state}); the working notebook was never changed.` });
+      const putBack = await putBackSince(run);
+      await setState(working, runId, 'failed', {
+        error: putBack
+          ? 'Put back the notebook as it was before the import: the imported notebook didn’t verify after the switch.'
+          : `Interrupted (${run.state}); the working notebook was never changed.`,
+      });
       return;
+    }
     case 'committed':
     case 'verified-after': {
       await dropDatabase(run.scratchDb);
@@ -254,9 +270,10 @@ async function recoverRun(working: GusDatabase, runId: string): Promise<void> {
           return;
         }
         // The notebook as it was comes back; the one that failed is kept as a recovery copy in turn.
+        // The core gives it a new epoch and device before the switch (D121), so however the app
+        // ends from here, the put-back notebook is never writable with counters already used.
         await engine().putBack(recovery);
         await working.open();
-        await afterPutBack(working);
         await setState(working, runId, 'failed', { error: `Put back the notebook as it was before the import: ${why}` });
       }
       return;

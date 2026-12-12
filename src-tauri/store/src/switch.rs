@@ -15,6 +15,7 @@
 //! the recovery copy, so even a finished switch can be undone by hand.
 
 use crate::{kill_point, valid_name, Result, Store, StoreError, NOTEBOOK};
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -121,7 +122,50 @@ impl Store {
         if !self.path(stem).exists() {
             return Err(StoreError::new("not-found", format!("no recovery copy \"{recovery}\"")));
         }
+        self.close(stem);
+        self.fresh_identity(stem)?;
+        kill_point("put-back:identity");
         self.switch_in(stem, "put-back")
+    }
+
+    /// Before a copy is put back: a new epoch for the notebook and a new
+    /// device identity for this installation, written into the copy itself
+    /// and made durable before the switch is recorded (F2 W4 review, D121).
+    ///
+    /// The copy holds this device's counter as it was then; the notebook it
+    /// replaces may have issued the counters after it. Writing the identity
+    /// here, not after the switch, means there is no moment, however the
+    /// process ends, at which the put-back notebook is in place and writable
+    /// with the old device and counter. If the process ends after this but
+    /// before the switch, the copy is still the notebook as it was (only its
+    /// epoch and device are new, never used), and repeating the put-back
+    /// writes another fresh identity. The notebook id, the installation id,
+    /// every record and its provenance are left as they were.
+    fn fresh_identity(&self, stem: &str) -> Result<()> {
+        let installation = self.installation()?.installation_id;
+        let mut conn = rusqlite::Connection::open_with_flags(self.path(stem), rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.execute_batch("pragma synchronous=full;")?;
+        let has_meta: i64 = conn.query_row("select count(*) from sqlite_master where name = 't_meta'", [], |r| r.get(0))?;
+        if has_meta == 0 {
+            return Err(StoreError::new("bad-data", "This copy has no notebook identity to renew, so it can't be put back."));
+        }
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let seq: i64 = tx.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?;
+        let seq = seq + 1;
+        let put = |key: &str, json: serde_json::Value| tx.execute("insert into t_meta(k, rev, json) values(?1, ?2, ?3) on conflict(k) do update set rev = ?2, json = ?3", rusqlite::params![key, seq, json.to_string()]);
+        let notebook: Option<String> = tx.query_row("select json from t_meta where k = 'notebook'", [], |r| r.get(0)).optional()?;
+        if let Some(text) = notebook {
+            let mut row: serde_json::Value = serde_json::from_str(&text).map_err(|e| StoreError::new("damaged", format!("notebook identity: {e}")))?;
+            row["value"]["epoch"] = serde_json::Value::String(crate::identity::uuid()?);
+            put("notebook", row)?;
+        }
+        put("device", serde_json::json!({ "key": "device", "value": { "deviceId": crate::identity::uuid()?, "counter": 0, "installationId": installation } }))?;
+        tx.execute("insert into _revs(tbl, rev) values('meta', ?1) on conflict(tbl) do update set rev = ?1", [seq])?;
+        tx.execute("update _gus set v = ?1 where k = 'seq'", [seq])?;
+        tx.commit()?;
+        conn.execute_batch("pragma wal_checkpoint(truncate);")?;
+        Ok(())
     }
 
     fn switch_in(&mut self, from: &str, reason: &str) -> Result<String> {

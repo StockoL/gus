@@ -105,7 +105,11 @@ describe('importing a Mep backup (GUS_MIGRATION §3, §8)', () => {
     await engine().putBack(outcome.recovery);
     await db.open();
     expect(await db.preparations.get('prep-romesco')).toBeDefined();
-    expect((await ensureNotebook(db)).notebook.epoch).toBe(before.epoch);
+    // The same notebook, in a new epoch: its counters may have been used since (D121).
+    const putBack = (await ensureNotebook(db)).notebook;
+    expect(putBack.notebookId).toBe(before.notebookId);
+    expect(putBack.epoch).not.toBe(before.epoch);
+    expect(putBack.epoch).not.toBe(after.epoch);
     await expectIntegrity(db);
   });
 
@@ -208,6 +212,35 @@ describe('recovery after an interruption (§8.4)', () => {
     expect(now.notebook.notebookId).toBe(before.notebook.notebookId);
     expect(now.notebook.epoch).not.toBe(before.notebook.epoch);
     expect(now.device.deviceId).not.toBe(before.device.deviceId);
+    await expectIntegrity(db);
+  });
+
+  it('a put-back the app ends straight after is never writable with counters the set-aside notebook used, and its run says what happened', async () => {
+    const db = await notebook();
+    await seedDifficultCases(db);
+    const before = await ensureNotebook(db);
+    const installation = (await engine().installation()).installationId;
+    await expect(importMepBackup(db, mepFixture('14'), { replace: true, stopAfter: 'committed' })).rejects.toThrow();
+    const imported = await ensureNotebook(db);
+    expect(imported.device.deviceId).toBe(before.device.deviceId); // the import carried on from the same device
+    expect(imported.device.counter).toBeGreaterThan(before.device.counter);
+    const [run] = await runs(db);
+    // The put-back happens (as recovery does it), then the app ends before anything else is written.
+    await engine().putBack(run!.recoveryDb!);
+    await db.open();
+    const now = await ensureNotebook(db);
+    expect(await db.preparations.get('prep-romesco')).toBeDefined(); // the notebook as it was
+    expect(now.notebook.notebookId).toBe(before.notebook.notebookId);
+    expect(now.notebook.createdAt).toBe(before.notebook.createdAt);
+    expect([before.notebook.epoch, imported.notebook.epoch]).not.toContain(now.notebook.epoch);
+    expect(now.device).toEqual({ deviceId: expect.any(String), counter: 0, installationId: installation });
+    expect(now.device.deviceId).not.toBe(before.device.deviceId);
+    // Start-up recovery finds the run as this notebook last knew it (committing) and records the put-back.
+    await recoverImportRuns(db);
+    const [after] = await runs(db);
+    expect(after).toMatchObject({ state: 'failed' });
+    expect(after!.error).toMatch(/^Put back the notebook as it was before the import/);
+    expect(await stagingLeft()).toEqual([]);
     await expectIntegrity(db);
   });
 });

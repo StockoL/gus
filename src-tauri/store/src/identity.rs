@@ -19,7 +19,7 @@ pub struct Installation {
 }
 
 /// A random version-4 UUID, from the operating system's generator.
-fn uuid() -> Result<String> {
+pub(crate) fn uuid() -> Result<String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| StoreError::new("random", e.to_string()))?;
     b[6] = (b[6] & 0x0f) | 0x40;

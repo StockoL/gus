@@ -179,6 +179,77 @@ fn a_switch_without_a_kill_reopens_the_notebook_for_every_window() {
     assert_eq!(replies[6]["err"]["code"], "bad-name", "only a staging database can replace the notebook");
 }
 
+/// A notebook, then an import switched over it (the old one kept as a
+/// recovery copy), as an import whose result didn't verify leaves things.
+/// Returns the recovery copy's name and this installation's id.
+fn notebook_with_import_copy(dir: &Path) -> (String, String) {
+    let (i, _) = run(dir, None, &[json!({ "op": "installation" })]);
+    let inst = i[0]["ok"]["installationId"].as_str().unwrap().to_string();
+    let staging = |m: Value| json!({ "op": "commit", "name": "gus-staging-import", "commit": { "writes": [ { "op": "put", "table": "meta", "json": m } ] } });
+    let (replies, killed) = run(
+        dir,
+        None,
+        &[
+            open(),
+            put_meta("notebook", json!({ "notebookId": "nb-1", "epoch": "epoch-old", "createdAt": "2026-01-01T00:00:00Z" })),
+            put_meta("device", json!({ "deviceId": "device-1", "counter": 5, "installationId": inst })),
+            put_meta("which", json!("before the import")),
+            json!({ "op": "open", "name": "gus-staging-import", "decl": decl() }),
+            staging(json!({ "key": "notebook", "value": { "notebookId": "nb-1", "epoch": "epoch-import", "createdAt": "2026-01-01T00:00:00Z" } })),
+            // The imported notebook carried on from the same device and counter, and used counters 6–9.
+            staging(json!({ "key": "device", "value": { "deviceId": "device-1", "counter": 9, "installationId": inst } })),
+            staging(json!({ "key": "which", "value": "imported" })),
+            json!({ "op": "adopt", "from": "gus-staging-import", "reason": "import" }),
+        ],
+    );
+    assert!(!killed);
+    (replies[8]["ok"]["recovery"].as_str().unwrap().to_string(), inst)
+}
+
+#[test]
+fn a_put_back_killed_at_any_point_never_leaves_the_earlier_notebook_writable_with_its_old_device_and_counter() {
+    for point in [None, Some("put-back:identity"), Some("switch:recorded"), Some("switch:old-moved"), Some("switch:new-moved")] {
+        let dir = temp("put-back");
+        let (recovery, inst) = notebook_with_import_copy(&dir);
+        let (replies, killed) = run(&dir, point, &[open(), json!({ "op": "putBack", "recovery": recovery })]);
+        assert_eq!(killed, point.is_some(), "{point:?}");
+        if point.is_none() {
+            assert!(replies[1]["ok"]["recovery"].as_str().unwrap().starts_with("gus.before-put-back-"));
+        }
+        // Whatever notebook is in place at the next start, it never has the old device with a counter it may have issued.
+        let which = meta(&dir, "which").unwrap();
+        let device = meta(&dir, "device").unwrap();
+        let notebook = meta(&dir, "notebook").unwrap();
+        if point == Some("put-back:identity") {
+            // Ended before the switch: the imported notebook is still in place, unchanged; start-up recovery repeats the put-back.
+            assert_eq!(which, json!("imported"), "{point:?}");
+            assert_eq!(device["counter"], json!(9));
+            let copy = rusqlite::Connection::open(dir.join(&recovery)).unwrap();
+            let d: String = copy.query_row("select json from t_meta where k = 'device'", [], |r| r.get(0)).unwrap();
+            assert!(!d.contains("device-1"), "the copy already carries a fresh, never-used device");
+            let w: String = copy.query_row("select json from t_meta where k = 'which'", [], |r| r.get(0)).unwrap();
+            assert!(w.contains("before the import"), "the copy's records are as they were");
+            assert_eq!(integrity(&dir, &recovery.trim_end_matches(".sqlite").to_string()), "ok");
+        } else {
+            assert_eq!(which, json!("before the import"), "{point:?}: the switch finishes on the next start");
+            assert_ne!(device["deviceId"], json!("device-1"), "{point:?}: a new device identity");
+            assert_eq!(device["counter"], json!(0), "{point:?}");
+            assert_eq!(device["installationId"], json!(inst), "{point:?}: this installation's");
+            assert_eq!(notebook["notebookId"], json!("nb-1"), "{point:?}: the same notebook");
+            assert_eq!(notebook["createdAt"], json!("2026-01-01T00:00:00Z"));
+            assert!(notebook["epoch"] != json!("epoch-old") && notebook["epoch"] != json!("epoch-import"), "{point:?}: a new epoch");
+            // The imported notebook is kept in turn, as it was.
+            let kept: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("gus.before-put-back-") && n.ends_with(".sqlite")).collect();
+            assert_eq!(kept.len(), 1, "{point:?}");
+            let set_aside = rusqlite::Connection::open(dir.join(&kept[0])).unwrap();
+            let d: String = set_aside.query_row("select json from t_meta where k = 'device'", [], |r| r.get(0)).unwrap();
+            assert!(d.contains("device-1") && d.contains("\"counter\":9"), "{point:?}: the set-aside notebook is untouched");
+        }
+        assert_eq!(integrity(&dir, "gus"), "ok", "{point:?}");
+        assert!(!dir.join("switch.json").exists());
+    }
+}
+
 #[test]
 fn the_installation_identity_is_kept_outside_every_database_and_survives_restarts() {
     let dir = temp("identity");
