@@ -183,13 +183,24 @@ export async function ingredientView(db: GusDatabase, ingredientId: string): Pro
   };
 }
 
-/** The From Mep area (GUS_MIGRATION §7): legacy records grouped by table and reason. */
-export async function fromMepView(db: GusDatabase): Promise<{ groups: { table: string; reason: LegacyRecord['reason']; temporary: boolean; records: LegacyRecord[] }[] }> {
+/** A From Mep group: legacy records of one table, reason and planned step. */
+export interface FromMepGroup {
+  table: string;
+  reason: LegacyRecord['reason'];
+  temporary: boolean;
+  /** The step planned to map them (F2-Q3); null when kept permanently or recorded before F2. */
+  plannedFor: string | null;
+  records: LegacyRecord[];
+}
+
+/** The From Mep area (GUS_MIGRATION §7): legacy records grouped by table, reason and planned step. */
+export async function fromMepView(db: GusDatabase): Promise<{ groups: FromMepGroup[] }> {
   const records = live(await db.legacyRecords.toArray()).filter((l) => l.state !== 'archived');
-  const groups = new Map<string, { table: string; reason: LegacyRecord['reason']; temporary: boolean; records: LegacyRecord[] }>();
+  const groups = new Map<string, FromMepGroup>();
   for (const r of records) {
-    const key = `${r.sourceTable}|${r.reason}`;
-    const g = groups.get(key) ?? { table: r.sourceTable, reason: r.reason, temporary: r.temporary, records: [] };
+    const plannedFor = r.plannedFor ?? null;
+    const key = `${r.sourceTable}|${r.reason}|${plannedFor ?? ''}`;
+    const g = groups.get(key) ?? { table: r.sourceTable, reason: r.reason, temporary: r.temporary, plannedFor, records: [] };
     g.records.push(r);
     groups.set(key, g);
   }

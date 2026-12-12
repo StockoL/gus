@@ -8,7 +8,7 @@
 import { useState } from 'preact/hooks';
 import { latestImportReport } from '../../app/migration/importMepBackup';
 import { notebook } from '../../app/notebook';
-import { legacyAsText, REASON_TEXT, setLegacyState } from '../../data/legacy';
+import { keptFor, legacyAsText, REASON_TEXT, setLegacyState } from '../../data/legacy';
 import { fromMepView } from '../../data/library';
 import { reportMarkdown } from '../../data/mepImport/report';
 import { downloadBlob } from '../../platform/files';
@@ -93,7 +93,7 @@ export function FromMepScreen() {
             <details key={`${g.table}-${g.reason}`} class="report-section">
               <summary>
                 {g.table} ({g.records.length}): {REASON_TEXT[g.reason]}
-                {g.temporary ? ', until Gus has this feature' : ''}
+                {`, kept ${keptFor(g)}`}
               </summary>
               <ul role="list" class="flow">
                 {g.records.slice(0, 50).map((r) => (
