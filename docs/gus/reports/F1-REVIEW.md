@@ -48,7 +48,8 @@ Recorded as an **outstanding implementation requirement**, not only a verificati
 ### 2.3 Backup size and compatibility (review §3.3)
 
 **As built**:
-- In the app, backups are written and read only by the core, with the Rust `zip` crate (9.9.0). It writes Zip64 records when an archive needs them (a media file is marked large from 4 GiB) and reads them.
+- In the app, backups are written and read only by the core. The Rust `zip` crate (9.9.0) **writes** them, and writes Zip64 records when an archive needs them.
+- **Correction (the implementation review found this; my statement here was wrong).** The core does **not** read with the `zip` crate. It reads with its own strict parser in `store/src/backup.rs`, which had 32-bit positions (`Entry.position: u32`), took sizes from the 32-bit fields, and ignored the Zip64 end record, its locator and the Zip64 extended field. A backup over 4 GiB, or with more than 65,535 entries, would have been written but refused on restore as "isn't a readable backup". It was fixed in the F1 correction: see F1-CORRECTIVE.md §3.
 - The TypeScript writer and reader are the reference for the format, and are still used only for the Mep import's in-memory pre-migration copy. That reader has **no Zip64**.
 
 **Not verified**: no archive over 4 GiB, or with more than 65,535 entries, has been written and read back on either side. A backup reports success without reading itself back; "Check a saved backup" is a separate step.

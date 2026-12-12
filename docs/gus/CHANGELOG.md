@@ -257,3 +257,11 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Fixed**: the chef can open another window (Ctrl+N, Settings).
 - **Found**: media bytes loaded whole by backup, check and restore (proposed blocker); the sweep ignores recovery copies (latent). Responses: `reports/F1-REVIEW.md`.
 - **Prepared**: the focused manual session (DEVICE_CHECKS section 14).
+
+## F1 correction (12 Dec 2026)
+
+- **Media memory (fixed)**: rows of `blobs` carry metadata only; bytes come from an explicit per-file `getBlob`. Integrity checks read file presence and size from the file system, and when deep hash each file in the core, streamed. Backup, check, restore, cleanup and the Mep import's recovery copy fetch no media bytes (`mediaMemory.test.ts`).
+- **Recovery copies (fixed)**: cleanup counts every database file, `gus.pre-upgrade-…` and `gus.before-restore-…` included, and removes nothing if one can't be read (`cleanup-refused`). Retention policy scheduled in F2 (D163).
+- **Zip64 (fixed)**: the core's reader reads Zip64 records; every backup is read back structurally before it replaces an earlier one or reports success; the in-page reader refuses Zip64 as `too-large`. Real archive of 5.0 GB restored.
+- **Coordination**: Web Locks shown to exclude across an installation's windows; what the core enforces is listed in `reports/F1-CORRECTIVE.md` §4. No new locking.
+- **Decided**: D163. **Report**: `reports/F1-CORRECTIVE.md`. No new dependency.

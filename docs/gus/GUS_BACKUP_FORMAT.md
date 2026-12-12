@@ -115,7 +115,13 @@ Every later slice that adds a table adds it here and to the round-trip test, in 
 
 ## 5. Reading and restoring (what Gus checks)
 
-A backup is restored only into an **empty** database: a staging database (`gus-staging-<run>`, §8.6). Entries are found from the zip's index and read one at a time (`src/data/backup/readZip.ts`): a media file may itself hold zip markers, so a reader can't find where it ends by looking for them. The entries must fill the archive end to end; one that is cut short, or has anything added, is refused. Each entry is checked before the next, and the whole restore stops at the first problem:
+A backup is restored only into an **empty** database: a staging database (`gus-staging-<run>`, §8.6). Entries are found from the zip's index and read one at a time: a media file may itself hold zip markers, so a reader can't find where it ends by looking for them. The entries must fill the archive end to end; one that is cut short, or has anything added, is refused. Each entry is checked before the next, and the whole restore stops at the first problem.
+
+There are two readers with the same rules. The app's is the storage core's (`src-tauri/store/src/backup.rs`). The in-page reader (`src/data/backup/readZip.ts`) is the reference, and is used only for small in-memory backups in tests.
+
+**Large backups (Zip64).** The writer adds Zip64 records when an entry or the archive passes 4 GiB, or when there are more than 65,535 entries; the format is otherwise unchanged, and a backup that needs none has none. The core's reader reads them: the Zip64 end record and its locator, and the Zip64 extended field (sizes and offset) in the index, with 64-bit positions and sizes throughout. It refuses multi-disk archives, Zip64 extensible data, a 32-bit value that disagrees with its Zip64 one, a Zip64 field that doesn't hold exactly the values the entry marks, an index over 512 MB, encryption, and compression other than stored and deflate. Verified with an archive of 5.0 GB holding a 4.6 GB entry, an entry starting past 4 GiB and 66,000 small entries (F1-CORRECTIVE.md §3). The in-page reader refuses any Zip64 archive as `too-large`.
+
+**Read back before it's kept.** After writing `<out>.partial`, the core reads it back with the same parser a restore uses, before it replaces any earlier backup or reports success. This read-back is *structural*: every record of the zip, the manifest, `data.json` against its hash, size and counts, and each media entry's name and size against the manifest. It doesn't hash the media again. *Deep* verification is "Check a saved backup", below: a full restore into a staging database, every file hashed. A backup that can't be read back is removed (`backup-unreadable`), and the earlier one stays.
 
 1. The first entry is `manifest.json`. Its format, format version and schema version are acceptable, and its required fields are present.
 2. `data.json`:
@@ -135,6 +141,7 @@ A backup is restored only into an **empty** database: a staging database (`gus-s
 | Problem code | Meaning |
 | --- | --- |
 | `not-a-backup` | Not a readable zip, or a damaged entry |
+| `too-large` | A Zip64 archive given to the in-page reader (the app restores it through the core) |
 | `missing-manifest`, `unknown-format`, `unsupported-format-version`, `newer-schema` | Not a backup this Gus can read |
 | `missing-data`, `data-hash-mismatch`, `malformed-data`, `count-mismatch` | The records are damaged or don't match the manifest |
 | `media-missing`, `media-hash-mismatch`, `unexpected-file` | Media damaged, missing or unaccounted for |
@@ -157,6 +164,7 @@ so a re-chosen file is reconnected by hash (LITERATURE.md §2.5). Irreplaceable 
 
 - **Writing** holds one file's bytes at a time. On the desk, where File System Access exists, the chunks stream straight to a file. Elsewhere (iOS) they're collected into one Blob for a download.
 - **Reading** holds the zip's index and one entry at a time.
+- **In the app** (the storage core), memory doesn't grow with file sizes: a 5.0 GB backup with a 4.6 GB entry peaked at 6 MB to write and read back, and 4 MB to restore. It grows with the number of entries and records (rows, manifest, index): 66,000 entries took 441 MB to write and 221 MB to restore (F1-CORRECTIVE.md §5).
 - Desk measurements are in `feasibility/BACKUP_STREAMING.md`. Device measurements (V-9) are on the device checklist (`DEVICE_CHECKS.md`).
 
 ## 8. Reading a backup without Gus

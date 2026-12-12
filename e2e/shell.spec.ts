@@ -83,6 +83,30 @@ test.describe('the shell', () => {
     for (const label of labels.filter((l) => l !== 'main')) await invoke(page, 'test_close_window', { label });
     await expect.poll(() => invoke<string[]>(page, 'plugin:window|get_all_windows')).toEqual(['main']);
   });
+
+  test('the notebook lock held in one window excludes the other windows (Web Locks are shared, not page-local)', async ({ page, context }) => {
+    test.skip((page.viewportSize()?.width ?? 0) !== 1400, 'once is enough');
+    await openApp(page, '/settings');
+    const [second] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Control+N')]);
+    await second.waitForFunction(() => '__TAURI_INTERNALS__' in window);
+    const name = 'gus.notebook-write'; // platform/locks.ts: STORAGE_PREFIX + 'notebook-write'
+    // Each window has the real Web Locks API, so the page-local fallback is never used in the app.
+    expect(await page.evaluate(() => typeof navigator.locks?.request)).toBe('function');
+    expect(await second.evaluate(() => typeof navigator.locks?.request)).toBe('function');
+    // The first window takes the lock and keeps it.
+    await page.evaluate(
+      (name) =>
+        new Promise<void>((held) => {
+          void navigator.locks.request(name, () => new Promise<void>((release) => ((window as unknown as { release: () => void }).release = release, held())));
+        }),
+      name,
+    );
+    const free = (name: string) => navigator.locks.request(name, { ifAvailable: true }, (lock) => lock !== null);
+    expect(await second.evaluate(free, name), 'held by the other window').toBe(false);
+    await page.evaluate(() => (window as unknown as { release: () => void }).release());
+    expect(await second.evaluate(free, name), 'free once released').toBe(true);
+    for (const label of (await invoke<string[]>(page, 'plugin:window|get_all_windows')).filter((l) => l !== 'main')) await invoke(page, 'test_close_window', { label });
+  });
 });
 
 test.describe('security policy', () => {
