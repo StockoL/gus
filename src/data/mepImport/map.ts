@@ -70,10 +70,17 @@ export interface LegacyRow extends Stampable {
   sourceTable: string;
   sourceId: string | null;
   reason: 'unexpected-table' | 'unmapped-field' | 'orphan' | 'superseded-setting' | 'no-equivalent';
-  /** True when a later step is planned to map it (`plannedFor`); false for permanent legacy. */
+  /** True when a later step is planned to map it (`plannedFor` is a release); false otherwise. */
   temporary: boolean;
-  /** The step planned to map it (F2-Q3); null for permanent legacy. */
-  plannedFor: Release | null;
+  /**
+   * What's decided about it (F2-Q3; W4 review):
+   * - a release: the step planned to map it;
+   * - `unclassified`: material the register doesn't know (an unexpected table,
+   *   field or setting key). Kept whole; nothing is decided about it yet;
+   * - null: deliberately permanent legacy (the register says so), or an orphan
+   *   kept as it was because what it pointed at isn't there.
+   */
+  plannedFor: LegacyPlan | null;
   /** Its references, resolved to Gus records where their targets were mapped. */
   links: LegacyLink[];
   data: unknown;
@@ -82,6 +89,9 @@ export interface LegacyRow extends Stampable {
   state: 'unreviewed';
   resolution: string;
 }
+
+/** A legacy row's plan: a release, or not yet classified (unexpected material). */
+export type LegacyPlan = Release | 'unclassified';
 
 export interface ImportMapRow extends Stampable {
   mepTable: string;
@@ -187,6 +197,8 @@ export interface MappingSummary {
   temporaryLegacy: Record<string, number>;
   /** Temporary legacy rows by the step planned to map them, then Mep table (F2-Q3). */
   plannedLegacy: Partial<Record<Release, Record<string, number>>>;
+  /** Unexpected material (not in the register) kept whole, by Mep table: nothing is decided about it yet. */
+  unclassifiedLegacy: Record<string, number>;
   /** Each output's restriction against its Mep row's, checked as it was made (§6). */
   restrictions: RestrictionCheck;
   /** Per Mep table and field (settings: per key rule), how many rows held it, by treatment (register.ts). */
@@ -216,6 +228,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   const created: Record<string, number> = {};
   const temporaryLegacy: Record<string, number> = {};
   const plannedLegacy: MappingSummary['plannedLegacy'] = {};
+  const unclassifiedLegacy: Record<string, number> = {};
   const restrictions: RestrictionCheck = { looser: [], tightened: [] };
   const compare = (what: string, mep: Restriction, gus: Restriction) => {
     if (!isAtLeastAsStrict(gus, mep)) restrictions.looser.push({ what, mep, gus });
@@ -260,7 +273,8 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
     legacyOut.push(row);
     created.legacyRecords = (created.legacyRecords ?? 0) + 1;
     if (row.temporary) temporaryLegacy[row.sourceTable] = (temporaryLegacy[row.sourceTable] ?? 0) + 1;
-    if (row.plannedFor) {
+    if (row.plannedFor === 'unclassified') unclassifiedLegacy[row.sourceTable] = (unclassifiedLegacy[row.sourceTable] ?? 0) + 1;
+    else if (row.plannedFor) {
       const byTable = (plannedLegacy[row.plannedFor] ??= {});
       byTable[row.sourceTable] = (byTable[row.sourceTable] ?? 0) + 1;
     }
@@ -297,10 +311,12 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   const keepUnplaced = async (table: string, row: MepRow, related: LegacyRow['related'], restriction: Restriction, skip: readonly string[] = []) => {
     countFields(table, row);
     const placed = placedFields(table);
-    const groups = new Map<Release | null, Record<string, unknown>>();
+    const groups = new Map<LegacyPlan | null, Record<string, unknown>>();
     for (const [name, value] of Object.entries(row)) {
       if (placed.has(name) || skip.includes(name) || isEmpty(value)) continue;
-      const release = REGISTER[table]?.fields[name]?.release ?? null;
+      // A field the register names keeps its decision (a release, or permanent); one it doesn't know is unclassified.
+      const entry = REGISTER[table]?.fields[name];
+      const release = entry ? (entry.release ?? null) : 'unclassified';
       groups.set(release, { ...(groups.get(release) ?? {}), [name]: value });
     }
     for (const [release, data] of groups) await keep(legacyRow(table, String(row.id), 'unmapped-field', release, data, related, restriction, [], `|${release ?? 'kept'}`));
@@ -709,10 +725,10 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
       await keep(legacyRow('settings', key, 'superseded-setting', null, s, null, 'workplace'));
       count('settings', 'legacy');
     } else {
-      // Kept until its feature (scale.<id>, portions.<id>, sectionList.<id>, label.initials, backup), or permanent (tidy.kept, unexpected keys).
-      const release = entry?.release ?? null;
+      // Kept until its feature (scale.<id>, portions.<id>, sectionList.<id>, label.initials, backup), permanent (tidy.kept), or unclassified (a key the register doesn't know).
+      const release = entry ? (entry.release ?? null) : 'unclassified';
       await keep(legacyRow('settings', key, entry ? 'superseded-setting' : 'unmapped-field', release, s, null, 'unknown'));
-      count('settings', release ? 'temporary-legacy' : 'legacy');
+      count('settings', release && release !== 'unclassified' ? 'temporary-legacy' : 'legacy');
     }
   });
   if (omittedKeys.size) review.informational.push(`Mep interface and app-state settings left out on purpose: ${[...omittedKeys].sort().join(', ')}.`);
@@ -775,7 +791,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   }
   for (const table of source.unexpectedTables) {
     await each(table, async (row) => {
-      const kept = legacyRow(table, typeof row.id === 'string' ? row.id : null, 'unexpected-table', null, row, null, 'unknown');
+      const kept = legacyRow(table, typeof row.id === 'string' ? row.id : null, 'unexpected-table', 'unclassified', row, null, 'unknown');
       await keep(kept);
       if (kept.sourceId) await mapEntry(table, kept.sourceId, 'legacyRecords', kept.id);
       count(table, 'legacy');
@@ -796,11 +812,11 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   for (const table of [...out.keys()]) await flushTable(table);
   await flushLegacy();
   await flushMap();
-  return { media, accounting, place, review, created, temporaryLegacy, plannedLegacy, restrictions, fields };
+  return { media, accounting, place, review, created, temporaryLegacy, plannedLegacy, unclassifiedLegacy, restrictions, fields };
 
-  function legacyRow(sourceTable: string, sourceId: string | null, reason: LegacyRow['reason'], plannedFor: Release | null, data: unknown, related: LegacyRow['related'], restriction: Restriction, links: LegacyLink[] = [], idSuffix = ''): LegacyRow {
+  function legacyRow(sourceTable: string, sourceId: string | null, reason: LegacyRow['reason'], plannedFor: LegacyPlan | null, data: unknown, related: LegacyRow['related'], restriction: Restriction, links: LegacyLink[] = [], idSuffix = ''): LegacyRow {
     // A legacy record is never looser than the row it came from (§6): unknown at the least, unless known personal.
     // Without an id, its identity comes from its content, canonically (the same whichever reader parsed it).
-    return { id: importedId(`legacy:${sourceTable}:${reason}`, (sourceId ?? canonicalJson(data).slice(0, 200)) + idSuffix), sourceTable, sourceId, reason, temporary: plannedFor !== null, plannedFor, links, data, related, restriction, state: 'unreviewed', resolution: '' };
+    return { id: importedId(`legacy:${sourceTable}:${reason}`, (sourceId ?? canonicalJson(data).slice(0, 200)) + idSuffix), sourceTable, sourceId, reason, temporary: plannedFor !== null && plannedFor !== 'unclassified', plannedFor, links, data, related, restriction, state: 'unreviewed', resolution: '' };
   }
 }

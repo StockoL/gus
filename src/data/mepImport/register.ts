@@ -302,6 +302,7 @@ export function registerMarkdown(): string {
   lines.push('<!-- Generated from src/data/mepImport/register.ts by register.test.ts (GUS_WRITE_REGISTER=1). Edit the register, not this section. -->', '');
   lines.push(`Mep v14 has ${tables.length} tables: ${mapped.length} mapped (settings by key), ${legacy.length} kept whole as legacy until a named step. Every field of each has one treatment; a test fails if a fixture holds a table, field or settings key not listed here.`, '');
   lines.push('Treatments: **mapped**; **uncertain** (mapped with its limits recorded); **legacy** (kept as Mep held it, linked to the Gus record); **relation** (a reference in a table kept whole: kept, and resolved to the Gus record where the target was mapped); **omitted** (with the reason).', '');
+  lines.push('Planned: the step planned to map it; **undecided** (where it belongs is still to be decided); **permanent** (a decision recorded here to keep it only as Mep held it). Anything this register doesn’t name (a table, a field or a settings key) is kept whole as **unclassified**: Gus didn’t expect it, and nothing is decided about it until it is reviewed. Unclassified material is never treated as permanent.', '');
   lines.push('#### Tables', '', '| Mep table | Gus | Kind | Planned | Rows |', '| --- | --- | --- | --- | --- |');
   for (const [name, t] of tables) lines.push(`| \`${name}\` | ${cell(t.to)} | ${t.kind === 'mapped' ? 'mapped' : 'legacy'} | ${t.kind === 'legacy' ? (t.release ?? 'permanent') : '—'} | ${cell(t.rows)} |`);
   lines.push('', '#### Fields', '');
@@ -313,6 +314,6 @@ export function registerMarkdown(): string {
   }
   lines.push('#### Settings keys', '', '| Key | Treatment | Gus | Planned |', '| --- | --- | --- | --- |');
   for (const s of SETTINGS) lines.push(`| \`${s.key}\` | ${s.treatment} | ${cell(s.to)} | ${s.treatment === 'legacy' ? (s.release ?? 'permanent') : '—'} |`);
-  lines.push('| anything else | legacy | kept as an unexpected setting | permanent |', '');
+  lines.push('| anything else | legacy | kept whole as an unexpected setting | unclassified |', '');
   return lines.join('\n');
 }

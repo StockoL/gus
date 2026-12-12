@@ -241,6 +241,7 @@ interface LegacyRecord {
   - **Essential culinary and operational records must work in ordinary Gus functions before release.**
   - During reconstruction, legacy can be temporary while a feature is still unbuilt, as long as each rehearsal names it (§11).
 - **Completeness check.** Every field in the backup is compared against the mapping specification, so unexpected fields can't vanish.
+- **Planned, permanent and unclassified are kept apart** (F2 W4 review). Each legacy record carries `plannedFor`: the step planned to map it, `undecided`, null for deliberately permanent legacy (a decision the register records) or an orphan, or `unclassified` for anything the register doesn't name (an unexpected table, field or settings key). Unclassified material is kept whole, reported under "Not yet classified", and described as "kept until it's reviewed"; it is never described or counted as a decision not to map it.
 
 ### 7.1 Migration register
 
@@ -249,6 +250,8 @@ interface LegacyRecord {
 Mep v14 has 43 tables: 17 mapped (settings by key), 26 kept whole as legacy until a named step. Every field of each has one treatment; a test fails if a fixture holds a table, field or settings key not listed here.
 
 Treatments: **mapped**; **uncertain** (mapped with its limits recorded); **legacy** (kept as Mep held it, linked to the Gus record); **relation** (a reference in a table kept whole: kept, and resolved to the Gus record where the target was mapped); **omitted** (with the reason).
+
+Planned: the step planned to map it; **undecided** (where it belongs is still to be decided); **permanent** (a decision recorded here to keep it only as Mep held it). Anything this register doesn’t name (a table, a field or a settings key) is kept whole as **unclassified**: Gus didn’t expect it, and nothing is decided about it until it is reviewed. Unclassified material is never treated as permanent.
 
 #### Tables
 
@@ -893,7 +896,7 @@ Treatments: **mapped**; **uncertain** (mapped with its limits recorded); **legac
 | `firstRun.completedAt` | omitted | Mep first-run state | — |
 | `equipment-bench-added` | omitted | Mep’s own seeding marker | — |
 | `techniques-seeded` | omitted | Mep’s own seeding marker | — |
-| anything else | legacy | kept as an unexpected setting | permanent |
+| anything else | legacy | kept whole as an unexpected setting | unclassified |
 
 
 ## 8. Import integrity and recovery (directive §45–46)

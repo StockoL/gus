@@ -39,6 +39,8 @@ export interface ImportReport {
   temporaryLegacy: { table: string; rows: number }[];
   /** The same rows by the step planned to map them (F2-Q3), in step order. */
   plannedLegacy: { release: string; table: string; rows: number }[];
+  /** Unexpected material kept whole, by Mep table: not yet classified, nothing decided about it. */
+  unclassifiedLegacy: { table: string; rows: number }[];
   /** Per Mep table and field, how many rows held it, by register treatment (F2 W4.1; §7.1). */
   fields: MappingSummary['fields'];
   review: {
@@ -77,6 +79,7 @@ export function buildReport(runId: string, backup: ReportSource, summary: Mappin
     integrity: check.integrity,
     transformations: backup.transformations,
     temporaryLegacy: temporary.map(([table, rows]) => ({ table, rows })).sort((a, b) => a.table.localeCompare(b.table)),
+    unclassifiedLegacy: Object.entries(summary.unclassifiedLegacy ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([table, rows]) => ({ table, rows })),
     plannedLegacy: RELEASE_ORDER.flatMap((release) => Object.entries(summary.plannedLegacy[release] ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([table, rows]) => ({ release, table, rows }))),
     fields: summary.fields,
     review: {
@@ -98,6 +101,9 @@ export function buildReport(runId: string, backup: ReportSource, summary: Mappin
           const tables = Object.entries(summary.plannedLegacy[release]!).sort(([a], [b]) => a.localeCompare(b)).map(([t, n]) => `${t} (${n})`);
           return `Kept for later, until ${release === 'undecided' ? 'a decision is made' : release}: ${tables.join(', ')}. Gus keeps these as they were until the part of Gus that uses them is built.`;
         }),
+        ...(Object.keys(summary.unclassifiedLegacy ?? {}).length
+          ? [`Not yet classified: ${Object.entries(summary.unclassifiedLegacy).sort(([a], [b]) => a.localeCompare(b)).map(([t, n]) => `${t} (${n})`).join(', ')}. Gus didn’t expect these; it keeps them whole, and nothing has been decided about them yet.`]
+          : []),
       ],
     },
     place: summary.place,

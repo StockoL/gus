@@ -24,11 +24,19 @@ export function legacyAsText(record: LegacyRecord): string {
   return lines.join('\n');
 }
 
-/** How long a legacy record is kept as it is: the step planned to use it, or for good. */
-export function keptFor(record: Pick<LegacyRecord, 'temporary' | 'plannedFor'>): string {
+/**
+ * How long a legacy record is kept as it is: until the step planned to use
+ * it, until it's reviewed (material Gus didn't expect: nothing is decided
+ * about it), as it was (an orphan), or for good (a decision the migration
+ * register records). Unexpected material is never described as permanent.
+ */
+export function keptFor(record: Pick<LegacyRecord, 'temporary' | 'plannedFor'> & Partial<Pick<LegacyRecord, 'reason'>>): string {
+  if (record.plannedFor === 'unclassified' || record.reason === 'unexpected-table') return 'until it’s reviewed: Gus didn’t expect it, and nothing has been decided about it yet';
   if (record.plannedFor === 'undecided') return 'until it’s decided where it belongs in Gus';
   if (record.plannedFor) return `until Gus has this feature (planned: ${record.plannedFor})`;
-  return record.temporary ? 'until Gus has this feature' : 'for good: Gus has no plan to use it';
+  if (record.temporary) return 'until Gus has this feature';
+  if (record.reason === 'orphan') return 'as it was, for review: what it pointed at isn’t there';
+  return 'for good: Gus has decided to keep it only as it was';
 }
 
 const LINK_TEXT: Record<string, string> = { 'no kitchen': 'no kitchen', 'not in the backup': 'not in the backup' };
