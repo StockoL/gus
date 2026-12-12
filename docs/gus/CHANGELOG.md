@@ -250,3 +250,10 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
   - `jni`, `libc` (Android only): the boot count and boot-time clock;
   - `windows-core` (Windows only): showing the "stopped" page after repeated renderer failures.
 - **Report**: `reports/F1.md`, for independent review before F2.
+
+## F1 review response (12 Dec 2026)
+
+- **Decided**: F1 provisionally accepted; its seven implementation decisions approved with qualifications (D161); the verification schedule amended, nothing deferred passed (D162).
+- **Fixed**: the chef can open another window (Ctrl+N, Settings).
+- **Found**: media bytes loaded whole by backup, check and restore (proposed blocker); the sweep ignores recovery copies (latent). Responses: `reports/F1-REVIEW.md`.
+- **Prepared**: the focused manual session (DEVICE_CHECKS section 14).

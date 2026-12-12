@@ -611,3 +611,51 @@ Use the **test installation** ("Gus Test", `io.github.stockol.notebook.test`, in
 | G-7 | Production installation side by side with the test one | Production builds must not be launched in this phase (L-1, no production deployment) | Deferred: not to run until authorised |
 
 **Status at 12 Dec 2026**: not run. Automated equivalents run hidden (e2e/lifecycle.spec.ts, shell.spec.ts, isolation.spec.ts, install.spec.ts); they aren't foreground or device evidence. Simulated phone and tablet viewports in those runs, including their scrollbars, aren't mobile-device evidence either.
+
+## 14. F1 focused acceptance session on Windows (F1-16, G-1, G-2; D161)
+
+**About 25 minutes**, at the desk, in front of the screen. This is the one session where Gus's windows are meant to appear and take the focus. Synthetic data only: type the recipe below, nothing real. Write down anything that surprises you, even if it isn't on the list.
+
+**Builds** (recorded test installers, in `Downloads\Gus-F1-session\`):
+
+| Installer | Version | Revision | sha256 |
+| --- | --- | --- | --- |
+| A: `Gus-Test_0.1.0_x64-setup.exe` | 0.1.0 | {{A_REV}} | {{A_SHA}} |
+| B: `Gus-Test_0.1.1_x64-setup.exe` | 0.1.1 | {{B_REV}} | {{B_SHA}} |
+
+They install "Gus Test" for you only, into `%LOCALAPPDATA%\Gus Test`, with its notebook in `%LOCALAPPDATA%\io.github.stockol.notebook.test`. That folder has been cleared for the session (the earlier automated test data was moved, not deleted, to `io.github.stockol.notebook.test.kept-20261212`). Neither installer is signed: Windows SmartScreen will say "Windows protected your PC". Choose **More info → Run anyway**.
+
+**The recipe to type** (synthetic):
+
+```
+50ml white wine vinegar
+50ml dry white wine
+2 large shallots, finely chopped
+1 tbsp double cream
+200g salted butter, cubed and left to soften
+salt and white pepper, to taste
+```
+
+| # | Do | Expect | Covers |
+| --- | --- | --- | --- |
+| 1 | Run installer **A**. Then open **Gus Test** from the Start menu | It installs without questions about other users; Gus Test opens on Today | Install |
+| 2 | **Before touching anything else**, press **Tab** once. Then press **Enter**, then **Tab** again | The first Tab shows "Skip to content" with a clearly visible focus ring. Enter jumps past the sidebar: the next Tab lands on something in the page's content, not in the sidebar | G-1 |
+| 3 | Settings → About this build | "Gus Test", version 0.1.0, built from revision A's commit, test build | Right build |
+| 4 | Library → **New preparation…** → name it *Session beurre blanc* → answer the one question → **Create and edit**. Type the recipe into "Add ingredient", pressing Enter after each line, without waiting | Every line is there as typed; "Saved" appears | F1-16: write |
+| 5 | Press **Ctrl+N** | A second Gus window opens | F1-16, G-2 |
+| 6 | In the **second** window: Library → *Session beurre blanc*, then Edit, and add `1 tsp chives, chopped` | It shows the same recipe; the chives line saves. Within a moment the **first** window shows the chives line too, without reloading | F1-16: two windows |
+| 7 | Click back and forth between the two windows, then use **Alt+Tab**. In each, type a letter into a search box or an empty "Add ingredient" (then delete it) | The window you click or Alt+Tab to comes to the front and receives your keys; the other doesn't. Each keeps its own page and scroll position | G-2 |
+| 8 | Close the second window (its ×), then the first | Both close promptly; no Gus Test is left in the taskbar | F1-16: close |
+| 9 | Run installer **B** over it (it may ask to reinstall or update: accept). Open Gus Test again | Settings → About: version 0.1.1, revision B. *Session beurre blanc* is there with all seven lines, including the chives | F1-16: update, reopen |
+| 10 | Settings → **Back up now** → save as `session-backup.zip` in `Downloads\Gus-F1-session\`. Then **Check a saved backup** → choose that file | "Backup saved as session-backup.zip in … s", then "session-backup.zip is complete and can be restored" | F1-16: back up |
+| 11 | Add one more line to the recipe: `AFTER THE BACKUP` | It saves | Sets up the restore |
+| 12 | Press Ctrl+N for a second window. In the first: Settings → **Restore from a backup** → **Choose backup and restore** | Refused: "Close Gus's other windows first…". Nothing changes | Restore safeguard |
+| 13 | Close the second window. Again: Restore from a backup → Choose backup and restore → `session-backup.zip` | Gus starts again and says "Restored from session-backup.zip: … The notebook as it was before is kept…". The recipe has the chives line and **not** `AFTER THE BACKUP` | F1-16: restore |
+| 14 | **Free use, about 5 minutes.** Move around the Library, write or edit another short recipe of your own invention, open another window, close Gus and open it again | Whatever you notice: speed, focus, anything that felt wrong or right | Experience |
+| 15 | Close Gus Test. **Don't uninstall yet** | | |
+
+**Afterwards**: tell me each step's result (pass, fail, or what happened instead) and anything else you noticed. I'll then read the session notebook and the backup, and compare them with what you report (F1-16), before anything is removed.
+
+**Clean-up** (after the comparison, not before): Settings → Apps → Installed apps → *Gus Test* → Uninstall (or run `%LOCALAPPDATA%\Gus Test\uninstall.exe`). I then remove the session notebook, with your OK, and put the earlier test data back where it was.
+
+**Status at 12 Dec 2026**: not run.

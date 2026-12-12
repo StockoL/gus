@@ -238,6 +238,8 @@ The kind of evidence is named for each criterion. Emulator results are never cou
 
 **Not part of F1's acceptance**: any physical Android criterion (D158). These stay listed as outstanding, never as passed.
 
+**Amended after review (12 Dec 2026, D161, D162)**: F1 is provisionally accepted, subject to the focused manual Windows session (F1-16, G-1, G-2: `DEVICE_CHECKS.md` §14) and the review findings (`reports/F1-REVIEW.md`). The foreground checks G-3 to G-7, production Android signing, physical Android, sustained service reliability and W11.4 have the verification points in D162. They don’t block F2 and stay outstanding until verified.
+
 ## 8. Requirements transferred from C2.1
 
 | From | Requirement | Step | Release |
