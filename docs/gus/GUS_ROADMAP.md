@@ -241,8 +241,8 @@ Provisionally before S3, because capture, notifications and timers are where nat
 | Step | Content | Slices reused | Depends on | Release |
 | --- | --- | --- | --- | --- |
 | F0 | Technology selection and authorisation (separate process). **Done: Tauri, D157 (11 Dec 2026)** | | | |
-| F1 | Native foundation, update path, build provenance. **Plan: `F1_PLAN.md`** | S0 | F0 | Notebook |
-| F2 | Library and migration with the legacy area; menus; search | S1, S2, S4 (search) | F1 | Notebook |
+| F1 | Native foundation, update path, build provenance. **Plan: `F1_PLAN.md`. Accepted at phase level, D165** | S0 | F0 | Notebook |
+| F2 | Library and migration with the legacy area; menus; search. **Plan: `F2_PLAN.md` (proposed, for review)** | S1, S2, S4 (search) | F1 | Notebook |
 | F3 | Capture and evidence | S3 | F2 | Notebook |
 | F9 | Checked transfer of editing authority; *feasibility investigated during F1–F2, to reduce release risk* | S9 (in part) | F2 | Notebook |
 | — | **Notebook release**: verification, acceptance, adoption | S10 | F1–F3, F9 | |

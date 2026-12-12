@@ -278,3 +278,9 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Manual session**: resumed with 0.1.4 and 0.1.5; every check passed; the paste freeze didn't recur (unreproduced, retained). Install, paste, two windows, update and reopening independently corroborated by the saved data; backup, check, restore and free exploration user-confirmed without retained evidence. F1-16 met with that qualification (D164).
 - **Design finding** (non-blocking): fluid layout foundations, for F2 planning with the Library.
 - **Report**: `reports/F1-COMPLETION.md`, for independent review before F2.
+
+## F1 accepted; F2 planned (12 Dec 2026)
+
+- **Decided**: F1 accepted at phase level with its qualifications; obligations carried forward; F2 planning authorised (D165).
+- **Proposed**: `F2_PLAN.md`, for review before implementation: Library completeness (menus, editing, archive), search, migration accounting and native bounded import, recovery-copy retention, fluid layout foundations, desktop input and accessibility. Estimate about 3.4–5.1 units.
+- **Found**: F1's planned F9 feasibility note wasn't written; scheduled first in F2.
