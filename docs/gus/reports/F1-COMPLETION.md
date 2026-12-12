@@ -1,11 +1,11 @@
 # F1 final completion report
 
-**12 Dec 2026.** For independent review before F2. It closes F1 after the manual acceptance session and brings together `reports/F1.md` (completion), `F1-REVIEW.md` (review responses), `F1-CORRECTIVE.md` (correction) and `F1-PASTE.md` (the paste defect). Nothing in F2 has been started. Nothing has been pushed, launched in production or migrated.
+**12 Dec 2026, updated after Louis's confirmation (D164).** For independent review before F2. It closes F1 after the manual acceptance session and brings together `reports/F1.md` (completion), `F1-REVIEW.md` (review responses), `F1-CORRECTIVE.md` (correction) and `F1-PASTE.md` (the paste defect). Nothing in F2 has been started. Nothing has been pushed, launched in production or migrated.
 
 ## 1. Summary
 
 - **Implementation**: complete on Windows, with the correction (D163) and the paste correction. Android is built and tested on the emulator only (D158).
-- **Manual session (F1-16, G-1, G-2)**: Louis reports every check performed as passed. Compared with the saved data (as F1_PLAN §8 requires), installation, the paste, two windows, the update in place and reopening are **corroborated**. **Backup, its check, the restore and the free-use recipe left no trace** in the test installation or on any drive, so they are **not yet corroborated** (§3.2). This needs Louis's account before F1-16 is recorded as fully met.
+- **Manual session (F1-16, G-1, G-2)**: **F1-16 met, with an evidential qualification.** Every check passed. Installation, the paste, two windows, the update in place and reopening are **independently corroborated** by the saved data (as F1_PLAN §8 requires). **Backup, its check, the restore and free exploration are user-confirmed passes**: Louis confirms they were completed successfully, but no supporting artefact was retained, and they are **not independently verified** (§3.2). Repeating them was judged not proportionate, given the automated backup and restore coverage.
 - **Unreproduced incident**: the multiline paste freeze of the first attempt. It didn't recur and stays a qualification (§5).
 - **Design finding** (non-blocking): the responsive layout needs fluid foundations; scheduled for F2 planning (§7).
 - **Deferred**: foreground checks G-3 to G-7, physical Android, production Android signing, sustained service reliability, W11.4 (D162). None is passed.
@@ -39,14 +39,14 @@ From `reports/F1.md` §2, with the correction and the session.
 | F1-10, F1-19 | Durable jobs | Met on Windows; W11.4 (Android background work) not measured |
 | F1-11 | Update in place | Met on Windows (now also by Louis, recorded installers) and the emulator; physical W8.2 outstanding |
 | F1-12 | Separate installations side by side | Partial: production side by side not run (G-7); development beside test on Windows (G-6) not run |
-| **F1-16** | **Louis's manual check on Windows** | **Met for every step the saved data can confirm; backup, check, restore and free use reported passed but not corroborated (§3.2)** |
+| **F1-16** | **Louis's manual check on Windows** | **Met, with an evidential qualification**: installation, paste, two windows, update and reopening independently corroborated; backup, check, restore and free exploration user-confirmed, without retained evidence (§3.2) |
 
 ### 3.1 The session
 
 Two attempts on 12 Dec 2026, recorded test installers, synthetic recipe (DEVICE_CHECKS §14):
 
 1. **0.1.2 (`31749b7`)**: installation, G-1 and build identity passed; ordinary entry satisfactory; the multiline paste saved everything but the window flickered and stopped responding. Suspended (`F1-PASTE.md`).
-2. **Resumed with 0.1.4 (`dca0a55`) and 0.1.5 (`05fb624`)**, which include the correction of the paste display defect: Louis reports every remaining check as passed, including the genuine paste and continued responsiveness, two windows, cross-window refresh, activation, update in place, backup creation, check and restore, and free exploration.
+2. **Resumed with 0.1.4 (`dca0a55`) and 0.1.5 (`05fb624`)**, which include the correction of the paste display defect: every remaining check passed, including the genuine paste and continued responsiveness, two windows, cross-window refresh, activation, update in place, backup creation, check and restore, and free exploration. No further manual testing was requested.
 
 ### 3.2 Comparison with the saved data
 
@@ -59,11 +59,13 @@ The test installation was copied before anything was read (`F:\gus-06b\evidence\
 | Second window adds chives | The chives line saved (last save 11:20:42) | Corroborated; the refresh itself is an observation |
 | Update to B | `uninstall.exe` rewritten 11:22:06; Windows lists Gus Test 0.1.5. Installation identity unchanged (`5bc6410d…`, created 11:17:29, the same id in the device record); notebook and recipe kept. The installed `gus.exe` equals B's built program except for Tauri's three-byte bundle-type marker (`UNK` → `NSS`), which the record's hash predates | Corroborated |
 | Reopen after update | Gus Test 0.1.5 running from 11:27:06 to about 11:33, opened on that notebook | Corroborated |
-| **Back up, check** | No `session-backup.zip` in `Downloads\Gus-F1-session\`, and no zip of any name written after 11:15 on drives C, D, E or F | **Not corroborated** |
-| **`AFTER THE BACKUP`, restore** | The line isn't in the notebook. A completed restore always leaves `gus.before-restore-<time>.sqlite` beside the notebook (nothing in F1 removes it); there is none. The notebook file was last written at 11:21:29, before the update, and not after | **Not corroborated**: the evidence says no restore completed in this installation |
-| **Free use** | No other recipe, ingredient or draft change after 11:20:42. Reading and opening windows leave no trace; writing a recipe would | **Not corroborated** for writing; consistent for reading |
+| **Back up, check** | No `session-backup.zip` in `Downloads\Gus-F1-session\`, and no zip of any name written after 11:15 on drives C, D, E or F | **User-confirmed pass; no retained evidence** |
+| **`AFTER THE BACKUP`, restore** | The line isn't in the notebook. No `gus.before-restore-<time>.sqlite` beside the notebook; the notebook file was last written at 11:21:29 | **User-confirmed pass; no retained evidence** (see below) |
+| **Free exploration** | No other recipe, ingredient or draft change after 11:20:42 | **User-confirmed pass; no retained evidence** |
 
-Possible explanations, none assumed: the backup was saved somewhere I didn't search and the restore was done elsewhere, or steps 10 to 13 were done in another way, or not completed. **Louis's account is needed.** If they weren't completed, repeating steps 10 to 13 on the kept installation takes about five minutes and is the only check this report needs from the session. Automated evidence for backup, check and restore is unaffected (F1-6, `e2e/backup.spec.ts`).
+**Decision** (Louis and the independent reviewer, 12 Dec 2026): Louis confirms that backup, verification, restoration and free exploration were completed successfully but didn't retain the supporting evidence. They are accepted as **user-confirmed manual passes**, distinct from the independently corroborated checks above. Repeating the session was judged not proportionate, given the automated backup and restore coverage, the successful manual experience and the corroborated installation, persistence and update checks. F1-16 is recorded as met with this qualification.
+
+**Recorded, not resolved**: a restore completed in this installation's folder leaves its recovery copy there. Nothing in Gus removes one: cleanup never deletes database files, and the core refuses to drop a database whose name isn't a staging name, which `gus.before-restore-…` isn't. The kept installation holds none, and its notebook file shows no write after 11:21:29. The artefacts therefore don't show a restore in this installation; the discrepancy is left unexplained and wasn't investigated further. The behaviour itself is covered automatically: `e2e/backup.spec.ts` restores through the interface and checks that exactly one recovery copy is kept (passed in the full run of 12 Dec), and `store/tests/kill.rs` and `store.rs` check the copy across interruptions and cleanup.
 
 ## 4. Corrections since the first report
 
@@ -104,7 +106,6 @@ Before **permanent adoption** (Windows):
 - G-6 and G-7 (production side by side, under Louis's authorisation).
 - Recovery-copy retention policy (D163).
 - Build records hashing the program as installed.
-- The backup and restore steps of F1-16 corroborated (§3.2).
 
 Before **real Mep migration**: Mep import without holding the export whole; files added natively, not through the page (D163).
 
@@ -121,4 +122,4 @@ Before **professional service use**: sustained physical service reliability (D16
 
 ## 10. Commits since the corrective report
 
-`d8a25a9` paste display fix and journeys; `dca0a55`, `05fb624` versions 0.1.4 and 0.1.5; `2dcf40e` paste report and session resumption; this report and the F2 schedule entries (F1_PLAN §8). No storage schema, backup format or dependency change.
+`d8a25a9` paste display fix and journeys; `dca0a55`, `05fb624` versions 0.1.4 and 0.1.5; `2dcf40e` paste report and session resumption; `2faba13` this report's first version and the F2 schedule entries (F1_PLAN §8); then this version and D164. No storage schema, backup format or dependency change.
