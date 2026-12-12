@@ -97,6 +97,17 @@ describe('backups through the storage core, against the TypeScript reference (W5
     expect(await canonical(target)).toBe(await canonical(source));
   });
 
+  it('Zip64 records, as a backup over 4 GiB has, restore through the core; the in-page reader refuses them as too large', async () => {
+    const source = await notebook();
+    const path = file();
+    const manifest = await writeBackupFile(source, path, { appVersion: 'test', forceZip64: true });
+    expect(manifest).not.toHaveProperty('readBack');
+    const target = track(await emptyDatabase());
+    expect((await restoreBackupFile(target, path)).mediaRestored).toBe(2);
+    expect(await canonical(target)).toBe(await canonical(source));
+    await expect(restoreBackup(track(await emptyDatabase()), new Uint8Array(readFileSync(path)))).rejects.toMatchObject({ problem: 'too-large' });
+  });
+
   it('a new epoch when asked; never the backup’s device identity', async () => {
     const source = await notebook();
     const path = file();

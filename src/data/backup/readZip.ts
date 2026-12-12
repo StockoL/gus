@@ -11,6 +11,10 @@
  * Nothing can hide between them. Positions are added up rather than read from
  * the index, where they wrap round after 4 GB.
  *
+ * This reader holds the whole backup in the web view, so it reads only small
+ * ones: an archive with Zip64 records (over 4 GB, or more than 65,535 files)
+ * is refused as too large. The storage core reads those (store/src/backup.rs).
+ *
  * Layout: https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
  */
 
@@ -23,6 +27,7 @@ const FILE = 0x04034b50;
 const AFTER_FILE = 0x08074b50;
 const INDEX = 0x02014b50;
 const END = 0x06054b50;
+const ZIP64_LOCATOR = 0x07064b50;
 const FILE_HEADER = 30;
 const INDEX_HEADER = 46;
 const END_SIZE = 22;
@@ -41,6 +46,7 @@ interface Entry {
 }
 
 const damaged = (name?: string) => new BackupError('not-a-backup', name ? `The backup is damaged (${name}).` : 'This file isn’t a readable backup.');
+const tooLarge = () => new BackupError('too-large', 'This backup is too large to read here. Restore it in the Gus app.');
 const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -84,6 +90,9 @@ async function readIndex(length: number, read: (from: number, to: number) => Pro
   // Gus's backups end with the end record: no comment after it.
   const end = view(await read(length - END_SIZE, length));
   if (end.getUint32(0, true) !== END || end.getUint16(20, true) !== 0) throw damaged();
+  const seeZip64 = end.getUint16(10, true) === 0xffff || end.getUint32(12, true) === 0xffffffff || end.getUint32(16, true) === 0xffffffff;
+  const locator = length >= END_SIZE + 20 && view(await read(length - END_SIZE - 20, length - END_SIZE)).getUint32(0, true) === ZIP64_LOCATOR;
+  if (seeZip64 || locator) throw tooLarge();
   const indexSize = end.getUint32(12, true);
   const indexStart = length - END_SIZE - indexSize;
   const index = await read(indexStart, length - END_SIZE);
@@ -96,6 +105,7 @@ async function readIndex(length: number, read: (from: number, to: number) => Pro
     const nameEnd = i + INDEX_HEADER + fields.getUint16(i + 28, true);
     const next = nameEnd + fields.getUint16(i + 30, true) + fields.getUint16(i + 32, true);
     if (next > indexSize) throw damaged();
+    if (fields.getUint32(i + 20, true) === 0xffffffff || fields.getUint32(i + 24, true) === 0xffffffff || fields.getUint32(i + 42, true) === 0xffffffff) throw tooLarge();
     entries.push({
       name: text(index.subarray(i + INDEX_HEADER, nameEnd)),
       flags: fields.getUint16(i + 8, true),

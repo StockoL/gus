@@ -57,7 +57,8 @@ export type BackupProblem =
   | 'media-hash-mismatch'
   | 'unexpected-file'
   | 'target-not-empty'
-  | 'integrity';
+  | 'integrity'
+  | 'too-large';
 
 export class BackupError extends Error {
   constructor(

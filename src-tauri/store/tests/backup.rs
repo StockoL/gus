@@ -1,0 +1,176 @@
+// Backups through the storage core: Zip64 records, many entries, the read-back
+// before a backup is kept, and the refusals (F1 correction, §4 of the review).
+#![cfg(feature = "test-hooks")]
+
+use gus_store::backup::{read_backup, write_backup, ReadRequest, WriteRequest};
+use gus_store::*;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+
+fn decl() -> Decl {
+    serde_json::from_value(json!({ "version": 1, "tables": [
+        { "name": "meta", "key": "key" }, { "name": "blobs", "key": "hash" }, { "name": "mediaRecords", "key": "id" } ] })).unwrap()
+}
+
+fn temp(label: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("gus-backup-test-{label}-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// A notebook with `n` small photos. The files are written straight into the
+/// content store (no flush each), so 70,000 of them take seconds, not minutes.
+fn notebook(dir: &Path, n: usize) -> Store {
+    let mut s = Store::new(dir).unwrap();
+    s.open("gus", decl()).unwrap();
+    let mut writes = vec![WriteOp::Put { table: "meta".into(), json: json!({ "key": "notebook", "value": { "notebookId": "n1", "epoch": "e1" } }) }];
+    for i in 0..n {
+        let bytes = format!("photo {i}").into_bytes();
+        let hash = hex(&Sha256::digest(&bytes));
+        let path = dir.join("media").join(&hash[..2]).join(&hash);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        writes.push(WriteOp::Put { table: "blobs".into(), json: json!({ "hash": hash, "size": bytes.len(), "type": "image/jpeg" }) });
+        writes.push(WriteOp::Put { table: "mediaRecords".into(), json: json!({ "id": format!("m{i}"), "blobHash": hash }) });
+    }
+    s.commit("gus", Commit { writes, ..Default::default() }).unwrap();
+    s
+}
+
+fn write(s: &Store, out: &Path, force_zip64: bool, damage: bool) -> Result<serde_json::Value> {
+    let req: WriteRequest = serde_json::from_value(json!({
+        "name": "gus", "out": out, "tables": ["mediaRecords"], "mediaTable": "mediaRecords", "mediaField": "blobHash",
+        "blobsTable": "blobs", "metaTable": "meta", "appVersion": "test", "schemaVersion": 1, "createdAt": "2026-12-12T00:00:00Z",
+        "forceZip64": force_zip64, "damageBeforeReadBack": damage }))
+    .unwrap();
+    write_backup(s, req)
+}
+
+fn read(dir: &Path, zip: &Path) -> Result<serde_json::Value> {
+    let s = Store::new(dir).unwrap();
+    read_backup(&s, ReadRequest { path: zip.to_path_buf(), max_schema: 1, tables: vec!["mediaRecords".into()] })
+}
+
+fn find(bytes: &[u8], sig: u32) -> Option<usize> {
+    bytes.windows(4).rposition(|w| w == sig.to_le_bytes())
+}
+
+#[test]
+fn an_ordinary_backup_has_no_zip64_records_and_restores() {
+    let root = temp("plain");
+    let s = notebook(&root.join("a"), 3);
+    let zip = root.join("b.zip");
+    let m = write(&s, &zip, false, false).unwrap();
+    assert_eq!(m["readBack"], "structural");
+    let bytes = std::fs::read(&zip).unwrap();
+    assert!(find(&bytes, 0x0706_4b50).is_none(), "no Zip64 locator in a small backup: older readers still read it");
+    let r = read(&root.join("c"), &zip).unwrap();
+    assert_eq!(r["mediaRestored"], 3);
+    assert_eq!(r["manifest"].get("readBack"), None, "the read-back mark isn't written into the file");
+}
+
+#[test]
+fn zip64_sizes_as_a_file_over_4_gib_has_them_are_read() {
+    let root = temp("zip64");
+    let s = notebook(&root.join("a"), 4);
+    let zip = root.join("b.zip");
+    write(&s, &zip, true, false).unwrap();
+    let bytes = std::fs::read(&zip).unwrap();
+    // Every media entry's index record says "see Zip64" for both sizes.
+    let sentinels = bytes.windows(8).filter(|w| *w == [0xff; 8]).count();
+    assert!(sentinels >= 4, "Zip64 sizes were written ({sentinels})");
+    let r = read(&root.join("c"), &zip).unwrap();
+    assert_eq!(r["mediaRestored"], 4);
+    let c = Store::new(root.join("c")).unwrap();
+    for x in r["manifest"]["media"].as_array().unwrap() {
+        assert!(c.verify_blob(x["hash"].as_str().unwrap()).unwrap());
+    }
+}
+
+#[test]
+fn a_backup_that_cant_be_read_back_isnt_kept_and_the_earlier_one_stays() {
+    let root = temp("readback");
+    let s = notebook(&root.join("a"), 2);
+    let zip = root.join("b.zip");
+    write(&s, &zip, false, false).unwrap();
+    let earlier = std::fs::read(&zip).unwrap();
+    let e = write(&s, &zip, false, true).unwrap_err();
+    assert_eq!(e.code, "backup-unreadable");
+    assert_eq!(std::fs::read(&zip).unwrap(), earlier, "the earlier backup is as it was");
+    assert!(!root.join("b.zip.partial").exists(), "the unreadable one is removed");
+    // The same with Zip64 records.
+    let e = write(&s, &zip, true, true).unwrap_err();
+    assert_eq!(e.code, "backup-unreadable");
+    assert_eq!(std::fs::read(&zip).unwrap(), earlier);
+}
+
+/// Zip64 archives with one thing wrong: each is refused.
+#[test]
+fn more_than_65535_entries_are_read_back_and_damaged_or_unsupported_zip64_archives_are_refused() {
+    let root = temp("refuse");
+    let s = notebook(&root.join("a"), 3);
+    let (small, big) = (root.join("small.zip"), root.join("big.zip"));
+    write(&s, &small, true, false).unwrap();
+    let small = std::fs::read(&small).unwrap();
+
+    // More than 65,535 entries: the writer adds the Zip64 end record and locator,
+    // and the read-back before the backup was kept read them. (A full restore of
+    // this many is in measure.rs: each restored file is flushed, minutes in all.)
+    let many = notebook(&root.join("m"), 66_000);
+    assert_eq!(write(&many, &big, false, false).unwrap()["readBack"], "structural");
+    let big = std::fs::read(&big).unwrap();
+    let end = big.len() - 22;
+    let (locator, z64) = (end - 20, end - 20 - 56);
+    assert_eq!(&big[locator..locator + 4], &0x0706_4b50u32.to_le_bytes(), "a Zip64 locator before the end record");
+    assert_eq!(u16::from_le_bytes([big[end + 10], big[end + 11]]), 0xffff, "the 16-bit count says see Zip64");
+
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("Zip64 end record's signature", { let mut b = big.clone(); b[z64] ^= 1; b }),
+        ("a second disk (multi-disk)", { let mut b = big.clone(); b[locator + 16] = 2; b }),
+        ("locator pointing elsewhere", { let mut b = big.clone(); b[locator + 8] ^= 8; b }),
+        ("Zip64 record with extensible data", { let mut b = big.clone(); b[z64 + 4] = 45; b }),
+        ("Zip64 count disagreeing", { let mut b = big.clone(); b[z64 + 32] ^= 1; b[z64 + 24] ^= 1; b }),
+        ("Zip64 index offset wrong", { let mut b = big.clone(); b[z64 + 48] ^= 1; b }),
+        ("a comment after the end record", { let mut b = big.clone(); b[end + 20] = 1; b.push(b'x'); b }),
+        ("truncated", big[..big.len() - 7].to_vec()),
+        ("bytes after the end", { let mut b = big.clone(); b.extend_from_slice(&[0; 9]); b }),
+        ("Zip64 field cut short", {
+            // The last entry's index record: its extra field length and the field's own length both shortened by 8.
+            let mut b = small.clone();
+            let at = find(&b, 0x0201_4b50).unwrap();
+            let extra_len = u16::from_le_bytes([b[at + 30], b[at + 31]]);
+            let name_len = u16::from_le_bytes([b[at + 28], b[at + 29]]) as usize;
+            let field = at + 46 + name_len;
+            assert_eq!(u16::from_le_bytes([b[field], b[field + 1]]), 1, "the Zip64 field comes first");
+            b[at + 30..at + 32].copy_from_slice(&(extra_len - 8).to_le_bytes());
+            let flen = u16::from_le_bytes([b[field + 2], b[field + 3]]);
+            b[field + 2..field + 4].copy_from_slice(&(flen - 8).to_le_bytes());
+            b.drain(field + 4 + flen as usize - 8..field + 4 + flen as usize);
+            // The index is 8 bytes shorter: the end record says so, so only the field itself is wrong.
+            let e = b.len() - 22;
+            let size = u32::from_le_bytes(b[e + 12..e + 16].try_into().unwrap()) - 8;
+            b[e + 12..e + 16].copy_from_slice(&size.to_le_bytes());
+            b
+        }),
+        ("Zip64 size disagreeing with the manifest", {
+            let mut b = small.clone();
+            let at = find(&b, 0x0201_4b50).unwrap();
+            let name_len = u16::from_le_bytes([b[at + 28], b[at + 29]]) as usize;
+            let field = at + 46 + name_len;
+            b[field + 4] ^= 1; // the uncompressed size
+            b
+        }),
+    ];
+    for (what, bytes) in cases {
+        let zip = root.join("case.zip");
+        std::fs::write(&zip, &bytes).unwrap();
+        let target = root.join(format!("t-{}", what.len()));
+        let e = read(&target, &zip).expect_err(what);
+        assert!(["not-a-backup", "media-hash-mismatch", "media-missing"].contains(&e.code), "{what}: {} {}", e.code, e.message);
+        // Files from entries before the fault may be in the staging store (orphans, swept later); no partial file is.
+        assert_eq!(std::fs::read_dir(target.join("media").join("tmp")).unwrap().count(), 0, "{what}: no partial file left");
+        let _ = std::fs::remove_dir_all(&target);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

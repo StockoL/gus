@@ -147,6 +147,8 @@ export interface WriteBackupRequest {
   createdAt: string;
   /** Test builds only: a full disk after this many bytes. */
   simulateFullAfter?: number;
+  /** Test builds only: Zip64 sizes on every media entry, as a file over 4 GiB has. */
+  forceZip64?: boolean;
 }
 
 export interface ReadBackupRequest {

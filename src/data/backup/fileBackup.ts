@@ -24,11 +24,17 @@ function asBackupError(error: unknown): unknown {
   return error;
 }
 
-/** Writes a complete backup of `db` to `path`; an earlier file there is replaced only when the new one is complete. */
-export async function writeBackupFile(db: GusDatabase, path: string, options: { appVersion: string; simulateFullAfter?: number }): Promise<BackupManifest> {
+/**
+ * Writes a complete backup of `db` to `path`; an earlier file there is replaced
+ * only when the new one is complete and the core has read it back with the
+ * restore's own parser (structurally: every record of the zip, the manifest,
+ * data.json, each media entry against the manifest). Deep verification, every
+ * media file hashed, is verifyBackupFile (backup.ts).
+ */
+export async function writeBackupFile(db: GusDatabase, path: string, options: { appVersion: string; simulateFullAfter?: number; forceZip64?: boolean }): Promise<BackupManifest> {
   await ensureNotebook(db);
   await db.open();
-  return (await engine().writeBackup({
+  const written = (await engine().writeBackup({
     name: db.name,
     out: path,
     tables: RECORD_TABLES,
@@ -40,7 +46,12 @@ export async function writeBackupFile(db: GusDatabase, path: string, options: { 
     schemaVersion: SCHEMA_VERSION,
     createdAt: new Date().toISOString(),
     ...(options.simulateFullAfter === undefined ? {} : { simulateFullAfter: options.simulateFullAfter }),
-  })) as BackupManifest;
+    ...(options.forceZip64 ? { forceZip64: true } : {}),
+  })) as BackupManifest & { readBack?: string };
+  // Not part of the file: the core's word that it read the backup back before keeping it.
+  const { readBack, ...manifest } = written;
+  if (readBack !== 'structural') throw new BackupError('not-a-backup', 'The backup was written but not read back, so it can’t be trusted.');
+  return manifest;
 }
 
 /** Restores a backup file into an empty (staging) database. */
