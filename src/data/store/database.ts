@@ -22,12 +22,17 @@
  *   addressed, written and renamed into place) before the transaction commits.
  *   If the transaction then fails, the file is an orphan, swept later
  *   (qualification 4).
+ * - **Rows never carry bytes.** A `blobs` row read back holds what's known
+ *   about the file (hash, size, type), never the file itself: scans, counts,
+ *   keys and copies of the table move no media through the page. A file's
+ *   bytes come only from an explicit `getBlob` (mediaStore.ts), one at a time
+ *   (F1 correction, media memory).
  *
  * Nested `transaction` calls on a transaction join it. Outside a transaction,
  * a read is one engine call and a write is its own small transaction.
  */
 
-import { engine, notifyChange, StoreError, type Commit, type Decl, type Query, type Row, type TableDecl, type WriteOp } from './engine';
+import { engine, notifyChange, StoreError, type Commit, type Decl, type Query, type TableDecl, type WriteOp } from './engine';
 
 /** Repeated conflicts: nothing was written. Try again, or tell the chef something changed. */
 export class ConflictError extends Error {
@@ -364,7 +369,7 @@ export class Database {
     }
     const row = await engine().get(this.name, table, key);
     tx?.expectRow(table, key, row?.rev ?? 0);
-    return row ? this.hydrate(table, row) : undefined;
+    return row ? row.json : undefined;
   }
 
   /** @internal Rows of a table, or of a query, with this transaction's own writes laid over them. */
@@ -376,7 +381,7 @@ export class Database {
     const key = this.keyOf(table);
     const byKey = new Map<string, Json>();
     const b = tx?.buffers.get(table);
-    if (!b?.cleared) for (const row of read.rows) byKey.set(row.key, await this.hydrate(table, row));
+    if (!b?.cleared) for (const row of read.rows) byKey.set(row.key, row.json);
     if (b) {
       for (const k of b.deletes) byKey.delete(k);
       for (const [k, v] of b.puts) {
@@ -417,7 +422,8 @@ export class Database {
     assertJson(stripBlob(row), `${table} ${key}`);
     if (row.blob instanceof Blob) await this.storeBlob(table, row);
     b.deletes.delete(key);
-    b.puts.set(key, { ...clone(stripBlob(row)), ...(row.blob instanceof Blob ? { blob: row.blob } : {}) });
+    // The bytes are stored; the transaction holds only the row, as a later read would see it.
+    b.puts.set(key, clone(stripBlob(row)));
   }
 
   /** The bytes go to a content-addressed file before the row can refer to them. */
@@ -428,14 +434,14 @@ export class Database {
     if (info.hash !== hash) throw new StoreError('bad-hash', `the bytes' SHA-256 is ${info.hash}, not ${String(hash)}`);
   }
 
-  /** Rows of a table holding bytes get them back as a Blob. */
-  private async hydrate(table: string, row: Row): Promise<Json> {
-    const json = row.json;
-    if (table === 'blobs' && typeof json.hash === 'string') {
-      const bytes = await engine().getBlob(json.hash);
-      return { ...json, blob: new Blob([bytes as BlobPart], { type: String(json.type ?? '') }) };
-    }
-    return json;
+  /** @internal How many rows a table has: one engine call when this transaction hasn't written to it. */
+  async _count(table: string): Promise<number> {
+    await this.open();
+    const tx = this.txState;
+    if (tx?.buffers.has(table)) return (await this._rows(table, null)).length;
+    const { count, rev } = await engine().count(this.name, table);
+    tx?.expectTable(table, rev);
+    return count;
   }
 }
 
@@ -590,6 +596,7 @@ export class Collection<T> {
   }
 
   async count(): Promise<number> {
+    if (!this.query && !this.filters.length) return this.table.db._count(this.table.name);
     return (await this.toArray()).length;
   }
 

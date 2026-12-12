@@ -5,7 +5,7 @@
  */
 import { strToU8, Zip, ZipPassThrough, zipSync } from 'fflate';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { addMedia } from '../mediaStore';
+import { addMedia, getBlob } from '../mediaStore';
 import type { GusDatabase } from '../schema';
 import { emptyDatabase, expectIntegrity, freshDatabase } from '../testing';
 import { BackupError } from './format';
@@ -66,7 +66,7 @@ const roundTrip = async (items: Uint8Array[]) => {
     const target = track(await emptyDatabase());
     await restoreBackup(target, from);
     await expectIntegrity(target);
-    const read = async (db: GusDatabase) => Promise.all((await db.blobs.orderBy('hash').toArray()).map(async (b) => [b.hash, [...new Uint8Array(await b.blob.arrayBuffer())]]));
+    const read = async (db: GusDatabase) => Promise.all((await db.blobs.orderBy('hash').toArray()).map(async (b) => [b.hash, [...new Uint8Array(await (await getBlob(db, b.hash))!.arrayBuffer())]]));
     expect(await read(target)).toEqual(await read(source));
     expect(await target.mediaRecords.toArray()).toEqual(await source.mediaRecords.toArray());
   }
@@ -90,7 +90,7 @@ describe('backups holding them, damaged', () => {
     target ??= await emptyDatabase();
     try {
       await restoreBackup(target, bytes);
-      const blobs = await Promise.all((await target.blobs.toArray()).map(async (b) => [b.hash, [...new Uint8Array(await b.blob.arrayBuffer())]]));
+      const blobs = await Promise.all((await target.blobs.toArray()).map(async (b) => [b.hash, [...new Uint8Array(await (await getBlob(target!, b.hash))!.arrayBuffer())]]));
       const result = JSON.stringify([await target.mediaRecords.toArray(), blobs]);
       await target.delete();
       target = null;

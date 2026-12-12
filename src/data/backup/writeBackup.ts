@@ -13,6 +13,7 @@ import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import { sha256Hex } from '../mediaStore';
 import { ensureNotebook } from '../records';
 import { RECORD_TABLES, SCHEMA_VERSION, type GusDatabase, type MediaRecord } from '../schema';
+import { engine } from '../store/engine';
 import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, DATA_FILE, MANIFEST_FILE, mediaPath, type BackupData, type BackupManifest } from './format';
 
 export type ChunkSink = (chunk: Uint8Array) => void | Promise<void>;
@@ -72,11 +73,10 @@ export async function writeBackup(db: GusDatabase, sink: ChunkSink, options: { a
 
   await add(MANIFEST_FILE, strToU8(JSON.stringify(manifest, null, 2)), true);
   await add(DATA_FILE, dataBytes, true);
-  // Photos and recordings are already compressed: stored as they are.
-  for (const hash of hashes) {
-    const row = await db.blobs.get(hash);
-    await add(mediaPath(hash), new Uint8Array(await row!.blob.arrayBuffer()), false);
-  }
+  // Photos and recordings are already compressed: stored as they are. Each
+  // file is fetched on its own (this in-page writer is the reference and for
+  // small backups; the app's backups are written by the storage core).
+  for (const hash of hashes) await add(mediaPath(hash), await engine().getBlob(hash), false);
   zip.end();
   await flush();
   return manifest;

@@ -9,10 +9,8 @@
  */
 
 import { stagingDatabaseName } from '../../config/deployment';
-import { restoreBackup } from '../../data/backup/restoreBackup';
-import { backupToBlob } from '../../data/backup/writeBackup';
 import { checkIntegrity } from '../../data/integrity';
-import { hasRecords, recordCounts, replaceWithCandidate } from '../../data/mepImport/commit';
+import { copyNotebook, hasRecords, recordCounts, replaceWithCandidate } from '../../data/mepImport/commit';
 import { MepImportError, readMepExport } from '../../data/mepImport/legacy/readMepExport';
 import { mapMepV14 } from '../../data/mepImport/map';
 import { buildReport, type ImportReport } from '../../data/mepImport/report';
@@ -104,12 +102,12 @@ export async function importMepBackup(working: GusDatabase, file: Blob, options:
       await setState(working, runId, 'verified', { report });
       stop('verified');
 
-      // A verified recovery path before replacing anything (§8.3 step 2).
+      // A verified recovery path before replacing anything (§8.3 step 2): the
+      // records copied, the media shared (no bytes through the page), checked deeply.
       if (recoveryDb) {
         const recovery = new GusDatabase(recoveryDb);
         await recovery.open();
-        const { blob } = await backupToBlob(working, { appVersion: __APP_VERSION__ });
-        await restoreBackup(recovery, blob);
+        await copyNotebook(working, recovery);
         const problems = await checkIntegrity(recovery, { deep: true });
         recovery.close();
         if (problems.length) throw new Error('The recovery copy of the current notebook didn’t verify; nothing was replaced.');

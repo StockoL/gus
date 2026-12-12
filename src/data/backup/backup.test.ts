@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
-import { addMedia } from '../mediaStore';
+import { addMedia, getBlob } from '../mediaStore';
 import { ensureNotebook, setSetting, tombstone } from '../records';
 import { SCHEMA_VERSION, type GusDatabase } from '../schema';
 import { emptyDatabase, expectIntegrity, freshDatabase, syntheticImage } from '../testing';
@@ -37,7 +37,7 @@ async function snapshot(db: GusDatabase) {
     tables[name] = await Promise.all(
       rows
         .sort((a, b) => String(a.id ?? a.hash).localeCompare(String(b.id ?? b.hash)))
-        .map(async (row) => (row.blob instanceof Blob ? { ...row, blob: [...new Uint8Array(await row.blob.arrayBuffer())], createdAt: 'any' } : row)),
+        .map(async (row) => (name === 'blobs' ? { ...row, blob: [...new Uint8Array(await (await getBlob(db, String(row.hash)))!.arrayBuffer())], createdAt: 'any' } : row)),
     );
   }
   const notebookMeta = (await db.meta.get('notebook'))?.value;

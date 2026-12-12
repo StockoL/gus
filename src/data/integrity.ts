@@ -7,7 +7,7 @@
 
 import type { LineTarget } from '../domain/culinary/types';
 import { contentProblems } from '../domain/formulations/editing';
-import { sha256Hex } from './mediaStore';
+import { checkBlobFiles } from './mediaStore';
 import { RECORD_TABLES, TERMINAL_RUN_STATES, type GusDatabase, type MediaRecord, type NotebookMeta, type RecordBase } from './schema';
 
 export interface IntegrityProblem {
@@ -19,8 +19,10 @@ export interface IntegrityProblem {
 const RESTRICTIONS = new Set(['workplace', 'unknown', 'personal']);
 
 /**
- * Checks the whole database. `deep` also re-hashes every blob (slower; used
- * on import and restore candidates).
+ * Checks the whole database. Every blob's file must be there at its recorded
+ * size (read from the file system, no bytes). `deep` also re-hashes every file
+ * (slower; used on import and restore candidates). Either way the hashing and
+ * reading happen in the storage core, streamed: no media bytes enter the page.
  */
 export async function checkIntegrity(db: GusDatabase, options: { deep?: boolean } = {}): Promise<IntegrityProblem[]> {
   const problems: IntegrityProblem[] = [];
@@ -51,11 +53,12 @@ export async function checkIntegrity(db: GusDatabase, options: { deep?: boolean 
 
   problems.push(...(await culinaryProblems(db)));
 
-  if (options.deep) {
-    for (const [hash, row] of blobs) {
-      if (row.blob.size !== row.size) report('blobs', hash, 'stored size differs from the bytes');
-      if ((await sha256Hex(await row.blob.arrayBuffer())) !== hash) report('blobs', hash, 'bytes don’t match their hash');
-    }
+  const files = await checkBlobFiles([...blobs.keys()], { deep: options.deep ?? false });
+  for (const [hash, row] of blobs) {
+    const file = files.get(hash);
+    if (!file || file.size === null) report('blobs', hash, 'the file is missing');
+    else if (file.size !== row.size) report('blobs', hash, 'stored size differs from the bytes');
+    else if (file.intact === false) report('blobs', hash, 'bytes don’t match their hash');
   }
   return problems;
 }

@@ -12,6 +12,7 @@
 
 import type { Restriction } from '../domain/restriction/restriction';
 import { createRecord } from './records';
+import { engine, type BlobCheck } from './store/engine';
 import { TERMINAL_RUN_STATES, type GusDatabase, type MediaRecord } from './schema';
 
 export class MediaError extends Error {}
@@ -33,8 +34,32 @@ export async function putBlob(db: GusDatabase, blob: Blob): Promise<{ hash: stri
   return { hash, size: blob.size, type: blob.type };
 }
 
+/**
+ * One file's bytes, for showing or sharing that one photo or recording. The
+ * only way media bytes reach the page: rows of `blobs` hold what's known about
+ * a file, never the file (F1 correction, media memory).
+ */
 export async function getBlob(db: GusDatabase, hash: string): Promise<Blob | undefined> {
-  return (await db.blobs.get(hash))?.blob;
+  const row = await db.blobs.get(hash);
+  if (!row) return undefined;
+  const bytes = await engine().getBlob(hash);
+  return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: row.type });
+}
+
+/** How many files one call to the core checks: small, so other windows' work isn't held up for long. */
+const CHECK_BATCH = 64;
+
+/**
+ * Each file's presence and size, read from the file system (no bytes), and
+ * with `deep` whether its bytes still match their hash: hashed by the core,
+ * streamed one file at a time, so memory stays flat whatever the file sizes.
+ */
+export async function checkBlobFiles(hashes: readonly string[], options: { deep?: boolean } = {}): Promise<Map<string, BlobCheck>> {
+  const out = new Map<string, BlobCheck>();
+  for (let i = 0; i < hashes.length; i += CHECK_BATCH) {
+    for (const check of await engine().checkBlobs(hashes.slice(i, i + CHECK_BATCH), options.deep ?? false)) out.set(check.hash, check);
+  }
+  return out;
 }
 
 export async function hasBlob(db: GusDatabase, hash: string): Promise<boolean> {

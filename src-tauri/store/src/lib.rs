@@ -847,6 +847,32 @@ impl Store {
         Ok(Some((size, hex(&hasher.finalize()) == hash)))
     }
 
+    /// For each hash: whether its file is there and its size (metadata only, no
+    /// bytes read), and with `deep`, whether the bytes still hash to the name,
+    /// streamed one file at a time. Integrity checks use this, so no media
+    /// bytes pass through the web view (F1 correction).
+    pub fn check_blobs(&self, hashes: &[String], deep: bool) -> Result<Vec<BlobCheck>> {
+        hashes
+            .iter()
+            .map(|h| {
+                if !is_hash(h) {
+                    return Err(StoreError::new("bad-hash", h.clone()));
+                }
+                if deep {
+                    let found = self.check_blob(h)?;
+                    Ok(BlobCheck { hash: h.clone(), size: found.map(|f| f.0), intact: found.map(|f| f.1) })
+                } else {
+                    let size = match fs::metadata(self.blob_path(h)) {
+                        Ok(m) => Some(m.len()),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                        Err(e) => return Err(e.into()),
+                    };
+                    Ok(BlobCheck { hash: h.clone(), size, intact: None })
+                }
+            })
+            .collect()
+    }
+
     /// Every database file in the folder, whatever its name: the working notebook,
     /// staging databases, and the recovery copies (`gus.pre-upgrade-v….sqlite`,
     /// `gus.before-restore-….sqlite`), whose names `list()` leaves out.
@@ -917,6 +943,15 @@ impl Store {
         removed.sort();
         Ok(removed)
     }
+}
+
+/// One file's check (`check_blobs`): `size` is `None` when there's no file;
+/// `intact` is set only by a deep check.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct BlobCheck {
+    pub hash: String,
+    pub size: Option<u64>,
+    pub intact: Option<bool>,
 }
 
 pub fn hex(bytes: &[u8]) -> String {

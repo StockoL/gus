@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { addMedia } from '../mediaStore';
+import { addMedia, getBlob } from '../mediaStore';
 import { setSetting, tombstone } from '../records';
 import { RECORD_TABLES, type GusDatabase } from '../schema';
 import { emptyDatabase, expectIntegrity, freshDatabase, seedDifficultCases, syntheticImage } from '../testing';
@@ -49,11 +49,11 @@ async function canonical(db: GusDatabase): Promise<string> {
   const tables: Record<string, unknown> = {};
   for (const name of RECORD_TABLES) tables[name] = ((await db.table(name).toArray()) as { id: string }[]).sort((a, b) => a.id.localeCompare(b.id));
   const blobs = await Promise.all(
-    ((await db.blobs.toArray()) as { hash: string; size: number; type: string; blob: Blob }[]).map(async (b) => ({
+    (await db.blobs.toArray()).map(async (b) => ({
       hash: b.hash,
       size: b.size,
       type: b.type,
-      bytes: createHash('sha256').update(new Uint8Array(await b.blob.arrayBuffer())).digest('hex'),
+      bytes: createHash('sha256').update(new Uint8Array(await (await getBlob(db, b.hash))!.arrayBuffer())).digest('hex'),
     })),
   );
   return JSON.stringify(sortKeys({ tables, blobs: blobs.sort((a, b) => a.hash.localeCompare(b.hash)), notebook: (await db.meta.get('notebook'))?.value }));

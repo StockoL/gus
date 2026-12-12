@@ -33,6 +33,29 @@ export async function replaceWithCandidate(working: GusDatabase, candidate: GusD
   return Object.fromEntries(Object.entries(rows).map(([n, r]) => [n, r.length]));
 }
 
+/**
+ * A recovery copy of the working notebook before it's replaced (§8.3 step 2):
+ * every record, the identity, and the rows describing its media, copied into an
+ * empty database. The media files themselves are shared, content-addressed, and
+ * not copied: no bytes pass through the page. While the copy exists its rows
+ * keep those files from being swept (the core counts every database in the
+ * folder). The caller verifies it deeply before relying on it.
+ */
+export async function copyNotebook(from: GusDatabase, to: GusDatabase): Promise<void> {
+  const rows: Record<string, unknown[]> = {};
+  const blobs = await from.transaction(async (from) => {
+    for (const name of RECORD_TABLES) rows[name] = await from.table(name).toArray();
+    return from.blobs.toArray();
+  });
+  const notebook = await from.meta.get('notebook');
+  await to.transaction(async (to) => {
+    for (const name of RECORD_TABLES) if (rows[name]!.length) await to.table(name).bulkAdd(rows[name]!);
+    if (blobs.length) await to.blobs.bulkAdd(blobs);
+    if (notebook) await to.meta.put(notebook);
+    await rebuildIndexes(to);
+  });
+}
+
 /** True when the notebook holds any records at all. */
 export async function hasRecords(db: GusDatabase): Promise<boolean> {
   for (const name of RECORD_TABLES) if ((await db.table(name).count()) > 0) return true;

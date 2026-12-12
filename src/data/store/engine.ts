@@ -70,6 +70,13 @@ export interface BlobInfo {
   created: boolean;
 }
 
+/** One file's check: `size` is null when there's no file; `intact` is set only by a deep check. */
+export interface BlobCheck {
+  hash: string;
+  size: number | null;
+  intact: boolean | null;
+}
+
 /** A refusal from the engine, with a stable code (`newer`, `no-space`, `bad-record`…). */
 export class StoreError extends Error {
   constructor(
@@ -90,15 +97,20 @@ export interface Engine {
   get(name: string, table: string, key: string): Promise<Row | null>;
   bulkGet(name: string, table: string, keys: string[]): Promise<(Row | null)[]>;
   all(name: string, table: string): Promise<Rows>;
+  /** How many rows, and the table's revision (for a transaction's assumptions). */
+  count(name: string, table: string): Promise<{ count: number; rev: number }>;
   query(name: string, table: string, query: Query): Promise<Rows>;
   commit(name: string, commit: Commit): Promise<CommitResult>;
   /** A checked copy of the notebook before an upgrade; its file name. */
   prepareUpgrade(name: string): Promise<string>;
   /** Stores bytes by their SHA-256, before any transaction refers to them. */
   putBlob(bytes: Uint8Array): Promise<BlobInfo>;
+  /** One file's bytes. The only call that brings media bytes into the page: rows of `blobs` never carry them. */
   getBlob(hash: string): Promise<Uint8Array>;
   hasBlob(hash: string): Promise<boolean>;
   verifyBlob(hash: string): Promise<boolean>;
+  /** Each file's presence and size (metadata only), and with `deep` whether its bytes match, hashed natively and streamed. */
+  checkBlobs(hashes: readonly string[], deep: boolean): Promise<BlobCheck[]>;
   /** Removes files nothing refers to, older than the grace period. */
   sweep(graceMs: number): Promise<string[]>;
   /** Writes a backup file (format 1) from one snapshot; answers its manifest. */

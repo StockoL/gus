@@ -140,7 +140,8 @@ fn big_blob(dir: &Path, size: u64, seed: u64) -> String {
 fn back_up_and_restore_over_4_gib_and_66000_entries() {
     const LARGE: u64 = 4_600_000_000; // > u32::MAX (4,294,967,295)
     const AFTER: u64 = 400_000_000;
-    const SMALL: usize = 66_000;
+    // GUS_MEASURE_SMALL=0 measures the two large files alone.
+    let small: usize = std::env::var("GUS_MEASURE_SMALL").ok().and_then(|n| n.parse().ok()).unwrap_or(66_000);
     let base = std::env::var_os("GUS_MEASURE_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let root = base.join(format!("gus-measure-zip64-{}", std::process::id()));
     let (dir, restored) = (root.join("notebook"), root.join("restored"));
@@ -160,7 +161,7 @@ fn back_up_and_restore_over_4_gib_and_66000_entries() {
         let after = big_blob(&dir, AFTER, 2);
         add(&large, LARGE, 0, &mut writes);
         add(&after, AFTER, 1, &mut writes);
-        for i in 0..SMALL {
+        for i in 0..small {
             use sha2::{Digest, Sha256};
             let bytes = format!("small {i}").into_bytes();
             let hash = hex(&Sha256::digest(&bytes));
@@ -194,7 +195,7 @@ fn back_up_and_restore_over_4_gib_and_66000_entries() {
     let t = Instant::now();
     let r = session(&restored, &[read, peak]);
     let restore_s = t.elapsed().as_secs_f64();
-    assert_eq!(r[0]["ok"]["mediaRestored"], SMALL + 2, "{}", r[0].to_string().chars().take(400).collect::<String>());
+    assert_eq!(r[0]["ok"]["mediaRestored"], small + 2, "{}", r[0].to_string().chars().take(400).collect::<String>());
     let restore_peak = r[1]["ok"]["peakBytes"].as_u64().unwrap();
 
     // The restored large files hash to their names (streamed).
@@ -204,7 +205,7 @@ fn back_up_and_restore_over_4_gib_and_66000_entries() {
 
     let mb = |b: u64| b as f64 / 1_000_000.0;
     eprintln!(
-        "Over 4 GiB: one {:.0} MB entry, one {:.0} MB entry, {SMALL} small entries; zip {:.0} MB (setup {setup_s:.0} s)\n  back up + structural read-back: {backup_s:.1} s, peak working set {:.0} MB\n  restore: {restore_s:.1} s, peak working set {:.0} MB\n  (an idle storage-core process: {:.0} MB)",
+        "Over 4 GiB: one {:.0} MB entry, one {:.0} MB entry, {small} small entries; zip {:.0} MB (setup {setup_s:.0} s)\n  back up + structural read-back: {backup_s:.1} s, peak working set {:.0} MB\n  restore: {restore_s:.1} s, peak working set {:.0} MB\n  (an idle storage-core process: {:.0} MB)",
         mb(LARGE), mb(AFTER), mb(zip_len), mb(backup_peak), mb(restore_peak), mb(idle)
     );
     let _ = std::fs::remove_dir_all(&root);

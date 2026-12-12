@@ -6,7 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
+import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
 import { StoreError } from '../../src/data/store/engine';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
@@ -70,6 +70,9 @@ export class CliEngine implements Engine {
   all(name: string, table: string): Promise<Rows> {
     return this.call('all', { name, table });
   }
+  count(name: string, table: string): Promise<{ count: number; rev: number }> {
+    return this.call('count', { name, table });
+  }
   query(name: string, table: string, query: Query): Promise<Rows> {
     return this.call('query', { name, table, query });
   }
@@ -90,6 +93,9 @@ export class CliEngine implements Engine {
   }
   verifyBlob(hash: string): Promise<boolean> {
     return this.call('verifyBlob', { hash });
+  }
+  checkBlobs(hashes: readonly string[], deep: boolean): Promise<BlobCheck[]> {
+    return this.call('checkBlobs', { hashes, deep });
   }
   writeBackup(request: WriteBackupRequest): Promise<unknown> {
     return this.call('writeBackup', { request });

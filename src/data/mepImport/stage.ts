@@ -8,7 +8,7 @@
 
 import { rebuildIndexes } from '../indexes';
 import { checkIntegrity, type IntegrityProblem } from '../integrity';
-import { sha256Hex } from '../mediaStore';
+import { checkBlobFiles } from '../mediaStore';
 import { stampNew } from '../records';
 import type { DeviceMeta, GusDatabase, NotebookMeta } from '../schema';
 import type { MepBackup } from './legacy/readMepExport';
@@ -73,11 +73,14 @@ export async function verifyCandidate(staging: GusDatabase, mapping: MappingResu
     if (found !== n) counts.push({ table, expected: n, found });
   }
   const media: CandidateCheck['media'] = [];
+  // Hashed by the storage core, streamed: the staged bytes aren't read back into the page.
+  const files = await checkBlobFiles([...new Set(mapping.media.map((m) => m.hash))], { deep: true });
   for (const m of mapping.media) {
     const blob = await staging.blobs.get(m.hash);
-    if (!blob) media.push({ id: m.id, problem: 'bytes missing' });
-    else if (blob.size !== m.size) media.push({ id: m.id, problem: 'size differs' });
-    else if ((await sha256Hex(await blob.blob.arrayBuffer())) !== m.hash) media.push({ id: m.id, problem: 'bytes don’t match their hash' });
+    const file = files.get(m.hash);
+    if (!blob || !file || file.size === null) media.push({ id: m.id, problem: 'bytes missing' });
+    else if (blob.size !== m.size || file.size !== m.size) media.push({ id: m.id, problem: 'size differs' });
+    else if (file.intact === false) media.push({ id: m.id, problem: 'bytes don’t match their hash' });
   }
   return { integrity: await checkIntegrity(staging, { deep: true }), counts, media };
 }

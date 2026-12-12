@@ -109,10 +109,14 @@ export interface MediaRecord extends RecordBase {
   original: boolean;
 }
 
-/** Bytes are a content-addressed file in the storage core; the row holds what's known about them. */
+/**
+ * Bytes are a content-addressed file in the storage core; the row holds what's
+ * known about them. `blob` is given only when writing (the bytes are stored
+ * before the row); a row read back never has it: use getBlob (mediaStore.ts).
+ */
 export interface BlobRow {
   hash: string;
-  blob: Blob;
+  blob?: Blob;
   size: number;
   type: string;
   createdAt: string;
