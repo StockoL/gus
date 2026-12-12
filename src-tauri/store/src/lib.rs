@@ -668,6 +668,24 @@ impl Store {
         Ok(())
     }
 
+    /// `page`, with only the named top-level fields of each row (F2-6): a check
+    /// that needs a table's ids and links reads those, not whole rows.
+    pub fn page_fields(&self, name: &str, table: &str, fields: &[String], after: Option<&str>, limit: u32) -> Result<Rows> {
+        let mut rows = self.page(name, table, after, limit)?;
+        for r in &mut rows.rows {
+            let mut picked = Map::new();
+            if let Value::Object(o) = &mut r.json {
+                for f in fields {
+                    if let Some(v) = o.remove(f) {
+                        picked.insert(f.clone(), v);
+                    }
+                }
+            }
+            r.json = Value::Object(picked);
+        }
+        Ok(rows)
+    }
+
     /// Every record's change metadata in one table, checked where it is stored
     /// (integrity.ts; F2-6): only the problems come back, never the rows. The
     /// rules are integrity's (a value counts as present as JavaScript counts

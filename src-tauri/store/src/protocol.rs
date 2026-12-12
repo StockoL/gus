@@ -27,6 +27,8 @@ pub enum Msg {
     Commit { name: String, commit: Commit },
     /// Every record's change metadata in a table, checked in the core; only problems come back (F2-6).
     CheckRecords { name: String, table: String },
+    /// A page of rows with only the named fields (F2-6).
+    PageFields { name: String, table: String, fields: Vec<String>, after: Option<String>, limit: u32 },
     PrepareUpgrade { name: String },
     PutBlob { data: String },
     BlobPiece { token: String, offset: u64, data: String },
@@ -94,6 +96,7 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::Query { name, table, query } => to(&store.query(&name, &table, &query)?),
         Msg::Commit { name, commit } => to(&store.commit(&name, commit)?),
         Msg::CheckRecords { name, table } => to(&store.check_records(&name, &table)?),
+        Msg::PageFields { name, table, fields, after, limit } => to(&store.page_fields(&name, &table, &fields, after.as_deref(), limit)?),
         Msg::PrepareUpgrade { name } => json!(store.prepare_upgrade(&name)?.file_name().unwrap().to_string_lossy()),
         Msg::PutBlob { data } => {
             let bytes = b64.decode(data).map_err(|e| StoreError { code: "bad-data", message: e.to_string() })?;

@@ -91,6 +91,17 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
     for await (const rows of db.table<T>(table).batches(BATCH)) for (const row of rows) if (!liveOnly || !row.deletedAt) fn(row);
   };
   type Row = { id: string; deletedAt: string | null };
+  /** The first pass reads only the fields it keeps, cut down in the core (F2-6): never whole rows. */
+  const picks = async <T extends { deletedAt?: string | null }>(table: string, fields: readonly string[], fn: (row: T) => void, liveOnly = true) => {
+    const wanted = liveOnly ? [...fields, 'deletedAt'] : fields;
+    let after: string | null = null;
+    for (;;) {
+      const { rows } = await engine().pageFields(db.name, table, wanted, after, BATCH);
+      for (const r of rows) if (!liveOnly || !(r.json as T).deletedAt) fn(r.json as T);
+      if (rows.length < BATCH) return;
+      after = rows[rows.length - 1]!.key;
+    }
+  };
 
   // First pass: what references are checked against (every row, live or not, as before).
   const preparationIds = new Set<string>();
@@ -101,26 +112,26 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
   const kitchenIds = new Set<string>();
   const sourceIds = new Set<string>();
   const dishIds = new Set<string>();
-  await each<Row>('preparations', (p) => void preparationIds.add(p.id), false);
-  await each<Row & { preparationId: string }>('formulations', (f) => void formulationById.set(f.id, { preparationId: f.preparationId }), false);
-  await each<Row & { formulationId: string }>('formulationRevisions', (r) => void revisionById.set(r.id, { formulationId: r.formulationId }), false);
-  await each<Row>('ingredients', (i) => void ingredientIds.add(i.id), false);
-  await each<Row & { ingredientId: string }>('products', (p) => void productById.set(p.id, { ingredientId: p.ingredientId }), false);
-  await each<Row>('kitchens', (k) => void kitchenIds.add(k.id), false);
-  await each<Row>('sources', (s) => void sourceIds.add(s.id), false);
-  await each<Row>('dishes', (d) => void dishIds.add(d.id));
+  await picks<Row>('preparations', ['id'], (p) => void preparationIds.add(p.id), false);
+  await picks<Row & { preparationId: string }>('formulations', ['id', 'preparationId'], (f) => void formulationById.set(f.id, { preparationId: f.preparationId }), false);
+  await picks<Row & { formulationId: string }>('formulationRevisions', ['id', 'formulationId'], (r) => void revisionById.set(r.id, { formulationId: r.formulationId }), false);
+  await picks<Row>('ingredients', ['id'], (i) => void ingredientIds.add(i.id), false);
+  await picks<Row & { ingredientId: string }>('products', ['id', 'ingredientId'], (p) => void productById.set(p.id, { ingredientId: p.ingredientId }), false);
+  await picks<Row>('kitchens', ['id'], (k) => void kitchenIds.add(k.id), false);
+  await picks<Row>('sources', ['id'], (s) => void sourceIds.add(s.id), false);
+  await picks<Row>('dishes', ['id'], (d) => void dishIds.add(d.id));
   // Menus keep archived and historical dishes (W5.7): checked against every dish, live or not.
   const everyDishId = new Set<string>();
   const dishLineDish = new Map<string, string>();
   const menuIds = new Set<string>();
   const menuDishDish = new Map<string, string>();
-  await each<Row>('dishes', (d) => void everyDishId.add(d.id), false);
-  await each<Row & { dishId: string }>('dishLines', (l) => void dishLineDish.set(l.id, l.dishId), false);
-  await each<Row>('menus', (m) => void menuIds.add(m.id), false);
-  await each<Row & { dishId: string }>('menuDishes', (md) => void menuDishDish.set(md.id, md.dishId), false);
+  await picks<Row>('dishes', ['id'], (d) => void everyDishId.add(d.id), false);
+  await picks<Row & { dishId: string }>('dishLines', ['id', 'dishId'], (l) => void dishLineDish.set(l.id, l.dishId), false);
+  await picks<Row>('menus', ['id'], (m) => void menuIds.add(m.id), false);
+  await picks<Row & { dishId: string }>('menuDishes', ['id', 'dishId'], (md) => void menuDishDish.set(md.id, md.dishId), false);
   // Photos a dish or product names (F2 W4: plating and label photo links).
   const mediaById = new Map<string, { restriction: Restriction; inherentlyWorkplace: boolean }>();
-  await each<MediaRecord>('mediaRecords', (m) => void mediaById.set(m.id, { restriction: m.restriction, inherentlyWorkplace: m.inherentlyWorkplace }), false);
+  await picks<MediaRecord>('mediaRecords', ['id', 'restriction', 'inherentlyWorkplace'], (m) => void mediaById.set(m.id, { restriction: m.restriction, inherentlyWorkplace: m.inherentlyWorkplace }), false);
   const refs: ContentReferences = { ingredientIds, productById, preparationIds, formulationById };
 
   await each<Formulation>('formulations', (f) => {
