@@ -3,7 +3,7 @@
  * being edited lives here; it's written to the draft (never adopted):
  * - shortly after each change (a pause of 400 ms);
  * - at once when the page is hidden or left (switching app, locking the phone,
- *   closing the tab) and when the editor is left in the app;
+ *   closing the window, which waits for it) and when the editor is left in the app;
  * - one save at a time, in order, so a slow save never overtakes a later one.
  * The draft is created on the first change: opening the editor to look writes
  * nothing. The status is one of the states the chef can tell apart (§94):
@@ -14,6 +14,7 @@
  */
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { saveBeforeLeaving } from '../../app/leaving';
 import { notebook } from '../../app/notebook';
 import { beginDraft, DraftError, saveDraft, type SaveGuard } from '../../data/drafts';
 import type { FormulationContent, RevisionYield } from '../../domain/culinary/types';
@@ -89,9 +90,12 @@ export function useDraft(formulationId: string, initial: Working, options: { bas
     const leaving = () => void flush();
     document.addEventListener('visibilitychange', hidden);
     window.addEventListener('pagehide', leaving);
+    // Closing the window waits for this (app/leaving.ts).
+    const unregister = saveBeforeLeaving(flush);
     return () => {
       document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('pagehide', leaving);
+      unregister();
       void flush();
     };
   }, [formulationId]);

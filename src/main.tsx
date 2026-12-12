@@ -9,6 +9,8 @@ import { installScrollMemory } from './ui/scrollMemory';
 import { setChangeSource } from './ui/hooks/useLiveQuery';
 import { onAnyChange, setEngine } from './data/store/engine';
 import { inApp, TauriEngine } from './data/store/tauriEngine';
+import { saveEverything } from './app/leaving';
+import { onClosing } from './platform/lifecycle';
 
 // Live queries re-read after every committed change.
 setChangeSource((listener) => onAnyChange(() => listener()));
@@ -22,6 +24,8 @@ async function start() {
     if (!inApp()) throw new Error('Gus runs as an installed app; open it from the Start menu or the app drawer');
     setEngine(new TauriEngine());
     await TauriEngine.listenForChanges();
+    // Closing a window waits for what it holds to be saved.
+    await onClosing(saveEverything);
     await startNotebook();
     // An import interrupted last time is finished or undone before anything else (GUS_MIGRATION §8.4).
     await recoverImportRuns(notebook);

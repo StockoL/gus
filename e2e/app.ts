@@ -30,7 +30,16 @@ const APP = process.env.GUS_APP ?? fileURLToPath(new URL('../src-tauri/target/re
 /** What the app says about itself (src-tauri/src/lib.rs â†’ about). */
 type About = { identifier: string; version: string; dataFolder: string; testHooks: boolean };
 
-type Running = { child: ChildProcess; browser: Browser; context: BrowserContext; page: Page; data: string };
+type Running = {
+  child: ChildProcess;
+  browser: Browser;
+  context: BrowserContext;
+  page: Page;
+  data: string;
+  ownFolder: boolean;
+  /** Starts the app again on the same data folder, once this run has ended (or ends it), and returns its first page. */
+  relaunch: () => Promise<Page>;
+};
 
 let nextPort = 9400 + (process.pid % 200) * 3;
 
@@ -39,8 +48,8 @@ let nextPort = 9400 + (process.pid % 200) * 3;
  * its identifier (â€¦\AppData\Local\io.github.stockol.notebook.test), instead of
  * an empty temporary one. Only the isolation journey uses it.
  */
-async function launch(ownFolder = false): Promise<Running> {
-  const data = mkdtempSync(join(tmpdir(), 'gus-e2e-'));
+async function launch(ownFolder = false, existing?: string): Promise<Running> {
+  const data = existing ?? mkdtempSync(join(tmpdir(), 'gus-e2e-'));
   const port = nextPort++;
   // What the app writes (a panic, say) goes to a log beside the test results.
   mkdirSync('test-results', { recursive: true });
@@ -71,7 +80,37 @@ async function launch(ownFolder = false): Promise<Running> {
   await page.waitForFunction(() => '__TAURI_INTERNALS__' in window);
   const about = await invoke<About>(page, 'about');
   if (!about.testHooks || !about.identifier.endsWith('.test')) throw new Error(`Not a test build: ${JSON.stringify(about)}`);
-  return { child, browser, context, page: await prepare(page), data };
+  const running: Running = {
+    child,
+    browser,
+    context,
+    page: await prepare(page),
+    data,
+    ownFolder,
+    relaunch: async () => {
+      await end(running);
+      const next = await launch(ownFolder, data);
+      Object.assign(running, { child: next.child, browser: next.browser, context: next.context, page: next.page });
+      return running.page;
+    },
+  };
+  return running;
+}
+
+/** Ends the app (if it hasn't ended by itself), keeping its data. */
+async function end(running: Running): Promise<void> {
+  await running.browser.close().catch(() => undefined);
+  if (running.child.exitCode === null && running.child.signalCode === null) {
+    // Give it a moment to finish on its own (after its last window closed), then end the whole tree.
+    await Promise.race([new Promise((r) => running.child.once('exit', r)), new Promise((r) => setTimeout(r, 10_000))]);
+  }
+  if (running.child.exitCode === null && running.child.pid) {
+    try {
+      execFileSync('taskkill', ['/T', '/F', '/PID', String(running.child.pid)], { stdio: 'ignore', windowsHide: true });
+    } catch {
+      // already gone
+    }
+  }
 }
 
 async function stop(running: Running): Promise<void> {

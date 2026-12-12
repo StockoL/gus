@@ -23,6 +23,11 @@ tauri-plugin-dialog = "=2.9.0"
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 tauri-plugin-single-instance = "=2.5.5"
 
+# Clocks on Android (clock.rs): time since start, and the start count through Java.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "=0.21.1"
+libc = "=0.2.191"
+
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"
 

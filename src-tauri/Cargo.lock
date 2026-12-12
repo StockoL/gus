@@ -1377,6 +1377,8 @@ name = "gus"
 version = "0.1.0"
 dependencies = [
  "gus-store",
+ "jni",
+ "libc",
  "serde",
  "serde_json",
  "tauri",

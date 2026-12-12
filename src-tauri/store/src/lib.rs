@@ -398,6 +398,14 @@ impl Store {
         }
     }
 
+    /// Closes every database, checkpointing each (when the app quits).
+    pub fn close_all(&mut self) {
+        let names: Vec<String> = self.dbs.keys().cloned().collect();
+        for n in names {
+            self.close(&n);
+        }
+    }
+
     /// Deletes a staging or test database. The working notebook can't be dropped.
     pub fn drop_db(&mut self, name: &str) -> Result<()> {
         valid_name(name)?;

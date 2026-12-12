@@ -11,6 +11,8 @@
 
 #[cfg(feature = "test-hooks")]
 mod hold;
+mod clock;
+mod closing;
 mod files;
 mod windows;
 
@@ -127,9 +129,9 @@ fn data_folder(app: &AppHandle) -> Result<(PathBuf, PathBuf), Box<dyn std::error
 /// The commands the page may call; test builds add the hold for browser tests.
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     #[cfg(feature = "test-hooks")]
-    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, files::choose_file, hold::test_hold, hold::test_release, files::test::test_choose_next, windows::test_close_window];
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, clock::moment, closing::ready_to_close, files::choose_file, hold::test_hold, hold::test_release, files::test::test_choose_next, windows::test_close_window];
     #[cfg(not(feature = "test-hooks"))]
-    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, files::choose_file];
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, clock::moment, closing::ready_to_close, files::choose_file];
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -142,6 +144,8 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .manage(files::Granted::default())
+        .manage(closing::Closing::default())
+        .on_window_event(closing::on_window_event)
         .setup(|app| {
             let (dir, identity) = data_folder(app.handle())?;
             let store = Store::with_identity(&dir, identity).map_err(|e| format!("can't use the notebook folder {}: {e}", dir.display()))?;
@@ -150,6 +154,16 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(handlers())
-        .run(tauri::generate_context!())
-        .expect("Gus couldn't start");
+        .build(tauri::generate_context!())
+        .expect("Gus couldn't start")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // Waits for any commit still running (it holds the core), then closes the notebook cleanly.
+                if let Some(core) = app.try_state::<Core>() {
+                    if let Ok(mut store) = lock(&core) {
+                        store.close_all();
+                    }
+                }
+            }
+        });
 }
