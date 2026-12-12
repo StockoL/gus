@@ -460,6 +460,7 @@ impl Store {
         let (entries, _) = read_index(&mut f, len).map_err(|e| if e.code == "io" { e } else { not_mep() })?;
         let by_name: HashMap<&str, &Entry> = entries.iter().map(|e| (e.name.as_str(), e)).collect();
         let data = *by_name.get(DATA).ok_or_else(|| problem("not-a-mep-backup", "This isn't a Mep backup: it has no data.json."))?;
+        self.check_room(data.size, entries.iter().filter(|e| e.name != DATA).map(|e| e.size).sum())?;
 
         let db = self.db(&req.into)?;
         for t in [ROWS, MEDIA, "blobs"] {
@@ -635,10 +636,39 @@ impl Store {
         Ok(hex(&hasher.finalize()))
     }
 
+    /// Refuses before anything is written when the disk can't hold the import (F2 W2.6):
+    /// the scratch rows and their index (about twice `data.json`), the staging notebook
+    /// (about `data.json` again), the media copied into the content store (all of them,
+    /// before sharing), and a margin for temporary files. The notebook as it is becomes the
+    /// recovery copy by being renamed, so it needs no second copy; it stays where it is.
+    fn check_room(&self, data_bytes: u64, media_bytes: u64) -> Result<()> {
+        const MARGIN: u64 = 64 << 20;
+        let needed = data_bytes.saturating_mul(3).saturating_add(media_bytes).saturating_add(MARGIN);
+        let Some(free) = test_disk_free().or_else(|| self.disk_free()) else { return Ok(()) };
+        if free >= needed {
+            return Ok(());
+        }
+        let mb = |b: u64| b.div_ceil(1_000_000);
+        Err(problem(
+            "no-room",
+            format!("There isn't enough space on this disk to import this backup: it needs about {} MB free, and {} MB is. Nothing was changed.", mb(needed), mb(free)),
+        ))
+    }
+
     /// Bytes free on the disk holding the notebook folder (F2 W2.6), or None where unknown.
     pub fn disk_free(&self) -> Option<u64> {
         disk_free(&self.dir)
     }
+}
+
+/// Test builds only: GUS_TEST_DISK_FREE pretends the disk has that many bytes free.
+#[cfg(feature = "test-hooks")]
+fn test_disk_free() -> Option<u64> {
+    std::env::var("GUS_TEST_DISK_FREE").ok().and_then(|v| v.parse().ok())
+}
+#[cfg(not(feature = "test-hooks"))]
+fn test_disk_free() -> Option<u64> {
+    None
 }
 
 #[cfg(windows)]

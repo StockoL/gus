@@ -263,6 +263,28 @@ fn no_room_for_the_pre_upgrade_copy_refuses_the_upgrade_and_changes_nothing() {
 }
 
 #[test]
+fn a_mep_import_without_room_is_refused_before_anything_is_written() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/data/mepImport/fixtures/mep-v14-synthetic.zip");
+    let dir = temp("mep-room");
+    let scratch = json!({ "op": "open", "name": "gus-staging-mep", "decl": { "version": 1, "tables": [ { "name": "mepRows", "key": "k", "indexes": ["t", "g"] }, { "name": "mepMedia", "key": "k" }, { "name": "blobs", "key": "hash" } ] } });
+    let read = json!({ "op": "readMepExport", "request": { "path": fixture, "into": "gus-staging-mep", "groupBy": { "lines": "versionId" }, "mediaTable": "media", "mediaFileField": "file", "maxSchema": 14 } });
+    let (r, killed) = run_with(&dir, &[("GUS_TEST_DISK_FREE", "1000000")], &[open(), put_meta("which", json!("old")), scratch.clone(), read.clone()]);
+    assert!(!killed);
+    assert_eq!(r[3]["err"]["code"], "no-room");
+    let message = r[3]["err"]["message"].as_str().unwrap();
+    assert!(message.contains("MB free, and 1 MB is"), "says how much is needed: {message}");
+    assert_eq!(meta(&dir, "which"), Some(json!("old")));
+    let c = rusqlite::Connection::open(dir.join("gus-staging-mep.sqlite")).unwrap();
+    let rows: i64 = c.query_row("select count(*) from t_mepRows", [], |x| x.get(0)).unwrap();
+    assert_eq!(rows, 0, "nothing read");
+    drop(c);
+    assert!(!dir.join("media").join("tmp").read_dir().map(|mut d| d.next().is_some()).unwrap_or(false), "no temporary files");
+    // With room, the same read succeeds.
+    let (r, _) = run_with(&dir, &[("GUS_TEST_DISK_FREE", "100000000000")], &[open(), scratch, read]);
+    assert!(r[2].get("err").is_none(), "{}", r[2]);
+}
+
+#[test]
 fn a_mep_read_killed_part_way_leaves_the_notebook_as_it_was_and_its_media_kept_until_the_scratch_database_goes() {
     // A synthetic fixture: 4 photos and data.json (src/data/mepImport/fixtures).
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/data/mepImport/fixtures/mep-v14-synthetic.zip");
