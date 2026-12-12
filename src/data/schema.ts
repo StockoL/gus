@@ -29,12 +29,14 @@ import { fixFormulationV3 } from './rowFixes';
  *   5  S2.1 (D136): no change of structure. Marks that records may carry meanings an
  *      earlier build would misread (qualifiers, kept wording, draft versions), so
  *      earlier builds refuse this database and its backups instead of misreading them.
+ *   6  F2 (F2-Q1, W4): menus, menuDishes, menuSectionAssignments (additive). An earlier
+ *      build would drop menus from backups it made of this notebook, so it refuses it.
  *
  * The principle (D136): this version advances whenever an older build could interpret
  * newer records in a materially misleading or unsafe way, even when the stored
  * structure is still physically compatible.
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** A change by one device: its id and its counter at that change (CONTINUITY.md §4). */
 export interface Dot {
@@ -159,6 +161,9 @@ export type Product = C.Product & RecordBase;
 export type Supplier = C.Supplier & RecordBase;
 export type Dish = C.Dish & RecordBase;
 export type DishLine = C.DishLine & RecordBase;
+export type Menu = C.Menu & RecordBase;
+export type MenuDish = C.MenuDish & RecordBase;
+export type MenuSectionAssignment = C.MenuSectionAssignment & RecordBase;
 
 /** A source (§6.3). From Mep: one per formulation with `sourceDetail`, kind unknown, the text kept. */
 export interface Source extends RecordBase {
@@ -176,6 +181,10 @@ export interface LegacyRecord extends RecordBase {
   reason: 'unexpected-table' | 'unmapped-field' | 'orphan' | 'superseded-setting' | 'no-equivalent';
   /** True when the record waits for a feature still to be built (named in every report). */
   temporary: boolean;
+  /** The step planned to map it (F2-Q3: F3, F4, F8, FPU, after FPU, undecided); null for permanent legacy. Absent before F2. */
+  plannedFor?: string | null;
+  /** Its references, resolved to Gus records where their targets were mapped (F2 W4.3). Absent before F2. */
+  links?: { field: string; mepTable: string; mepId: string; to: { kind: string; id: string } | null; resolution: string }[];
   data: unknown;
   related: { kind: string; id: string } | null;
   restriction: Restriction;
@@ -231,6 +240,9 @@ export const RECORD_TABLES = [
   'suppliers',
   'dishes',
   'dishLines',
+  'menus',
+  'menuDishes',
+  'menuSectionAssignments',
   'sources',
   'legacyRecords',
   'importMap',
@@ -259,6 +271,9 @@ export class GusDatabase extends Database {
   declare suppliers: EntityTable<Supplier, 'id'>;
   declare dishes: EntityTable<Dish, 'id'>;
   declare dishLines: EntityTable<DishLine, 'id'>;
+  declare menus: EntityTable<Menu, 'id'>;
+  declare menuDishes: EntityTable<MenuDish, 'id'>;
+  declare menuSectionAssignments: EntityTable<MenuSectionAssignment, 'id'>;
   declare sources: EntityTable<Source, 'id'>;
   declare legacyRecords: EntityTable<LegacyRecord, 'id'>;
   declare importMap: EntityTable<ImportMapEntry, 'id'>;
@@ -308,6 +323,12 @@ export class GusDatabase extends Database {
     });
     // S2.1 (D136): a compatibility marker only. No stores or rows change.
     this.version(5).stores({});
+    // F2 (W4): menus. Additive: existing data needs no upgrade.
+    this.version(6).stores({
+      menus: 'id, aggregateId, kitchenId',
+      menuDishes: 'id, aggregateId, menuId, dishId',
+      menuSectionAssignments: 'id, aggregateId, menuDishId, dishLineId',
+    });
   }
 
   protected override isRecordTable(table: string): boolean {

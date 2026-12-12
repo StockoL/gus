@@ -7,8 +7,9 @@
 
 import type { LineTarget } from '../domain/culinary/types';
 import { contentProblems } from '../domain/formulations/editing';
+import { isAtLeastAsStrict, type Restriction } from '../domain/restriction/restriction';
 import { checkBlobFiles } from './mediaStore';
-import { RECORD_TABLES, TERMINAL_RUN_STATES, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationChoiceSuggestion, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type NotebookMeta, type Product, type RecordBase } from './schema';
+import { RECORD_TABLES, TERMINAL_RUN_STATES, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationChoiceSuggestion, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product, type RecordBase } from './schema';
 
 export interface IntegrityProblem {
   table: string;
@@ -122,6 +123,18 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
   await each<Row>('kitchens', (k) => void kitchenIds.add(k.id), false);
   await each<Row>('sources', (s) => void sourceIds.add(s.id), false);
   await each<Row>('dishes', (d) => void dishIds.add(d.id));
+  // Menus keep archived and historical dishes (W5.7): checked against every dish, live or not.
+  const everyDishId = new Set<string>();
+  const dishLineDish = new Map<string, string>();
+  const menuIds = new Set<string>();
+  const menuDishDish = new Map<string, string>();
+  await each<Row>('dishes', (d) => void everyDishId.add(d.id), false);
+  await each<Row & { dishId: string }>('dishLines', (l) => void dishLineDish.set(l.id, l.dishId), false);
+  await each<Row>('menus', (m) => void menuIds.add(m.id), false);
+  await each<Row & { dishId: string }>('menuDishes', (md) => void menuDishDish.set(md.id, md.dishId), false);
+  // Photos a dish or product names (F2 W4: plating and label photo links).
+  const mediaById = new Map<string, { restriction: Restriction; inherentlyWorkplace: boolean }>();
+  await each<MediaRecord>('mediaRecords', (m) => void mediaById.set(m.id, { restriction: m.restriction, inherentlyWorkplace: m.inherentlyWorkplace }), false);
   const refs: ContentReferences = { ingredientIds, productById, preparationIds, formulationById };
 
   await each<Formulation>('formulations', (f) => {
@@ -168,10 +181,20 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
 
   await each<Product>('products', (p) => {
     if (!ingredientIds.has(p.ingredientId)) report('products', p.id, `ingredient ${p.ingredientId} is missing`);
+    if (p.labelPhotoId) {
+      const photo = mediaById.get(p.labelPhotoId);
+      if (!photo) report('products', p.id, `label photo ${p.labelPhotoId} is missing`);
+      else if (!photo.inherentlyWorkplace || photo.restriction !== 'workplace') report('products', p.id, 'its label photo is not marked workplace');
+    }
   });
 
   await each<Dish>('dishes', (d) => {
     if (!RESTRICTIONS.has(d.restriction)) report('dishes', d.id, `unknown restriction "${d.restriction}"`);
+    if (d.platingPhotoId) {
+      const photo = mediaById.get(d.platingPhotoId);
+      if (!photo) report('dishes', d.id, `plating photo ${d.platingPhotoId} is missing`);
+      else if (!isAtLeastAsStrict(photo.restriction, d.restriction)) report('dishes', d.id, 'its plating photo is less restricted than the dish');
+    }
   });
   await each<DishLine>('dishLines', (line) => {
     if (!dishIds.has(line.dishId)) report('dishLines', line.id, `dish ${line.dishId} is missing`);
@@ -183,6 +206,21 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
       if (!preparationIds.has(t.preparationId)) report('dishLines', line.id, 'preparation is missing');
       if (line.inPrep !== null) report('dishLines', line.id, 'a preparation line has an in-prep choice');
     }
+  });
+
+  await each<Menu>('menus', (m) => {
+    if (!RESTRICTIONS.has(m.restriction)) report('menus', m.id, `unknown restriction "${m.restriction}"`);
+    if (m.kitchenId && !kitchenIds.has(m.kitchenId)) report('menus', m.id, `kitchen ${m.kitchenId} is missing`);
+    if (!m.days.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)) report('menus', m.id, 'days must be 1 to 7');
+  });
+  await each<MenuDish>('menuDishes', (md) => {
+    if (!menuIds.has(md.menuId)) report('menuDishes', md.id, `menu ${md.menuId} is missing`);
+    if (!everyDishId.has(md.dishId)) report('menuDishes', md.id, `dish ${md.dishId} is missing`);
+  });
+  await each<MenuSectionAssignment>('menuSectionAssignments', (a) => {
+    const dishId = menuDishDish.get(a.menuDishId);
+    if (!dishId) report('menuSectionAssignments', a.id, `menu dish ${a.menuDishId} is missing`);
+    else if (dishLineDish.get(a.dishLineId) !== dishId) report('menuSectionAssignments', a.id, 'its dish line is missing or belongs to another dish');
   });
 
   await each<FormulationChoice>('formulationChoices', (c) => {

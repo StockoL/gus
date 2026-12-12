@@ -15,6 +15,9 @@ export interface ReportSource {
 }
 
 import type { MappingResult, MappingSummary } from './map';
+import type { Release } from './register';
+
+const RELEASE_ORDER: Release[] = ['F3', 'F4', 'F8', 'FPU', 'after FPU', 'undecided'];
 import type { RestrictionCheck } from './restrictions';
 import type { CandidateCheck } from './stage';
 
@@ -34,6 +37,10 @@ export interface ImportReport {
   transformations: string[];
   /** Tables kept as temporary legacy until their slice: named in every report (§11). */
   temporaryLegacy: { table: string; rows: number }[];
+  /** The same rows by the step planned to map them (F2-Q3), in step order. */
+  plannedLegacy: { release: string; table: string; rows: number }[];
+  /** Per Mep table and field, how many rows held it, by register treatment (F2 W4.1; §7.1). */
+  fields: MappingSummary['fields'];
   review: {
     blocking: string[];
     operational: string[];
@@ -70,6 +77,8 @@ export function buildReport(runId: string, backup: ReportSource, summary: Mappin
     integrity: check.integrity,
     transformations: backup.transformations,
     temporaryLegacy: temporary.map(([table, rows]) => ({ table, rows })).sort((a, b) => a.table.localeCompare(b.table)),
+    plannedLegacy: RELEASE_ORDER.flatMap((release) => Object.entries(summary.plannedLegacy[release] ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([table, rows]) => ({ release, table, rows }))),
+    fields: summary.fields,
     review: {
       blocking,
       operational: [
@@ -85,7 +94,10 @@ export function buildReport(runId: string, backup: ReportSource, summary: Mappin
         ...r.informational,
         ...restrictions.tightened.map((t) => `Tightened: ${t.what} (Mep: ${t.mep}, Gus: ${t.gus}).`),
         ...(r.readinessDifferences.length ? [`${r.readinessDifferences.length} recipes were “ready” in Mep; Gus works out suitability with its own rules when Today arrives.`] : []),
-        ...temporary.map(([table, rows]) => `Kept for later (${rows}): ${table}. Gus keeps these as they were until the part of Gus that uses them is built.`),
+        ...RELEASE_ORDER.filter((release) => summary.plannedLegacy[release]).map((release) => {
+          const tables = Object.entries(summary.plannedLegacy[release]!).sort(([a], [b]) => a.localeCompare(b)).map(([t, n]) => `${t} (${n})`);
+          return `Kept for later, until ${release === 'undecided' ? 'a decision is made' : release}: ${tables.join(', ')}. Gus keeps these as they were until the part of Gus that uses them is built.`;
+        }),
       ],
     },
     place: summary.place,
@@ -112,6 +124,16 @@ export function reportMarkdown(report: ImportReport): string {
     ...Object.entries(report.accounting)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([t, c]) => `| ${t} | ${c['fully-mapped'] ?? 0} | ${c['mapped-with-uncertainty'] ?? 0} | ${c.legacy ?? 0} | ${c['temporary-legacy'] ?? 0} | ${c.omitted ?? 0} |`),
+    '',
+    '## Fields',
+    '',
+    'Rows holding each field, by its treatment in the migration register.',
+    '',
+    '| Mep table | Field | Mapped | Uncertain | Legacy | Relation | Omitted | Unexpected |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...Object.entries(report.fields ?? {})
+      .sort(([a], [b]) => a.localeCompare(b))
+      .flatMap(([t, byField]) => Object.entries(byField).sort(([a], [b]) => a.localeCompare(b)).map(([f, c]) => `| ${t} | ${f} | ${c.mapped ?? 0} | ${c.uncertain ?? 0} | ${c.legacy ?? 0} | ${c.relation ?? 0} | ${c.omitted ?? 0} | ${c.unexpected ?? 0} |`)),
     '',
   ].join('\n');
 }

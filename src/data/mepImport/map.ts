@@ -2,13 +2,16 @@
  * Mep v14 rows → Gus records (GUS_MIGRATION §4–§7). Pure and deterministic:
  * the same backup always gives the same records, ids and relationships.
  *
- * S1 maps the culinary core properly: kitchens, list values, components →
- * preparations, variations → formulations, versions → revisions (ordered by
- * ancestry; lines and steps embedded, with conservative element identity),
- * ingredients, products, suppliers, dishes, dish lines and media. Everything
- * else is kept as TEMPORARY legacy, named in the report, until the slice that
- * builds its feature. Nothing is invented: unknown stays unknown, not-recorded
- * stays not recorded, and restrictions never loosen.
+ * Maps the culinary core: kitchens, list values, components → preparations,
+ * variations → formulations, versions → revisions (ordered by ancestry; lines
+ * and steps embedded, with conservative element identity), ingredients,
+ * products, suppliers, dishes, dish lines and media; and, from F2, menus,
+ * their dishes and section assignments. The register (register.ts) names
+ * every table, field and settings key: a mapped row's fields with no Gus place
+ * are kept as legacy linked to its record, and every other table is kept whole
+ * as legacy, with its references resolved to Gus records and its planned
+ * release, until the step that maps it. Nothing is invented: unknown stays
+ * unknown, not-recorded stays not recorded, and restrictions never loosen.
  *
  * Bounded (F2 W2, D165 obligation 2): `mapMep` reads one table at a time from
  * a MepSource, in batches, and hands its output to a MappingSink in batches.
@@ -30,17 +33,15 @@ import { canonicalJson, MEP_V14_TABLES, type MepBackup, type MepRow } from './le
 import { isAtLeastAsStrict } from '../../domain/restriction/restriction';
 import { memorySource, type MepSource } from './source';
 import type { RestrictionCheck } from './restrictions';
+import { MAPPED_KIND, noteRelease, placedFields, REGISTER, settingEntry, type FieldTreatment, type Release } from './register';
 
 const NO_KITCHEN = 'none';
 const realKitchen = (id: unknown): string | null => (typeof id === 'string' && id && id !== NO_KITCHEN ? id : null);
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const timestamps = (row: MepRow) => ({ createdAt: str(row.createdAt) || undefined, updatedAt: str(row.updatedAt) || str(row.createdAt) || undefined });
 
-/** Tables S1 maps; every other Mep table is kept as temporary legacy. */
-export const MAPPED_IN_S1 = ['kitchens', 'listValues', 'components', 'variations', 'versions', 'lines', 'steps', 'ingredients', 'products', 'suppliers', 'dishes', 'dishComponents', 'media'] as const;
-
-/** Settings that are Mep interface or device state: intentionally omitted (§4.7). */
-const OMITTED_SETTINGS = ['hints.seen', 'library.recent', 'storage.persistence', 'storage.marker'];
+/** Tables mapped to Gus records (S1, and menus from F2); every other Mep table is kept whole as legacy until its step (register.ts). */
+export const MAPPED_TABLES = ['kitchens', 'listValues', 'components', 'variations', 'versions', 'lines', 'steps', 'ingredients', 'products', 'suppliers', 'dishes', 'dishComponents', 'media', 'menus', 'menuDishes', 'menuSectionAssignments'] as const;
 
 export type Stampable = { id: string; aggregateId?: string; createdAt?: string; updatedAt?: string };
 export type GusRow<T> = T & Stampable;
@@ -54,11 +55,27 @@ export interface ImportedMedia {
   inherentlyWorkplace: boolean;
 }
 
+/** A reference a legacy record holds, resolved (W4.3): to the Gus record where its target was mapped. */
+export interface LegacyLink {
+  /** The field holding it (`links` for a note's links). */
+  field: string;
+  mepTable: string;
+  mepId: string;
+  /** The Gus record it is now: a mapped record, or the target's own legacy record. */
+  to: { kind: string; id: string } | null;
+  resolution: 'record' | 'legacy' | 'no kitchen' | 'not in the backup';
+}
+
 export interface LegacyRow extends Stampable {
   sourceTable: string;
   sourceId: string | null;
   reason: 'unexpected-table' | 'unmapped-field' | 'orphan' | 'superseded-setting' | 'no-equivalent';
+  /** True when a later step is planned to map it (`plannedFor`); false for permanent legacy. */
   temporary: boolean;
+  /** The step planned to map it (F2-Q3); null for permanent legacy. */
+  plannedFor: Release | null;
+  /** Its references, resolved to Gus records where their targets were mapped. */
+  links: LegacyLink[];
   data: unknown;
   related: { kind: string; id: string } | null;
   restriction: Restriction;
@@ -89,6 +106,9 @@ export interface MappingResult {
     suppliers: GusRow<C.Supplier>[];
     dishes: GusRow<C.Dish>[];
     dishLines: GusRow<C.DishLine>[];
+    menus: GusRow<C.Menu>[];
+    menuDishes: GusRow<C.MenuDish>[];
+    menuSectionAssignments: GusRow<C.MenuSectionAssignment>[];
     sources: GusRow<{ kind: 'unknown'; title: string; restriction: Restriction; note: string }>[];
   };
   media: ImportedMedia[];
@@ -165,15 +185,22 @@ export interface MappingSummary {
   created: Record<string, number>;
   /** Temporary legacy rows by Mep table. */
   temporaryLegacy: Record<string, number>;
+  /** Temporary legacy rows by the step planned to map them, then Mep table (F2-Q3). */
+  plannedLegacy: Partial<Record<Release, Record<string, number>>>;
   /** Each output's restriction against its Mep row's, checked as it was made (§6). */
   restrictions: RestrictionCheck;
+  /** Per Mep table and field (settings: per key rule), how many rows held it, by treatment (register.ts). */
+  fields: FieldAccounting;
 }
+
+/** Per table and field: rows holding it, by its register treatment, or `unexpected` if the register doesn't name it. */
+export type FieldAccounting = Record<string, Record<string, Partial<Record<FieldTreatment | 'unexpected', number>>>>;
 
 const BATCH = 500;
 
 /** The reference mapping: the whole result collected in memory (tests, fixtures). */
 export async function mapMepV14(backup: MepBackup): Promise<MappingResult & { summary: MappingSummary }> {
-  const records: MappingResult['records'] = { kitchens: [], listValues: [], preparations: [], formulations: [], formulationRevisions: [], formulationChoiceSuggestions: [], ingredients: [], products: [], suppliers: [], dishes: [], dishLines: [], sources: [] };
+  const records: MappingResult['records'] = { kitchens: [], listValues: [], preparations: [], formulations: [], formulationRevisions: [], formulationChoiceSuggestions: [], ingredients: [], products: [], suppliers: [], dishes: [], dishLines: [], menus: [], menuDishes: [], menuSectionAssignments: [], sources: [] };
   const legacy: LegacyRow[] = [];
   const importMap: ImportMapRow[] = [];
   const summary = await mapMep(memorySource(backup), {
@@ -188,6 +215,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   const accounting: MappingResult['accounting'] = {};
   const created: Record<string, number> = {};
   const temporaryLegacy: Record<string, number> = {};
+  const plannedLegacy: MappingSummary['plannedLegacy'] = {};
   const restrictions: RestrictionCheck = { looser: [], tightened: [] };
   const compare = (what: string, mep: Restriction, gus: Restriction) => {
     if (!isAtLeastAsStrict(gus, mep)) restrictions.looser.push({ what, mep, gus });
@@ -232,6 +260,10 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
     legacyOut.push(row);
     created.legacyRecords = (created.legacyRecords ?? 0) + 1;
     if (row.temporary) temporaryLegacy[row.sourceTable] = (temporaryLegacy[row.sourceTable] ?? 0) + 1;
+    if (row.plannedFor) {
+      const byTable = (plannedLegacy[row.plannedFor] ??= {});
+      byTable[row.sourceTable] = (byTable[row.sourceTable] ?? 0) + 1;
+    }
     // A legacy record carrying a Mep mark of its own is never looser than it (§6).
     const data = row.data as Record<string, unknown> | null;
     if (data && typeof data === 'object' && 'workplace' in data) compare(`legacy ${row.sourceTable} ${row.sourceId}`, fromMepMark(data.workplace as boolean | null), row.restriction);
@@ -246,16 +278,46 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
     for await (const rows of source.batches(table, BATCH)) for (const row of rows) await fn(row);
   };
 
+  // ─── The register: every field accounted for, nothing vanishes (W4) ────
+  const fields: FieldAccounting = {};
+  const countField = (table: string, name: string, treatment: FieldTreatment | 'unexpected') => {
+    const entry = ((fields[table] ??= {})[name] ??= {});
+    entry[treatment] = (entry[treatment] ?? 0) + 1;
+  };
+  const countFields = (table: string, row: MepRow) => {
+    const register = REGISTER[table]?.fields ?? {};
+    for (const name of Object.keys(row)) countField(table, name, register[name]?.treatment ?? 'unexpected');
+  };
+  const isEmpty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+  /**
+   * A mapped row's fields the mapping doesn't place (legacy in the register, or
+   * not in it at all) are kept as legacy linked to its Gus record, grouped by
+   * the step planned to map them (W4.3). Empty values carry nothing to keep.
+   */
+  const keepUnplaced = async (table: string, row: MepRow, related: LegacyRow['related'], restriction: Restriction, skip: readonly string[] = []) => {
+    countFields(table, row);
+    const placed = placedFields(table);
+    const groups = new Map<Release | null, Record<string, unknown>>();
+    for (const [name, value] of Object.entries(row)) {
+      if (placed.has(name) || skip.includes(name) || isEmpty(value)) continue;
+      const release = REGISTER[table]?.fields[name]?.release ?? null;
+      groups.set(release, { ...(groups.get(release) ?? {}), [name]: value });
+    }
+    for (const [release, data] of groups) await keep(legacyRow(table, String(row.id), 'unmapped-field', release, data, related, restriction, [], `|${release ?? 'kept'}`));
+  };
+
   // ─── Kitchens and list values ──────────────────────────────────────────
   const kitchenIds: string[] = [];
   let builtIn = 0;
   await each('kitchens', async (k) => {
     if (k.id === NO_KITCHEN || k.builtIn) {
       builtIn++;
+      countFields('kitchens', k);
       return;
     }
     count('kitchens', 'fully-mapped');
     await mapEntry('kitchens', String(k.id), 'kitchens', String(k.id));
+    await keepUnplaced('kitchens', k, { kind: 'kitchen', id: String(k.id) }, 'unknown');
     kitchenIds.push(String(k.id));
     await emit('kitchens', { id: String(k.id), name: str(k.name), archived: Boolean(k.archived), ...timestamps(k) } as Stampable);
   });
@@ -266,6 +328,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   await each('listValues', async (v) => {
     count('listValues', 'fully-mapped');
     await mapEntry('listValues', String(v.id), 'listValues', String(v.id));
+    await keepUnplaced('listValues', v, { kind: 'listValue', id: String(v.id) }, 'unknown');
     await emit('listValues', { id: String(v.id), list: str(v.list) === 'component-types' ? 'preparation-types' : str(v.list), kitchenId: realKitchen(v.kitchenId), value: str(v.value), order: Number(v.order ?? 0), hidden: Boolean(v.hidden), ...timestamps(v) } as Stampable);
   });
 
@@ -273,6 +336,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   await each('ingredients', async (i) => {
     count('ingredients', 'fully-mapped');
     await mapEntry('ingredients', String(i.id), 'ingredients', String(i.id));
+    await keepUnplaced('ingredients', i, { kind: 'ingredient', id: String(i.id) }, 'unknown');
     const name = str(i.name);
     if (/\b(to taste|enough to cover|as required|for dusting|to finish)\b/i.test(name)) review.suggestedCorrections.push({ ingredientId: String(i.id), name, why: 'The name holds an amount; Gus reads that as a quantity. Correcting it would be a correction revision of the formulations that use it.' });
     await emit('ingredients', {
@@ -292,6 +356,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   await each('products', async (p) => {
     count('products', 'fully-mapped');
     await mapEntry('products', String(p.id), 'products', String(p.id));
+    await keepUnplaced('products', p, { kind: 'product', id: String(p.id) }, 'workplace');
     const pack = p.pack as { amount: number; unit: string } | null;
     if (p.labelPhotoId) inherent.add(String(p.labelPhotoId));
     await emit('products', {
@@ -313,6 +378,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   await each('suppliers', async (s) => {
     count('suppliers', 'fully-mapped');
     await mapEntry('suppliers', String(s.id), 'suppliers', String(s.id));
+    await keepUnplaced('suppliers', s, { kind: 'supplier', id: String(s.id) }, 'workplace');
     await emit('suppliers', { id: String(s.id), kitchenId: realKitchen(s.kitchenId), name: str(s.name), contact: str(s.contact), cutOff: (s.cutOff as string | null) ?? null, minimumOrder: typeof s.minimumOrder === 'number' ? s.minimumOrder : null, deliveryDays: (s.deliveryDays ?? []) as number[], ...timestamps(s) } as Stampable);
   });
   await each('sheets', async (s) => {
@@ -328,11 +394,18 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
     media.push({ id: m.id, hash: m.hash, type: m.type, size: m.size, restriction: isInherent ? 'workplace' : fromMepMark(m.workplace), inherentlyWorkplace: isInherent });
   }
   created.mediaRecords = media.length;
+  const mediaRestriction = new Map(media.map((m) => [m.id, m.restriction]));
+  await each('media', async (row) => {
+    await keepUnplaced('media', row, { kind: 'mediaRecord', id: String(row.id) }, mediaRestriction.get(String(row.id)) ?? 'unknown');
+    // The file itself travels apart from the row (its bytes by hash).
+    countField('media', 'file', 'uncertain');
+  });
   if (media.length) review.historicalUncertainty.push(`${media.length} photos and recordings are Mep’s stored copies (Mep shrank photos when saving them), not full-resolution originals.`);
 
   // ─── Components → preparations ────────────────────────────────────────
   const preparationIds: string[] = [];
   await each('components', async (c) => {
+    await keepUnplaced('components', c, { kind: 'preparation', id: String(c.id) }, 'unknown');
     count('components', 'fully-mapped');
     await mapEntry('components', String(c.id), 'preparations', String(c.id));
     preparationIds.push(String(c.id));
@@ -364,10 +437,11 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
       sourceRefs.push({ sourceId, locator: null });
       sourceTitles.set(detail, [...(sourceTitles.get(detail) ?? []), sourceId]);
     }
+    await keepUnplaced('variations', variation, { kind: 'formulation', id: vid }, restriction, ['suggestedToChef']);
     const forked = typeof variation.forkedFromId === 'string' && variationIds.has(variation.forkedFromId) ? variation.forkedFromId : null;
     const suggested = variation.suggestedToChef as { on: string; response: string | null } | null;
     if (suggested) {
-      const row = legacyRow('variations', vid, 'no-equivalent', false, { suggestedToChef: suggested }, { kind: 'formulation', id: vid }, restriction);
+      const row = legacyRow('variations', vid, 'no-equivalent', null, { suggestedToChef: suggested }, { kind: 'formulation', id: vid }, restriction);
       compare(`legacy variations for formulation ${vid}`, restriction, row.restriction);
       await keep(row);
     }
@@ -404,6 +478,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
     for (const [index, version] of ordered.entries()) {
       count('versions', 'mapped-with-uncertainty');
       const versionId = String(version.id);
+      await keepUnplaced('versions', version, { kind: 'formulationRevision', id: versionId }, restriction);
       const parentId = typeof version.parentId === 'string' ? version.parentId : null;
       const parentLines = parentId ? await source.group('lines', parentId) : [];
       const parentSteps = parentId ? await source.group('steps', parentId) : [];
@@ -434,6 +509,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
         const gusId = lineIds.get(String(l.id))!;
         await mapEntry('lines', String(l.id), 'formulationRevisions', versionId, { revisionId: versionId, elementId: gusId });
         count('lines', 'mapped-with-uncertainty');
+        await keepUnplaced('lines', l, { kind: 'formulationRevision', id: versionId }, restriction);
         const target: C.LineTarget = l.ingredientId
           ? { kind: 'ingredient', ingredientId: String(l.ingredientId), productId: (l.productId as string | null) ?? null }
           : l.componentId
@@ -446,6 +522,7 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
         const gusId = stepIds.get(String(s.id))!;
         await mapEntry('steps', String(s.id), 'formulationRevisions', versionId, { revisionId: versionId, elementId: gusId });
         count('steps', 'fully-mapped');
+        await keepUnplaced('steps', s, { kind: 'formulationRevision', id: versionId }, restriction);
         revisionSteps.push({ id: gusId, text: str(s.text), parts: stepParts(s.parts), confirmed: Boolean(s.confirmed), sourceRefs: [], uncertainties: [] } as never);
       }
       const revision: C.FormulationRevision & Stampable = {
@@ -488,30 +565,108 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   for (const [title, ids] of sourceTitles) if (ids.length > 1) review.possibleDuplicateSources.push({ title, sourceIds: ids });
   // Versions whose recipe isn't in the backup: kept as legacy, never dropped.
   await each('versions', async (v) => {
-    if (!variationIds.has(String(v.variationId))) await keep(legacyRow('versions', String(v.id), 'orphan', false, v, null, 'unknown'));
+    if (!variationIds.has(String(v.variationId))) {
+      countFields('versions', v);
+      await keep(legacyRow('versions', String(v.id), 'orphan', null, v, null, 'unknown'));
+    }
   });
   if (source.count('versions')) review.historicalUncertainty.push('Mep recorded yield for each recipe, not each version: only the adopted revision carries it, marked as such.');
 
   // ─── Dishes and dish lines ────────────────────────────────────────────
   // For media's effective restriction (§6): each plating photo's dish marks.
   const platingMarks = new Map<string, Restriction[]>();
+  const dishRestriction = new Map<string, Restriction>();
   await each('dishes', async (d) => {
     count('dishes', 'fully-mapped');
     await mapEntry('dishes', String(d.id), 'dishes', String(d.id));
     const restriction = fromMepMark(d.workplace as boolean | null);
+    dishRestriction.set(String(d.id), restriction);
+    await keepUnplaced('dishes', d, { kind: 'dish', id: String(d.id) }, restriction);
     const dish = { id: String(d.id), name: str(d.name), description: str(d.description), kitchenId: realKitchen(d.kitchenId), restriction, platingPhotoId: (d.platingPhotoId as string | null) ?? null, platingSpec: str(d.platingSpec), tagIds: (d.tagIds ?? []) as string[], ...timestamps(d) };
     compare(`dish ${dish.id}`, restriction, dish.restriction);
     if (dish.platingPhotoId) platingMarks.set(dish.platingPhotoId, [...(platingMarks.get(dish.platingPhotoId) ?? []), restriction]);
     await emit('dishes', dish);
   });
+  const lineDish = new Map<string, string>(); // dish line → its dish, for menu section assignments
   await each('dishComponents', async (l) => {
     count('dishComponents', 'fully-mapped');
+    lineDish.set(String(l.id), String(l.dishId));
     await mapEntry('dishComponents', String(l.id), 'dishLines', String(l.id));
+    await keepUnplaced('dishComponents', l, { kind: 'dishLine', id: String(l.id) }, dishRestriction.get(String(l.dishId)) ?? 'unknown');
     const per = l.quantityPerPortion as { amount: number; unit: string } | null;
     const target: C.DishLine['target'] = l.componentId
       ? { kind: 'preparation', preparationId: String(l.componentId), formulationId: null }
       : { kind: 'ingredient', ingredientId: String(l.ingredientId), productId: (l.productId as string | null) ?? null };
     await emit('dishLines', { id: String(l.id), aggregateId: String(l.dishId), dishId: String(l.dishId), target, quantityPerPortion: per ? mepQuantity(per.amount, per.unit) : null, state: str(l.prepNote), inPrep: l.componentId ? null : ((l.inPrep as boolean | null) ?? null), order: Number(l.order ?? 0), ...timestamps(l) } as Stampable);
+  });
+
+  // ─── Menus, their dishes and section assignments (F2-Q1, §4.3) ────────
+  const menuOf = new Map<string, { menuId: string; dishId: string; restriction: Restriction }>(); // menu dish → its menu and dish
+  const menuRestriction = new Map<string, Restriction>();
+  await each('menus', async (mn) => {
+    count('menus', 'fully-mapped');
+    const id = String(mn.id);
+    await mapEntry('menus', id, 'menus', id);
+    const restriction = fromMepMark(mn.workplace as boolean | null);
+    menuRestriction.set(id, restriction);
+    await keepUnplaced('menus', mn, { kind: 'menu', id }, restriction);
+    const status = mn.status === 'on-now' || mn.status === 'past' ? mn.status : 'coming-up';
+    const menu = {
+      id,
+      name: str(mn.name),
+      kitchenId: realKitchen(mn.kitchenId),
+      restriction,
+      typeId: (mn.typeId as string | null) ?? null,
+      status,
+      starts: (mn.starts as string | null) ?? null,
+      ends: (mn.ends as string | null) ?? null,
+      copiedFromId: (mn.copiedFromId as string | null) ?? null,
+      days: Array.isArray(mn.days) ? (mn.days as number[]) : [],
+      serviceIds: Array.isArray(mn.serviceIds) ? (mn.serviceIds as string[]) : [],
+      ...timestamps(mn),
+    };
+    compare(`menu ${id}`, restriction, menu.restriction);
+    await emit('menus', menu as Stampable);
+  });
+  await each('menuDishes', async (md) => {
+    const id = String(md.id);
+    const menuId = String(md.menuId);
+    const dishId = String(md.dishId);
+    if (!menuRestriction.has(menuId) || !dishRestriction.has(dishId)) {
+      // Its menu or dish isn't in the backup: kept whole, linked to whichever is, never guessed.
+      countFields('menuDishes', md);
+      const related = menuRestriction.has(menuId) ? { kind: 'menu', id: menuId } : dishRestriction.has(dishId) ? { kind: 'dish', id: dishId } : null;
+      const kept = legacyRow('menuDishes', id, 'orphan', null, md, related, menuRestriction.get(menuId) ?? 'unknown');
+      await keep(kept);
+      await mapEntry('menuDishes', id, 'legacyRecords', kept.id);
+      count('menuDishes', 'legacy');
+      return;
+    }
+    count('menuDishes', 'fully-mapped');
+    const restriction = menuRestriction.get(menuId)!;
+    menuOf.set(id, { menuId, dishId, restriction });
+    await mapEntry('menuDishes', id, 'menuDishes', id);
+    await keepUnplaced('menuDishes', md, { kind: 'menuDish', id }, restriction);
+    await emit('menuDishes', { id, aggregateId: menuId, menuId, dishId, courseId: (md.courseId as string | null) ?? null, order: Number(md.order ?? 0), price: typeof md.price === 'number' ? md.price : null, targetGpPercent: typeof md.targetGpPercent === 'number' ? md.targetGpPercent : null, ...timestamps(md) } as Stampable);
+  });
+  await each('menuSectionAssignments', async (a) => {
+    const id = String(a.id);
+    const of = menuOf.get(String(a.menuDishId));
+    const restriction = of?.restriction ?? 'workplace';
+    // Mep's v10 upgrade couldn't match it to a line (dishLineId null), or its menu dish or line
+    // isn't in the backup, or the line belongs to another dish: kept, linked, never guessed.
+    if (typeof a.dishLineId !== 'string' || !of || lineDish.get(a.dishLineId) !== of.dishId) {
+      countFields('menuSectionAssignments', a);
+      const kept = legacyRow('menuSectionAssignments', id, 'orphan', null, a, of ? { kind: 'menuDish', id: String(a.menuDishId) } : null, restriction);
+      await keep(kept);
+      await mapEntry('menuSectionAssignments', id, 'legacyRecords', kept.id);
+      count('menuSectionAssignments', 'legacy');
+      return;
+    }
+    count('menuSectionAssignments', 'fully-mapped');
+    await mapEntry('menuSectionAssignments', id, 'menuSectionAssignments', id);
+    await keepUnplaced('menuSectionAssignments', a, { kind: 'menuSectionAssignment', id }, restriction);
+    await emit('menuSectionAssignments', { id, aggregateId: of?.menuId ?? String(a.menuDishId), menuDishId: String(a.menuDishId), dishLineId: a.dishLineId, sectionId: String(a.sectionId), ...timestamps(a) } as Stampable);
   });
 
   // ─── Formulation suggestions (§4.2, §9): wherever Gus can't resolve but Mep picked one ─────
@@ -533,45 +688,81 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
     }
   }
 
-  // ─── Settings (§4.7) ──────────────────────────────────────────────────
+  // ─── Settings (§4.7): each key by its register entry ─────────────────
   let place: string | null = null;
-  let omitted = false;
+  const omittedKeys = new Set<string>();
   await each('settings', async (s) => {
     const key = String(s.key);
+    const entry = settingEntry(key);
+    countField('settings', entry?.key ?? key, entry ? entry.treatment : 'unexpected');
     if (key === 'place') {
       // Mep stored { kitchenId } (and, earlier, the bare id).
       const value = s.value as { kitchenId?: unknown } | string | null;
       place = realKitchen(typeof value === 'object' && value !== null ? value.kitchenId : value);
       count('settings', 'fully-mapped');
-    } else if (OMITTED_SETTINGS.includes(key)) {
+    } else if (entry?.treatment === 'omitted') {
       count('settings', 'omitted');
-      omitted = true;
+      omittedKeys.add(key);
     } else if (key === 'workplace.review' || key === 'workplace.unconfirmed') {
       for (const id of Array.isArray(s.value) ? (s.value as string[]) : []) review.restrictionFlags.push({ formulationId: id, flag: key === 'workplace.review' ? 'Check whether this is workplace material (copied from a workplace recipe)' : 'Workplace status wasn’t confirmed in Mep' });
-      await keep(legacyRow('settings', key, 'superseded-setting', true, s, null, 'workplace'));
-      count('settings', 'temporary-legacy');
-    } else if (key === 'tidy.kept') {
-      await keep(legacyRow('settings', key, 'superseded-setting', false, s, null, 'unknown'));
+      // Mapped as review flags; the setting itself is kept, permanent.
+      await keep(legacyRow('settings', key, 'superseded-setting', null, s, null, 'workplace'));
       count('settings', 'legacy');
     } else {
-      // scale.<id>, portions.<id>, backup and anything else: kept until their features exist.
-      await keep(legacyRow('settings', key, key.startsWith('scale.') || key.startsWith('portions.') || key === 'backup' ? 'superseded-setting' : 'unmapped-field', true, s, null, 'unknown'));
-      count('settings', 'temporary-legacy');
+      // Kept until its feature (scale.<id>, portions.<id>, sectionList.<id>, label.initials, backup), or permanent (tidy.kept, unexpected keys).
+      const release = entry?.release ?? null;
+      await keep(legacyRow('settings', key, entry ? 'superseded-setting' : 'unmapped-field', release, s, null, 'unknown'));
+      count('settings', release ? 'temporary-legacy' : 'legacy');
     }
   });
-  if (omitted) review.informational.push(`Mep interface settings left out on purpose: ${OMITTED_SETTINGS.join(', ')}.`);
+  if (omittedKeys.size) review.informational.push(`Mep interface and app-state settings left out on purpose: ${[...omittedKeys].sort().join(', ')}.`);
 
-  // ─── Everything else: temporary legacy until its slice ────────────────
+  // ─── Every other table: kept whole as legacy until its step (register.ts) ──
+  // Ids of every table a kept row can refer to, to resolve its references (compact: ids only).
+  const NOTE_LINK_TABLES: Record<string, string> = { dish: 'dishes', component: 'components', variation: 'variations', ingredient: 'ingredients', technique: 'techniques', kitchen: 'kitchens', 'sheet-item': 'sheetItems' };
+  const targets = new Set<string>([...Object.values(NOTE_LINK_TABLES)]);
+  for (const entry of Object.values(REGISTER)) for (const f of Object.values(entry.fields)) if (f.target) targets.add(f.target);
+  const known = new Map<string, Set<string>>();
+  for (const table of targets) {
+    const ids = new Set<string>();
+    await each(table, async (row) => void ids.add(String(row.id)));
+    known.set(table, ids);
+  }
+  const resolve = (field: string, mepTable: string, mepId: string): LegacyLink => {
+    if (mepTable === 'kitchens' && mepId === NO_KITCHEN) return { field, mepTable, mepId, to: null, resolution: 'no kitchen' };
+    if (!known.get(mepTable)?.has(mepId)) return { field, mepTable, mepId, to: null, resolution: 'not in the backup' };
+    const kind = MAPPED_KIND[mepTable];
+    if (kind) return { field, mepTable, mepId, to: { kind, id: mepId }, resolution: 'record' };
+    return { field, mepTable, mepId, to: { kind: 'legacyRecords', id: importedId(`legacy:${mepTable}:no-equivalent`, mepId) }, resolution: 'legacy' };
+  };
+  const linksOf = (table: string, row: MepRow): LegacyLink[] => {
+    const out: LegacyLink[] = [];
+    for (const [field, f] of Object.entries(REGISTER[table]?.fields ?? {})) {
+      if (!f.target) continue;
+      const value = row[field];
+      for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string' && id) out.push(resolve(field, f.target, id));
+    }
+    if (table === 'notes' && Array.isArray(row.links)) {
+      for (const link of row.links as { kind?: unknown; id?: unknown }[]) {
+        const target = NOTE_LINK_TABLES[String(link.kind)];
+        if (target && typeof link.id === 'string') out.push(resolve('links', target, link.id));
+      }
+    }
+    return out;
+  };
+
   // Notes using a photo, for the photo's effective restriction (§6): their marks and their legacy records'.
   const noteMarks = new Map<string, { mep: Restriction[]; gus: Restriction[] }>();
   for (const table of MEP_V14_TABLES) {
-    if ((MAPPED_IN_S1 as readonly string[]).includes(table) || table === 'settings') continue;
+    if ((MAPPED_TABLES as readonly string[]).includes(table) || table === 'settings') continue;
     await each(table, async (row) => {
-      const mark = 'workplace' in row ? fromMepMark(row.workplace as boolean | null) : table.startsWith('menu') || table === 'sheets' || table === 'sheetItems' || table === 'techniqueKitchenNotes' ? 'workplace' : 'unknown';
-      const orphan = table === 'menuSectionAssignments' && row.dishLineId === null;
-      const kept = legacyRow(table, String(row.id), orphan ? 'orphan' : 'no-equivalent', !orphan, row, orphan ? { kind: 'menuDish', id: String(row.menuDishId) } : null, mark);
+      countFields(table, row);
+      const mark = 'workplace' in row ? fromMepMark(row.workplace as boolean | null) : table === 'sheets' || table === 'sheetItems' || table === 'techniqueKitchenNotes' ? 'workplace' : 'unknown';
+      const plannedFor = table === 'notes' ? noteRelease(row.kind) : (REGISTER[table]?.release ?? null);
+      const kept = legacyRow(table, String(row.id), 'no-equivalent', plannedFor, row, null, mark, linksOf(table, row));
       await keep(kept);
-      count(table, orphan ? 'legacy' : 'temporary-legacy');
+      await mapEntry(table, String(row.id), 'legacyRecords', kept.id);
+      count(table, plannedFor ? 'temporary-legacy' : 'legacy');
       if (table === 'notes' && Array.isArray(row.mediaIds)) {
         for (const mediaId of row.mediaIds as string[]) {
           const entry = noteMarks.get(mediaId) ?? { mep: [], gus: [] };
@@ -584,7 +775,9 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   }
   for (const table of source.unexpectedTables) {
     await each(table, async (row) => {
-      await keep(legacyRow(table, typeof row.id === 'string' ? row.id : null, 'unexpected-table', false, row, null, 'unknown'));
+      const kept = legacyRow(table, typeof row.id === 'string' ? row.id : null, 'unexpected-table', null, row, null, 'unknown');
+      await keep(kept);
+      if (kept.sourceId) await mapEntry(table, kept.sourceId, 'legacyRecords', kept.id);
       count(table, 'legacy');
     });
   }
@@ -603,11 +796,11 @@ export async function mapMep(source: MepSource, sink: MappingSink): Promise<Mapp
   for (const table of [...out.keys()]) await flushTable(table);
   await flushLegacy();
   await flushMap();
-  return { media, accounting, place, review, created, temporaryLegacy, restrictions };
+  return { media, accounting, place, review, created, temporaryLegacy, plannedLegacy, restrictions, fields };
 
-  function legacyRow(sourceTable: string, sourceId: string | null, reason: LegacyRow['reason'], temporary: boolean, data: unknown, related: LegacyRow['related'], restriction: Restriction): LegacyRow {
+  function legacyRow(sourceTable: string, sourceId: string | null, reason: LegacyRow['reason'], plannedFor: Release | null, data: unknown, related: LegacyRow['related'], restriction: Restriction, links: LegacyLink[] = [], idSuffix = ''): LegacyRow {
     // A legacy record is never looser than the row it came from (§6): unknown at the least, unless known personal.
     // Without an id, its identity comes from its content, canonically (the same whichever reader parsed it).
-    return { id: importedId(`legacy:${sourceTable}:${reason}`, sourceId ?? canonicalJson(data).slice(0, 200)), sourceTable, sourceId, reason, temporary, data, related, restriction, state: 'unreviewed', resolution: '' };
+    return { id: importedId(`legacy:${sourceTable}:${reason}`, (sourceId ?? canonicalJson(data).slice(0, 200)) + idSuffix), sourceTable, sourceId, reason, temporary: plannedFor !== null, plannedFor, links, data, related, restriction, state: 'unreviewed', resolution: '' };
   }
 }

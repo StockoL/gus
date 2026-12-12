@@ -338,6 +338,50 @@ export interface DishLine {
   order: number;
 }
 
+/**
+ * A menu (F2-Q1; GUS_MIGRATION §4.3): its dishes in order, when it's served,
+ * and whose it is. Prices and GP targets are kept on its dishes, not shown
+ * (D152). Services and sections are Mep's until FPU maps them: their ids
+ * resolve through the import map.
+ */
+export interface Menu {
+  id: Id;
+  name: string;
+  kitchenId: Id | null;
+  restriction: Restriction;
+  /** ListValue in `menu-types`. */
+  typeId: Id | null;
+  status: 'coming-up' | 'on-now' | 'past';
+  starts: string | null;
+  ends: string | null;
+  copiedFromId: Id | null;
+  /** 1–7 from Monday; empty is every day. */
+  days: number[];
+  /** Empty is every service. */
+  serviceIds: Id[];
+}
+
+/** A dish's place on a menu; its restriction is the menu's. */
+export interface MenuDish {
+  id: Id;
+  menuId: Id;
+  dishId: Id;
+  /** ListValue in `courses`. */
+  courseId: Id | null;
+  order: number;
+  /** Whole pence; kept, not shown (D152). */
+  price: number | null;
+  targetGpPercent: number | null;
+}
+
+/** Which section looks after which line of a dish on a menu (read-only until F5). */
+export interface MenuSectionAssignment {
+  id: Id;
+  menuDishId: Id;
+  dishLineId: Id;
+  sectionId: Id;
+}
+
 /** An empty revision content: incomplete knowledge is legitimate (D101). */
 export function emptyContent(groupId: Id): FormulationContent {
   return { groups: [{ id: groupId, name: null, lines: [] }], steps: [], doneWhen: [], storageAndUse: [] };

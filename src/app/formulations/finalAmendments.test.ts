@@ -166,28 +166,31 @@ describe('removed draft versions and adoption (D135)', () => {
   });
 });
 
-describe('storage compatibility (D136): schema 5', () => {
-  it('is the current schema', () => {
-    expect(SCHEMA_VERSION).toBe(5);
+describe('storage compatibility (D136): schema 5 and later', () => {
+  it('is the current schema (6 since F2 W4: menus)', () => {
+    expect(SCHEMA_VERSION).toBe(6);
   });
 
-  it('a schema 4 notebook upgrades without loss: every record byte for byte', async () => {
+  it.each([4, 5])('a schema %i notebook upgrades without loss: every record byte for byte', async (old) => {
     const source = await seeded();
     await withEditedWording(source);
     const before: Record<string, unknown[]> = {};
     for (const t of RECORD_TABLES) before[t] = await source.table(t).toArray();
-    const name = `gus-unit-v4-${crypto.randomUUID()}`;
-    // A notebook written by a schema 4 build (F1: by declaring only versions up to 4).
-    const v4 = new GusDatabase(name, { maxVersion: 4 });
+    const name = `gus-unit-v${old}-${crypto.randomUUID()}`;
+    // A notebook written by an older build (by declaring only versions up to it).
+    const v4 = new GusDatabase(name, { maxVersion: old });
     await v4.open();
-    expect(v4.verno).toBe(4);
-    for (const t of RECORD_TABLES) await v4.table(t).bulkPut(before[t]!);
+    expect(v4.verno).toBe(old);
+    // Tables added later (menus, schema 6) are empty here and absent from an older notebook.
+    const inV4 = new Set(v4.tables.map((t) => t.name));
+    for (const t of RECORD_TABLES) if (inV4.has(t)) await v4.table(t).bulkPut(before[t]!);
+    else expect(before[t], t).toEqual([]);
     await v4.meta.bulkPut(await source.meta.toArray());
     await v4.close();
     const v5 = new GusDatabase(name);
     opened.push(v5);
     await v5.open();
-    expect(v5.verno).toBe(5);
+    expect(v5.verno).toBe(SCHEMA_VERSION);
     for (const t of RECORD_TABLES) expect(await v5.table(t).toArray(), t).toEqual(before[t]);
   });
 
@@ -197,7 +200,7 @@ describe('storage compatibility (D136): schema 5', () => {
     const d = (await draftOf(source, F))!;
     await saveDraft(source, F, { content: d.content }, { sessionId: 'B', expectedVersion: -1, mode: 'draft' });
     const files = unzipSync(new Uint8Array(await (await backupToBlob(source, { appVersion: 'test' })).blob.arrayBuffer()));
-    expect(JSON.parse(strFromU8(files[MANIFEST_FILE]!)).schemaVersion).toBe(5);
+    expect(JSON.parse(strFromU8(files[MANIFEST_FILE]!)).schemaVersion).toBe(SCHEMA_VERSION);
 
     const target5 = await emptyDatabase();
     opened.push(target5);
@@ -223,16 +226,16 @@ describe('this build refuses a newer notebook (D136)', () => {
     const db = await freshDatabase();
     const name = db.name;
     await db.close();
-    // A future Gus moves the notebook to storage version 6, nothing else changed.
+    // A future Gus moves the notebook to the next storage version, nothing else changed.
     class FutureGus extends GusDatabase {
       constructor(n: string) {
         super(n);
-        this.version(6).stores({});
+        this.version(SCHEMA_VERSION + 1).stores({});
       }
     }
     const future = new FutureGus(name);
     await future.open();
-    expect(future.verno).toBe(6);
+    expect(future.verno).toBe(SCHEMA_VERSION + 1);
     await future.close();
     await expect(openChecked(new GusDatabase(name))).rejects.toThrow(NewerNotebookError);
     await GusDatabase.delete(name);

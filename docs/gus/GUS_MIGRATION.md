@@ -112,8 +112,10 @@ The lifecycle state is recorded at each step in `importRuns` (§8).
 | --- | --- | --- |
 | `dishes` | `dishes` | Mep's "No kitchen" → `null`. Plating photo → media record. `workplace` → restriction |
 | `dishComponents` | `dishLines` | The five rules are checked |
-| `menus`, `menuDishes` | Same | Restriction, days, services, prices, GP targets |
-| `menuSectionAssignments` | Same | Orphans (`dishLineId: null` after Mep's v10 upgrade) → legacy, reason `orphan`, linked to the menu dish |
+| `menus`, `menuDishes` | Same (schema 6, F2 W4) | Restriction, days, services, prices, GP targets. Service ids are kept as Mep ids until services arrive (FPU); a menu dish whose menu or dish is missing → legacy, reason `orphan` |
+| `menuSectionAssignments` | Same | Orphans (`dishLineId: null` after Mep's v10 upgrade, or a menu dish or line that is missing) → legacy, reason `orphan`, linked to the menu dish |
+
+Field by field, the register in §7.1 is authoritative; these tables summarise it.
 
 ### 4.4 Knowledge
 
@@ -160,12 +162,14 @@ The lifecycle state is recorded at each step in `importRuns` (§8).
 | Key | Gus |
 | --- | --- |
 | `place` | The current kitchen, as a device preference |
-| `backup` | Backup reminder settings |
-| `scale.<id>`, `portions.<id>` | Working-quantity preferences |
-| `workplace.review`, `workplace.unconfirmed` | **Restriction review flags** on the listed formulations |
-| `tidy.kept` | Legacy |
-| `hints.seen`, `library.recent`, `storage.persistence`, `storage.marker` | **Intentionally omitted** (Mep interface and device state), listed in the report |
+| `workplace.review`, `workplace.unconfirmed` | **Restriction review flags** on the listed formulations; the setting is also kept as legacy (`superseded-setting`) |
+| `backup` | Legacy until Gus has backup reminders (undecided) |
+| `scale.<id>`, `portions.<id>`, `sectionList.<id>`, `label.initials` | Legacy until working quantities, sections and labels (FPU) |
+| `tidy.kept` | Legacy, permanent |
+| `hints.seen`, `library.recent`, `storage.persistence`, `storage.marker`, `firstRun.completedAt`, `equipment-bench-added`, `techniques-seeded` | **Intentionally omitted** (Mep interface, device and seeding state), listed in the report |
 | Anything else | Legacy, `unmapped-field` |
+
+Since F2 W4 the settings rules are the register's (§7.1, settings keys).
 
 ## 5. Quantities and ingredient names (directive §37)
 
@@ -237,6 +241,660 @@ interface LegacyRecord {
   - **Essential culinary and operational records must work in ordinary Gus functions before release.**
   - During reconstruction, legacy can be temporary while a feature is still unbuilt, as long as each rehearsal names it (§11).
 - **Completeness check.** Every field in the backup is compared against the mapping specification, so unexpected fields can't vanish.
+
+### 7.1 Migration register
+
+<!-- Generated from src/data/mepImport/register.ts by register.test.ts (GUS_WRITE_REGISTER=1). Edit the register, not this section. -->
+
+Mep v14 has 43 tables: 17 mapped (settings by key), 26 kept whole as legacy until a named step. Every field of each has one treatment; a test fails if a fixture holds a table, field or settings key not listed here.
+
+Treatments: **mapped**; **uncertain** (mapped with its limits recorded); **legacy** (kept as Mep held it, linked to the Gus record); **relation** (a reference in a table kept whole: kept, and resolved to the Gus record where the target was mapped); **omitted** (with the reason).
+
+#### Tables
+
+| Mep table | Gus | Kind | Planned | Rows |
+| --- | --- | --- | --- | --- |
+| `kitchens` | kitchens | mapped | — | Each kitchen; Mep’s built-in “No kitchen” becomes no kitchen (null) |
+| `listValues` | listValues | mapped | — | Each value; the list `component-types` is called `preparation-types` |
+| `ingredients` | ingredients | mapped | — | Each ingredient; names holding an amount are suggested corrections, never renamed |
+| `products` | products | mapped | — | Each product; always workplace; its label photo is always workplace |
+| `suppliers` | suppliers | mapped | — | Each supplier; always workplace |
+| `media` | mediaRecords + content store | mapped | — | Every row its own media record; bytes stored once by SHA-256 and verified; Mep’s stored copies, not originals |
+| `components` | preparations | mapped | — | Each component |
+| `variations` | formulations (+ a source) | mapped | — | Each variation (§4.2) |
+| `versions` | formulationRevisions | mapped | — | Each version, in recorded ancestry; a version of no variation is kept as legacy (orphan) |
+| `lines` | ingredient lines in a revision | mapped | — | Each line, an element of its version’s revision; element ids kept only where continuity is certain |
+| `steps` | method steps in a revision | mapped | — | Each step, an element of its version’s revision; same id only for identical text |
+| `dishes` | dishes | mapped | — | Each dish |
+| `dishComponents` | dishLines | mapped | — | Each dish line; the five dish-line rules checked |
+| `menus` | menus | mapped | — | Each menu (F2-Q1) |
+| `menuDishes` | menuDishes | mapped | — | Each dish on a menu; restriction is the menu’s |
+| `menuSectionAssignments` | menuSectionAssignments | mapped | — | Each assignment, by dish line; one Mep’s v10 upgrade couldn’t match to a line (dishLineId null) is kept as legacy (orphan), linked to its menu dish |
+| `notes` | legacy: captures (inbox, kitchen) in F3; journal entries (attempt, journal) in F8 | legacy | F3 | Each note; `inbox` and `kitchen` planned for F3, `attempt` and `journal` for F8 (per row) |
+| `techniques` | legacy | legacy | FPU | Each technique |
+| `techniqueVariants` | legacy | legacy | FPU | Each variant |
+| `techniqueKitchenNotes` | legacy | legacy | FPU | Each note; always workplace |
+| `methodTemplates` | legacy | legacy | FPU | Each template |
+| `sections` | legacy | legacy | FPU | Each section |
+| `sectionItems` | legacy | legacy | FPU | Each item on a section’s list |
+| `checklists` | legacy | legacy | FPU | Each checklist |
+| `checklistRuns` | legacy | legacy | FPU | Each day’s ticks |
+| `services` | legacy | legacy | FPU | Each service |
+| `shiftPatterns` | legacy | legacy | FPU | Each pattern |
+| `events` | legacy | legacy | FPU | Each event |
+| `eventServices` | legacy | legacy | FPU | Each service time of an event |
+| `equipment` | legacy | legacy | FPU | Each piece of equipment |
+| `houseRules` | legacy | legacy | FPU | Each rule |
+| `sheets` | legacy | legacy | FPU | Each sheet, historical; always workplace |
+| `sheetItems` | legacy | legacy | FPU | Each task, historical; always workplace |
+| `timings` | legacy | legacy | FPU | Each timing, preparation level |
+| `partRuns` | legacy | legacy | FPU | Each run, historical (never restarted) |
+| `batches` | legacy | legacy | FPU | Each batch, without a snapshot |
+| `stockCounts` | legacy | legacy | FPU | Each dated count |
+| `orderDrafts` | legacy | legacy | after FPU | Each draft, historical |
+| `wasteEntries` | legacy | legacy | after FPU | Each entry |
+| `weeklyGoals` | legacy | legacy | after FPU | Each goal |
+| `collections` | legacy | legacy | undecided | Each collection, until its relationship with knowledge organisation is settled |
+| `wordListEntries` | legacy | legacy | F4 | Each word (F2_PLAN: chef words for the step reader) |
+| `settings` | by key (below) | mapped | — | Each key by its own rule |
+
+#### Fields
+
+**`kitchens`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `name` | mapped | name |
+| `archived` | mapped | archived |
+| `sheetName` | legacy | the kitchen’s word for its sheet; kept until sheets arrive (FPU) |
+| `builtIn` | omitted | the built-in “No kitchen” is null in Gus, not a record |
+| `usualSectionId` | legacy | kept until sections arrive (FPU) |
+
+**`listValues`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `list` | mapped | list (component-types → preparation-types) |
+| `kitchenId` | mapped | kitchenId (“No kitchen” → null) |
+| `value` | mapped | value |
+| `order` | mapped | order |
+| `hidden` | mapped | hidden |
+| `mergedIntoId` | legacy | kept for history: Mep had already moved every reference to the merged value |
+
+**`ingredients`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `name` | mapped | name |
+| `aliases` | mapped | aliases |
+| `kind` | mapped | kind |
+| `allergens` | mapped | allergens (null stays “not recorded”) |
+| `density` | mapped | density |
+| `unitWeights` | mapped | unitWeights |
+| `yieldLossPercent` | mapped | yieldLossPercent |
+
+**`products`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `ingredientId` | mapped | ingredientId |
+| `kitchenId` | mapped | kitchenId |
+| `supplierId` | mapped | supplierId |
+| `brand` | mapped | brand |
+| `pack` | mapped | pack |
+| `contains` | mapped | contains |
+| `mayContain` | mapped | mayContain |
+| `labelPhotoId` | mapped | labelPhotoId (the media record, linked) |
+| `checkedOn` | mapped | checkedOn |
+| `price` | mapped | price (kept, not shown) |
+| `priceDate` | mapped | priceDate |
+
+**`suppliers`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `kitchenId` | mapped | kitchenId |
+| `name` | mapped | name |
+| `contact` | mapped | contact |
+| `cutOff` | mapped | cutOff |
+| `minimumOrder` | mapped | minimumOrder |
+| `deliveryDays` | mapped | deliveryDays |
+
+**`media`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `type` | mapped | type |
+| `workplace` | mapped | restriction (effective, never looser: own mark, notes, plating, label and sheet photos) |
+| `file` | uncertain | bytes, by hash and size (Mep shrank photos when saving them) |
+
+**`components`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `name` | mapped | name |
+| `typeId` | mapped | typeId |
+| `tagIds` | mapped | tagIds |
+| `aliases` | mapped | aliases |
+
+**`variations`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `workplace` | mapped | restriction (never inferred from source) |
+| `componentId` | mapped | preparationId |
+| `source` | uncertain | legacy.sourceCategory; “mine” → personalPractice true, else not recorded |
+| `sourceDetail` | uncertain | a Source of its own (kind unknown) and attributionText, verbatim |
+| `kitchenId` | mapped | kitchenId |
+| `forkedFromId` | uncertain | derivedFrom (copy; revision at fork time unknown) |
+| `status` | uncertain | legacy.readiness; suitability worked out by Gus |
+| `baseYield` | uncertain | the adopted revision’s yield, marked as recorded for the recipe, not the version |
+| `note` | mapped | note |
+| `suggestedToChef` | legacy | a legacy record linked to the formulation (no Gus equivalent) |
+| `currentVersionId` | uncertain | adoptedRevisionId, for continuity (changeKind import, adoptedBy null) |
+
+**`versions`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `variationId` | mapped | formulationId |
+| `parentId` | mapped | parentRevisionId |
+| `changeNote` | mapped | changeNote |
+
+**`lines`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `versionId` | mapped | the revision it belongs to |
+| `ingredientId` | mapped | target (ingredient) |
+| `componentId` | mapped | target (live preparation) |
+| `productId` | mapped | target.productId |
+| `quantity` | uncertain | quantity (exact; text derived from Mep’s display) |
+| `unit` | uncertain | quantity unit |
+| `prepNote` | mapped | state |
+| `order` | mapped | position in the group |
+
+**`steps`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `versionId` | mapped | the revision it belongs to |
+| `order` | mapped | position |
+| `text` | mapped | text |
+| `parts` | mapped | parts (component references → preparation references) |
+| `confirmed` | mapped | confirmed |
+
+**`dishes`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `workplace` | mapped | restriction |
+| `name` | mapped | name |
+| `kitchenId` | mapped | kitchenId (“No kitchen” → null) |
+| `description` | mapped | description |
+| `platingPhotoId` | mapped | platingPhotoId (the media record, linked) |
+| `platingSpec` | mapped | platingSpec |
+| `tagIds` | mapped | tagIds |
+
+**`dishComponents`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `dishId` | mapped | dishId |
+| `componentId` | mapped | target (preparation) |
+| `ingredientId` | mapped | target (ingredient) |
+| `productId` | mapped | target.productId |
+| `quantityPerPortion` | uncertain | quantityPerPortion (text derived) |
+| `prepNote` | mapped | state |
+| `inPrep` | mapped | inPrep |
+| `order` | mapped | order |
+
+**`menus`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `workplace` | mapped | restriction |
+| `kitchenId` | mapped | kitchenId (“No kitchen” → null) |
+| `name` | mapped | name |
+| `typeId` | mapped | typeId |
+| `status` | mapped | status |
+| `starts` | mapped | starts |
+| `ends` | mapped | ends |
+| `copiedFromId` | mapped | copiedFromId |
+| `days` | mapped | days |
+| `serviceIds` | mapped | serviceIds (services are legacy until FPU; the ids resolve through the import map) |
+
+**`menuDishes`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `menuId` | mapped | menuId |
+| `dishId` | mapped | dishId |
+| `courseId` | mapped | courseId |
+| `order` | mapped | order |
+| `price` | mapped | price (kept, not shown; D152) |
+| `targetGpPercent` | mapped | targetGpPercent (kept, not shown) |
+
+**`menuSectionAssignments`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | mapped | id (the same id) |
+| `createdAt` | mapped | createdAt |
+| `updatedAt` | mapped | updatedAt |
+| `menuDishId` | mapped | menuDishId |
+| `dishLineId` | mapped | dishLineId |
+| `componentId` | omitted | a copy of the dish line’s component (Mep v10); the line is the reference |
+| `ingredientId` | omitted | a copy of the dish line’s ingredient (Mep v10); the line is the reference |
+| `sectionId` | mapped | sectionId (sections are legacy until FPU; the id resolves through the import map) |
+
+**`notes`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `kind` | legacy | kept as Mep held it |
+| `journal` | legacy | kept as Mep held it |
+| `body` | legacy | kept as Mep held it |
+| `workplace` | legacy | kept as Mep held it |
+| `mediaIds` | relation | resolved to the Gus record of the media row |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `sectionId` | relation | resolved to the Gus record of the sections row |
+| `links` | legacy | kept; each link resolved to its Gus record (variation → formulation) |
+
+**`techniques`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `name` | legacy | kept as Mep held it |
+| `aliases` | legacy | kept as Mep held it |
+| `notes` | legacy | kept as Mep held it |
+| `mistakes` | legacy | kept as Mep held it |
+| `categoryId` | relation | resolved to the Gus record of the listValues row |
+| `mediaIds` | relation | resolved to the Gus record of the media row |
+
+**`techniqueVariants`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `context` | legacy | kept as Mep held it |
+| `notes` | legacy | kept as Mep held it |
+| `techniqueId` | relation | resolved to the Gus record of the techniques row |
+
+**`techniqueKitchenNotes`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `notes` | legacy | kept as Mep held it |
+| `techniqueId` | relation | resolved to the Gus record of the techniques row |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+
+**`methodTemplates`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `steps` | legacy | kept as Mep held it |
+| `techniqueId` | relation | resolved to the Gus record of the techniques row |
+
+**`sections`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `name` | legacy | kept as Mep held it |
+| `order` | legacy | kept as Mep held it |
+| `hidden` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `mergedIntoId` | relation | resolved to the Gus record of the sections row |
+
+**`sectionItems`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `par` | legacy | kept as Mep held it |
+| `shelfPosition` | legacy | kept as Mep held it |
+| `order` | legacy | kept as Mep held it |
+| `sectionId` | relation | resolved to the Gus record of the sections row |
+| `componentId` | relation | resolved to the Gus record of the components row |
+| `ingredientId` | relation | resolved to the Gus record of the ingredients row |
+
+**`checklists`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `kind` | legacy | kept as Mep held it |
+| `items` | legacy | kept as Mep held it |
+| `sectionId` | relation | resolved to the Gus record of the sections row |
+
+**`checklistRuns`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `date` | legacy | kept as Mep held it |
+| `ticked` | legacy | kept as Mep held it |
+| `checklistId` | relation | resolved to the Gus record of the checklists row |
+
+**`services`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `name` | legacy | kept as Mep held it |
+| `order` | legacy | kept as Mep held it |
+| `hidden` | legacy | kept as Mep held it |
+| `iWorkThis` | legacy | kept as Mep held it |
+| `windows` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `mergedIntoId` | relation | resolved to the Gus record of the services row |
+
+**`shiftPatterns`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `start` | legacy | kept as Mep held it |
+| `end` | legacy | kept as Mep held it |
+| `days` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+
+**`events`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `date` | legacy | kept as Mep held it |
+| `name` | legacy | kept as Mep held it |
+| `covers` | legacy | kept as Mep held it |
+| `notes` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `replacesServiceId` | relation | resolved to the Gus record of the services row |
+| `menuId` | relation | resolved to the Gus record of the menus row |
+
+**`eventServices`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `name` | legacy | kept as Mep held it |
+| `start` | legacy | kept as Mep held it |
+| `end` | legacy | kept as Mep held it |
+| `eventId` | relation | resolved to the Gus record of the events row |
+
+**`equipment`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `name` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `typeId` | relation | resolved to the Gus record of the listValues row |
+
+**`houseRules`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `kind` | legacy | kept as Mep held it |
+| `value` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `componentId` | relation | resolved to the Gus record of the components row |
+| `componentTypeId` | relation | resolved to the Gus record of the listValues row |
+
+**`sheets`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `date` | legacy | kept as Mep held it |
+| `covers` | legacy | kept as Mep held it |
+| `writtenAt` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `sectionIds` | relation | resolved to the Gus record of the sections row |
+| `photoId` | relation | resolved to the Gus record of the media row |
+
+**`sheetItems`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `text` | legacy | kept as Mep held it |
+| `quantity` | legacy | kept as Mep held it |
+| `topUpTo` | legacy | kept as Mep held it |
+| `done` | legacy | kept as Mep held it |
+| `order` | legacy | kept as Mep held it |
+| `source` | legacy | kept as Mep held it |
+| `sheetId` | relation | resolved to the Gus record of the sheets row |
+| `componentId` | relation | resolved to the Gus record of the components row |
+| `sectionItemId` | relation | resolved to the Gus record of the sectionItems row |
+| `serviceId` | relation | resolved to the Gus record of the services row |
+
+**`timings`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `stepKey` | legacy | kept as Mep held it |
+| `quantity` | legacy | kept as Mep held it |
+| `minutes` | legacy | kept as Mep held it |
+| `interrupted` | legacy | kept as Mep held it |
+| `inServiceWindow` | legacy | kept as Mep held it |
+| `equipmentId` | relation | resolved to the Gus record of the equipment row |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+
+**`partRuns`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `date` | legacy | kept as Mep held it |
+| `jobId` | legacy | kept as Mep held it |
+| `partKey` | legacy | kept as Mep held it |
+| `stepKey` | legacy | kept as Mep held it |
+| `mode` | legacy | kept as Mep held it |
+| `quantity` | legacy | kept as Mep held it |
+| `startedAt` | legacy | kept as Mep held it |
+| `doneAt` | legacy | kept as Mep held it |
+| `interrupted` | legacy | kept as Mep held it |
+| `inServiceWindow` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `equipmentTypeId` | relation | resolved to the Gus record of the listValues row |
+
+**`batches`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `madeAt` | legacy | kept as Mep held it |
+| `useBy` | legacy | kept as Mep held it |
+| `componentId` | relation | resolved to the Gus record of the components row |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+
+**`stockCounts`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `date` | legacy | kept as Mep held it |
+| `counts` | legacy | kept as Mep held it |
+| `sectionId` | relation | resolved to the Gus record of the sections row |
+
+**`orderDrafts`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `date` | legacy | kept as Mep held it |
+| `lines` | legacy | kept as Mep held it |
+| `supplierId` | relation | resolved to the Gus record of the suppliers row |
+
+**`wasteEntries`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `text` | legacy | kept as Mep held it |
+| `quantity` | legacy | kept as Mep held it |
+| `cost` | legacy | kept as Mep held it |
+| `date` | legacy | kept as Mep held it |
+| `kitchenId` | relation | resolved to the Gus record of the kitchens row |
+| `sectionId` | relation | resolved to the Gus record of the sections row |
+| `componentId` | relation | resolved to the Gus record of the components row |
+| `ingredientId` | relation | resolved to the Gus record of the ingredients row |
+| `reasonId` | relation | resolved to the Gus record of the listValues row |
+
+**`weeklyGoals`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `week` | legacy | kept as Mep held it |
+| `text` | legacy | kept as Mep held it |
+| `reflection` | legacy | kept as Mep held it |
+| `suggestedFrom` | legacy | kept as Mep held it |
+
+**`collections`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `name` | legacy | kept as Mep held it |
+| `members` | legacy | kept as Mep held it |
+
+**`wordListEntries`**
+
+| Field | Treatment | Gus |
+| --- | --- | --- |
+| `id` | legacy | sourceId; the legacy record has its own Gus id |
+| `createdAt` | legacy | kept |
+| `updatedAt` | legacy | kept |
+| `word` | legacy | kept as Mep held it |
+| `mode` | legacy | kept as Mep held it |
+| `equipmentTypeId` | relation | resolved to the Gus record of the listValues row |
+
+#### Settings keys
+
+| Key | Treatment | Gus | Planned |
+| --- | --- | --- | --- |
+| `place` | mapped | this device’s current kitchen | — |
+| `workplace.review` | mapped | restriction review flags on the formulations listed; the setting kept as legacy | — |
+| `workplace.unconfirmed` | mapped | restriction review flags on the formulations listed; the setting kept as legacy | — |
+| `backup` | legacy | kept until Gus has backup reminders | undecided |
+| `scale.*` | legacy | working-quantity choice per preparation; kept until working quantities (FPU) | FPU |
+| `portions.*` | legacy | portions per dish; kept until working quantities (FPU) | FPU |
+| `sectionList.*` | legacy | the last section list used per kitchen; kept until sections (FPU) | FPU |
+| `label.initials` | legacy | the chef’s initials for labels; kept until labels (FPU) | FPU |
+| `tidy.kept` | legacy | components the chef kept in Mep’s tidy list; kept for history | permanent |
+| `hints.seen` | omitted | Mep interface state | — |
+| `library.recent` | omitted | Mep interface state | — |
+| `storage.persistence` | omitted | Mep browser storage state | — |
+| `storage.marker` | omitted | Mep browser storage state | — |
+| `firstRun.completedAt` | omitted | Mep first-run state | — |
+| `equipment-bench-added` | omitted | Mep’s own seeding marker | — |
+| `techniques-seeded` | omitted | Mep’s own seeding marker | — |
+| anything else | legacy | kept as an unexpected setting | permanent |
+
 
 ## 8. Import integrity and recovery (directive §45–46)
 

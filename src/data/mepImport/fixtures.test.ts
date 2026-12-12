@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readMepExport } from './legacy/readMepExport';
-import { mapMep, mapMepV14, MAPPED_IN_S1, type ImportMapRow, type LegacyRow, type MappingResult, type Stampable } from './map';
+import { mapMep, mapMepV14, MAPPED_TABLES, type ImportMapRow, type LegacyRow, type MappingResult, type Stampable } from './map';
 import { verifyRestrictions, type RestrictionCheck } from './restrictions';
 import { readMepExportNative } from './source';
 import { beginCandidate, finishCandidate, stageMedia, stagingSink, verifyCandidate } from './stage';
@@ -26,7 +26,7 @@ const opened: GusDatabase[] = [];
 /** A mapping sink that keeps everything, as mapMepV14 does. */
 function collecting() {
   // Every table, as mapMepV14 starts them, so empty ones compare equal.
-  const records: Record<string, Stampable[]> = Object.fromEntries(['kitchens', 'listValues', 'preparations', 'formulations', 'formulationRevisions', 'formulationChoiceSuggestions', 'ingredients', 'products', 'suppliers', 'dishes', 'dishLines', 'sources'].map((t) => [t, []]));
+  const records: Record<string, Stampable[]> = Object.fromEntries(['kitchens', 'listValues', 'preparations', 'formulations', 'formulationRevisions', 'formulationChoiceSuggestions', 'ingredients', 'products', 'suppliers', 'dishes', 'dishLines', 'menus', 'menuDishes', 'menuSectionAssignments', 'sources'].map((t) => [t, []]));
   const legacy: LegacyRow[] = [];
   const importMap: ImportMapRow[] = [];
   return {
@@ -89,9 +89,10 @@ describe.each(fixtures)('%s', (file) => {
     const check = await verifyCandidate(staging, summary);
     expect(check).toEqual({ integrity: [], counts: [], media: [] });
 
-    // Unimplemented mappings are named as temporary legacy.
-    const temporaryTables = new Set(mapping.legacy.filter((l) => l.temporary).map((l) => l.sourceTable));
-    for (const table of temporaryTables) expect(MAPPED_IN_S1 as readonly string[]).not.toContain(table);
+    // Unimplemented mappings are named as temporary legacy. A mapped table's
+    // own leftovers are field-level legacy ('unmapped-field'), kept per release.
+    const temporaryTables = new Set(mapping.legacy.filter((l) => l.temporary && l.reason !== 'unmapped-field').map((l) => l.sourceTable));
+    for (const table of temporaryTables) expect(MAPPED_TABLES as readonly string[]).not.toContain(table);
   });
 
   it('is deterministic: the same backup gives the same records and ids', async () => {
