@@ -9,7 +9,7 @@ import { RECORD_TABLES, GusDatabase } from '../../data/schema';
 import { engine } from '../../data/store/engine';
 import { emptyDatabase, expectIntegrity, freshNotebook, seedDifficultCases } from '../../data/testing';
 import { mepFixture } from '../../../tests/setup/fixtures';
-import { importMepBackup, recoverImportRuns, type ImportRun } from './importMepBackup';
+import { importMepBackup, importOutcomeSince, recoverImportRuns, type ImportRun } from './importMepBackup';
 
 /**
  * The import end to end through the storage core (F2 W2): the core reads the
@@ -49,6 +49,19 @@ describe('importing a Mep backup (GUS_MIGRATION §3, §8)', () => {
     expect(await stagingLeft()).toEqual([]);
     expect((await engine().recoveryCopies()).copies.map((c) => c.file)).toContain(outcome.recovery);
     await expectIntegrity(db);
+  });
+
+  it('after the switch reloads the window, the outcome is found once recovery has finished the run', async () => {
+    const db = await notebook();
+    const since = new Date().toISOString();
+    expect(await importOutcomeSince(db, since)).toBeNull();
+    // The window reloads just after the switch: the import never returns.
+    await expect(importMepBackup(db, mepFixture('14'), { stopAfter: 'committed' })).rejects.toThrow();
+    expect(await importOutcomeSince(db, since)).toBeNull(); // not finished yet
+    await recoverImportRuns(db); // at start-up
+    const outcome = await importOutcomeSince(db, since);
+    expect(outcome).toMatchObject({ kind: 'imported' });
+    if (outcome?.kind === 'imported') expect(outcome.report.created.preparations).toBe(4);
   });
 
   it('recognises the same backup by its logical content, and says when it was imported', async () => {

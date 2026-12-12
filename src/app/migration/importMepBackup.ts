@@ -271,6 +271,22 @@ export async function recoverImportRuns(working: GusDatabase): Promise<number> {
   return unfinished.length;
 }
 
+/**
+ * How an import started at or after `since` ended, if it has. The switch makes
+ * every window start again (`gus:replaced`), the importing one included, so the
+ * importing window learns its outcome here after the reload, once start-up
+ * recovery has verified and finished the run (F2 W2; found by the memory journey).
+ */
+export async function importOutcomeSince(working: GusDatabase, since: string): Promise<ImportOutcome | { kind: 'failed'; message: string } | null> {
+  const run = ((await working.runs.toArray()) as ImportRun[])
+    .filter((r) => r.kind === 'import' && r.startedAt >= since)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  if (!run) return null;
+  if (run.state === 'complete' && run.report) return { kind: 'imported', report: run.report as ImportReport, replaced: false, recovery: run.recoveryDb ?? '' };
+  if (run.state === 'failed') return { kind: 'failed', message: run.error ?? 'The import didn’t finish. Your notebook is as it was.' };
+  return null;
+}
+
 /** The most recent completed import's report, for the From Mep area. */
 export async function latestImportReport(working: GusDatabase): Promise<ImportReport | null> {
   const runs = (await working.runs.toArray()).filter((r) => r.kind === 'import' && r.state === 'complete').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

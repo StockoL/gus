@@ -7,10 +7,11 @@
  * The storage core reads the file (F2 W2); the page never holds it.
  */
 
-import { useState } from 'preact/hooks';
-import { importMepBackup, type ImportOutcome, type ImportQuestion } from '../../app/migration/importMepBackup';
+import { useEffect, useState } from 'preact/hooks';
+import { importMepBackup, importOutcomeSince, type ImportOutcome, type ImportQuestion } from '../../app/migration/importMepBackup';
 import { notebook } from '../../app/notebook';
 import { chooseFile } from '../../platform/files';
+import { readStored, removeStored, writeStored } from '../../platform/storage';
 import { useStored } from '../../ui/hooks/useStored';
 import { Notice } from '../../ui/primitives/Page';
 
@@ -18,6 +19,9 @@ function created(report: Extract<ImportOutcome, { kind: 'imported' }>['report'])
   const c = report.created;
   return `${c.preparations ?? 0} preparations, ${c.formulations ?? 0} formulations, ${c.dishes ?? 0} dishes, ${c.ingredients ?? 0} ingredients, ${c.mediaRecords ?? 0} photos and recordings`;
 }
+
+/** When this window started an import (session storage): the switch reloads the window before the import returns. */
+const STARTED = 'mepImport.started';
 
 /** A question the import is waiting on, with the answer to give it. */
 interface Pending {
@@ -31,6 +35,18 @@ export function MepImportSection() {
   const [outcome, setOutcome] = useState<ImportOutcome | { kind: 'failed'; message: string } | null>(null);
   const [kitchen, setKitchen] = useStored<string | null>('kitchen', null);
 
+  // After the switch reloaded this window: the outcome of the import it started.
+  useEffect(() => {
+    const started = readStored<string | null>(STARTED, null, 'session');
+    if (!started) return;
+    removeStored(STARTED, 'session');
+    void importOutcomeSince(notebook, started).then((result) => {
+      if (!result) return;
+      setOutcome(result);
+      if (result.kind === 'imported' && result.report.place && !kitchen) setKitchen(result.report.place);
+    });
+  }, []);
+
   // The storage core reads the chosen file itself (F2 W2): the page never holds it.
   // A chosen file can be read once, so questions are asked while the import waits.
   const run = async () => {
@@ -38,6 +54,7 @@ export function MepImportSection() {
     if (!path) return;
     setBusy(true);
     setOutcome(null);
+    writeStored(STARTED, new Date().toISOString(), 'session');
     try {
       const result = await importMepBackup(notebook, path, {
         decide: (question) =>
@@ -56,6 +73,7 @@ export function MepImportSection() {
     } catch (error) {
       setOutcome({ kind: 'failed', message: error instanceof Error ? error.message : 'The import didn’t finish. Nothing was lost: your notebook is as it was.' });
     } finally {
+      removeStored(STARTED, 'session');
       setPending(null);
       setBusy(false);
     }
