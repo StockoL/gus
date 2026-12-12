@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './app';
-import { openApp } from './helpers';
+import { chooseMepExport, openApp } from './helpers';
 
 /**
  * Review screenshots of the canonical design on the synthetic showcase notebook:
@@ -24,7 +24,7 @@ const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data
 
 async function importFixture(page: Page) {
   await openApp(page, '/settings');
-  await page.locator('section[aria-labelledby="mep-import"] input[type="file"]').setInputFiles(FIXTURE);
+  await chooseMepExport(page, FIXTURE);
   await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 30_000 });
 }
 

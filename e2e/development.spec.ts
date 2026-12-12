@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './app';
-import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp } from './helpers';
+import { chooseMepExport, expectNoAxeViolations, expectNoHorizontalOverflow, openApp } from './helpers';
 
 /**
  * S2 journeys: formulation development. Editing, saving a draft and adopting
@@ -14,7 +14,7 @@ const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data
 
 async function importFixture(page: Page) {
   await openApp(page, '/settings');
-  await page.locator('section[aria-labelledby="mep-import"] input[type="file"]').setInputFiles(FIXTURE);
+  await chooseMepExport(page, FIXTURE);
   await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 20_000 });
 }
 

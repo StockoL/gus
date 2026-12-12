@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './app';
-import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
+import { chooseMepExport, expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
 
 /**
  * Recipes that can be read but aren't in force (D100 as amended by D122): nothing
@@ -12,7 +12,7 @@ const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data
 
 async function importStates(page: Page) {
   await openApp(page, '/settings');
-  await page.locator('section[aria-labelledby="mep-import"] input[type="file"]').setInputFiles(FIXTURE);
+  await chooseMepExport(page, FIXTURE);
   await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 20_000 });
 }
 

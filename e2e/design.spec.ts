@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, overlayScrollbars, test, type Locator, type Page } from './app';
-import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
+import { chooseMepExport, expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
 
 /**
  * The canonical design (D125) and compact tablets (D124), on the synthetic showcase
@@ -13,7 +13,7 @@ const SHOWCASE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'dat
 
 async function importShowcase(page: Page) {
   await openApp(page, '/settings');
-  await page.locator('section[aria-labelledby="mep-import"] input[type="file"]').setInputFiles(SHOWCASE);
+  await chooseMepExport(page, SHOWCASE);
   await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 30_000 });
 }
 

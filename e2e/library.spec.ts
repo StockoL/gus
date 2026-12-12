@@ -1,14 +1,14 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './app';
-import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
+import { chooseMepExport, expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'mepImport', 'fixtures', 'mep-v14-synthetic.zip');
 
 /** Imports the v14 fixture (made by Mep at the baseline) through Settings, as the chef would. */
 async function importFixture(page: Page) {
   await openApp(page, '/settings');
-  await page.locator('section[aria-labelledby="mep-import"] input[type="file"]').setInputFiles(FIXTURE);
+  await chooseMepExport(page, FIXTURE);
   await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 20_000 });
 }
 
@@ -56,14 +56,16 @@ test.describe('Library reading after a Mep import (S1)', () => {
 
     await openApp(page, '/settings/from-mep');
     await expect(page.getByRole('heading', { level: 2, name: 'Import report' })).toBeVisible();
-    await expect(page.getByText(/notes \(\d+\): Gus has nothing like this yet, until Gus has this feature/)).toBeVisible();
+    await expect(page.getByText(/notes \(\d+\): Gus has nothing like this yet, kept until Gus has this feature \(planned: F3\)/)).toBeVisible();
   });
 
   test('asks before replacing a notebook that has records', async ({ page }) => {
     await importFixture(page);
-    await page.locator('section[aria-labelledby="mep-import"] input[type="file"]').setInputFiles(FIXTURE);
+    await chooseMepExport(page, FIXTURE);
     await expect(page.getByText('was already imported on')).toBeVisible();
     await page.getByRole('button', { name: 'Import it again' }).click();
+    // Then, as the notebook has records, whether to replace them (asked part-way since F2 W2).
+    await page.getByRole('button', { name: 'Replace with the Mep backup' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 20_000 });
   });
 

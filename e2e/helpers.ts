@@ -24,6 +24,16 @@ export async function setTextSize(page: Page, percent: number): Promise<void> {
   }, percent);
 }
 
+/**
+ * Imports a Mep export through Settings as the chef does (F2 W2): the native
+ * dialog is answered by the test build's queue, and the core reads the file.
+ * The page must be on Settings.
+ */
+export async function chooseMepExport(page: Page, path: string): Promise<void> {
+  await invoke(page, 'test_choose_next', { path });
+  await page.getByRole('button', { name: 'Choose a Mep backup' }).click();
+}
+
 /** Opens the app fresh, waiting for the shell. */
 export async function openApp(page: Page, path = '/'): Promise<void> {
   await page.goto(path);

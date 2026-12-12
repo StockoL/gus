@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './app';
-import { openApp } from './helpers';
+import { chooseMepExport, openApp } from './helpers';
 
 /**
  * Library continuity on every return path (D104, D124): browser history back
@@ -14,7 +14,7 @@ const SHOWCASE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'dat
 
 async function importShowcase(page: Page) {
   await openApp(page, '/settings');
-  await page.locator('section[aria-labelledby="mep-import"] input[type="file"]').setInputFiles(SHOWCASE);
+  await chooseMepExport(page, SHOWCASE);
   await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 30_000 });
 }
 
