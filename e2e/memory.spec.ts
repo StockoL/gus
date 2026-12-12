@@ -185,12 +185,12 @@ test('memory of the whole app while importing a Mep export or adding files from 
       await phase('import the Mep export (read by the core, staged, verified, switched in)', async () => {
         await invoke(page, 'test_choose_next', { path: file });
         await page.getByRole('button', { name: 'Choose a Mep backup' }).click();
-        const imported = page.getByText(/^Imported:/);
+        const imported = page.getByRole('status').filter({ hasText: 'Imported:' });
         const replace = page.getByRole('button', { name: 'Replace with the Mep backup' });
-        await expect(imported.or(replace)).toBeVisible({ timeout: 45 * 60_000 });
+        await expect(imported.or(replace)).toBeVisible({ timeout: 25 * 60_000 });
         if (await replace.isVisible()) {
           await replace.click();
-          await expect(imported).toBeVisible({ timeout: 45 * 60_000 });
+          await expect(imported).toBeVisible({ timeout: 25 * 60_000 });
         }
       });
     } else if (journey === 'add-files') {
@@ -209,6 +209,10 @@ test('memory of the whole app while importing a Mep export or adding files from 
     } else {
       throw new Error(`unknown journey ${journey}`);
     }
+  } catch (error) {
+    // Say what the page showed, so a wait that never ends is diagnosable.
+    writeFileSync(testInfo.outputPath('page-at-failure.txt'), await page.locator('main').innerText().catch((e: unknown) => String(e)));
+    throw error;
   } finally {
     s.stop();
     sampling = false;
