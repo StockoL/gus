@@ -177,6 +177,7 @@ describe('recovery after an interruption (§8.4)', () => {
   it('a switched-in notebook that fails its check is put back from the recovery copy, which recovery finds even if it wasn’t recorded', async () => {
     const db = await notebook();
     await seedDifficultCases(db);
+    const before = await ensureNotebook(db);
     await expect(importMepBackup(db, mepFixture('14'), { replace: true, stopAfter: 'committed' })).rejects.toThrow();
     // As if the app ended between the switch and recording its recovery copy, and the result were damaged.
     const [run] = await runs(db);
@@ -189,6 +190,11 @@ describe('recovery after an interruption (§8.4)', () => {
     expect(await stagingLeft()).toEqual([]);
     // The notebook that failed is kept too.
     expect((await engine().recoveryCopies()).copies.some((c) => c.reason === 'put-back')).toBe(true);
+    // The put-back notebook's counters may already have been used by the one set aside: a new epoch and device, so no dot repeats (D121).
+    const now = await ensureNotebook(db);
+    expect(now.notebook.notebookId).toBe(before.notebook.notebookId);
+    expect(now.notebook.epoch).not.toBe(before.notebook.epoch);
+    expect(now.device.deviceId).not.toBe(before.device.deviceId);
     await expectIntegrity(db);
   });
 });

@@ -1,9 +1,9 @@
 /**
- * Importing a Mep backup (GUS_MIGRATION §3, §8; D117; F2 W2):
- *   read (storage core, streamed) → verify → normalise (frozen v14 code, per row)
- *   → map (a batch at a time) → stage → verify staged → commit (the core
+ * Importing a Mep backup (GUS_MIGRATION Â§3, Â§8; D117; F2 W2):
+ *   read (storage core, streamed) â†’ verify â†’ normalise (frozen v14 code, per row)
+ *   â†’ map (a batch at a time) â†’ stage â†’ verify staged â†’ commit (the core
  *   switches staging in, keeping the notebook as a recovery copy)
- *   → verify after → report
+ *   â†’ verify after â†’ report
  *
  * Bounded: the page never holds the export, the candidate or the notebook.
  * The core reads the file into a scratch database and copies its media into
@@ -30,7 +30,7 @@ import { mapMep } from '../../data/mepImport/map';
 import { buildReport, type ImportReport } from '../../data/mepImport/report';
 import { readMepExportNative, type MepSource } from '../../data/mepImport/source';
 import { beginCandidate, finishCandidate, stageMedia, stagingSink, verifyCandidate } from '../../data/mepImport/stage';
-import { ensureNotebook } from '../../data/records';
+import { afterPutBack, ensureNotebook } from '../../data/records';
 import { GusDatabase, RECORD_TABLES, TERMINAL_RUN_STATES, type Run, type RunState } from '../../data/schema';
 import { engine, StoreError } from '../../data/store/engine';
 import { withLock } from '../../platform/locks';
@@ -101,7 +101,7 @@ export async function importMepBackup(working: GusDatabase, path: string, option
     const scratchDb = stagingDatabaseName(`mep-${runId}`);
     const stagingDb = stagingDatabaseName(`import-${runId}`);
 
-    // Read (§3 steps 1–3): the core streams the file into the scratch database.
+    // Read (Â§3 steps 1â€“3): the core streams the file into the scratch database.
     let source: MepSource;
     try {
       source = await readMepExportNative(path, scratchDb);
@@ -137,7 +137,7 @@ export async function importMepBackup(working: GusDatabase, path: string, option
     };
     const staging = new GusDatabase(stagingDb);
     try {
-      // Map and stage (§3 steps 4–5), a batch at a time. A replaced notebook keeps its id and starts a new epoch.
+      // Map and stage (Â§3 steps 4â€“5), a batch at a time. A replaced notebook keeps its id and starts a new epoch.
       await staging.open();
       const identity = await ensureNotebook(working);
       await beginCandidate(staging, { notebook: replacing ? { ...identity.notebook, epoch: crypto.randomUUID() } : identity.notebook, device: identity.device });
@@ -147,7 +147,7 @@ export async function importMepBackup(working: GusDatabase, path: string, option
       await setState(working, runId, 'staged');
       stop('staged');
 
-      // Verify the candidate (§3 step 6). Anything blocking stops here; the working notebook is untouched.
+      // Verify the candidate (Â§3 step 6). Anything blocking stops here; the working notebook is untouched.
       const check = await verifyCandidate(staging, summary);
       const report = buildReport(runId, describeSource(source), summary, check);
       if (report.review.blocking.length) {
@@ -160,7 +160,7 @@ export async function importMepBackup(working: GusDatabase, path: string, option
       await setState(working, runId, 'verified', { report });
       stop('verified');
 
-      // Commit (§8.3): staging carries the notebook's runs, this one already
+      // Commit (Â§8.3): staging carries the notebook's runs, this one already
       // committed, then the core switches it in and keeps the notebook as it was.
       const expected = await countRecords(stagingDb);
       await setState(working, runId, 'committing', { expected });
@@ -186,7 +186,7 @@ export async function importMepBackup(working: GusDatabase, path: string, option
       stop('committed');
       await dropDatabase(scratchDb);
 
-      // Verify after (§3 step 8).
+      // Verify after (Â§3 step 8).
       await verifyAfter(working, runId, expected);
       await setState(working, runId, 'complete');
       return { kind: 'imported', report, replaced: replacing, recovery };
@@ -211,7 +211,7 @@ async function verifyAfter(working: GusDatabase, runId: string, expected: Record
   const problems = await checkIntegrity(working, { deep: true });
   const counts = await countRecords(working.name);
   const differs = Object.entries(expected ?? {}).filter(([t, n]) => counts[t] !== n);
-  if (problems.length || differs.length) throw new Error(`The imported notebook didn’t verify after the switch (${problems[0]?.problem ?? `${differs[0]![0]} count differs`}).`);
+  if (problems.length || differs.length) throw new Error(`The imported notebook didnâ€™t verify after the switch (${problems[0]?.problem ?? `${differs[0]![0]} count differs`}).`);
   await setState(working, runId, 'verified-after');
 }
 
@@ -227,7 +227,7 @@ async function recoveryFor(run: ImportRun): Promise<string | null> {
   return copies.sort((a, b) => b.madeAtMs - a.madeAtMs)[0]?.file ?? null;
 }
 
-/** Recovers one unfinished run (§8.4). Idempotent: safe to repeat after another interruption. */
+/** Recovers one unfinished run (Â§8.4). Idempotent: safe to repeat after another interruption. */
 async function recoverRun(working: GusDatabase, runId: string): Promise<void> {
   const run = (await working.runs.get(runId)) as ImportRun | undefined;
   if (!run || TERMINAL_RUN_STATES.includes(run.state)) return;
@@ -250,12 +250,13 @@ async function recoverRun(working: GusDatabase, runId: string): Promise<void> {
         const why = error instanceof Error ? error.message : String(error);
         const recovery = await recoveryFor(run);
         if (!recovery) {
-          await setState(working, runId, 'failed', { error: `${why} The recovery copy couldn’t be found; nothing was put back.` });
+          await setState(working, runId, 'failed', { error: `${why} The recovery copy couldnâ€™t be found; nothing was put back.` });
           return;
         }
         // The notebook as it was comes back; the one that failed is kept as a recovery copy in turn.
         await engine().putBack(recovery);
         await working.open();
+        await afterPutBack(working);
         await setState(working, runId, 'failed', { error: `Put back the notebook as it was before the import: ${why}` });
       }
       return;

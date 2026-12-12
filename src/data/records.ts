@@ -55,6 +55,22 @@ export async function ensureNotebook(db: GusDatabase): Promise<{ notebook: Noteb
   });
 }
 
+/**
+ * After a recovery copy is put back as the notebook: the copy holds this
+ * device's counter as it was then, and the notebook it replaced (kept as a
+ * recovery copy in turn) may have used the counters after it. So the notebook
+ * starts a new epoch and this installation a new device identity: no dot is
+ * ever used for two different changes (D121; F2 W0 F9 feasibility note).
+ */
+export async function afterPutBack(db: GusDatabase): Promise<void> {
+  const installationId = await thisInstallation();
+  await db.transaction(async (db) => {
+    const notebook = (await db.meta.get('notebook'))?.value as NotebookMeta | undefined;
+    if (notebook) await db.meta.put({ key: 'notebook', value: { ...notebook, epoch: crypto.randomUUID() } });
+    await db.meta.put({ key: 'device', value: { deviceId: crypto.randomUUID(), counter: 0, installationId } satisfies DeviceMeta });
+  });
+}
+
 /** The notebook's identity, read only (safe inside a live query). Undefined before the first start. */
 export async function readNotebookIdentity(db: GusDatabase): Promise<NotebookMeta | undefined> {
   return (await db.meta.get('notebook'))?.value as NotebookMeta | undefined;
