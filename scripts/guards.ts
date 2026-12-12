@@ -118,3 +118,38 @@ export function checkWorkflows(files: { path: string; source: string }[]): Viola
   }
   return violations;
 }
+
+// ─── The app's architecture (F1-15; D160, L-3) ───────────────────────────
+
+/** Tauri is called only from src/platform: the rest of the app reaches it through platform's adapters. */
+export function checkTauri(files: { path: string; source: string }[]): Violation[] {
+  return files
+    .filter(({ path, source }) => !path.startsWith('src/platform/') && /from\s+['"]@tauri-apps\/|import\(\s*['"]@tauri-apps\/|__TAURI_INTERNALS__/.test(withoutComments(source)))
+    .map(({ path }) => ({ file: path, problem: 'calls Tauri outside src/platform' }));
+}
+
+/** Dexie is gone from the app: the storage core holds the notebook (Mep's fixture tools may still load Mep's own code). */
+export function checkDexie(files: { path: string; source: string }[]): Violation[] {
+  return files
+    .filter(({ source }) => /from\s+['"]dexie['"]|import\(\s*['"]dexie['"]|require\(\s*['"]dexie['"]/.test(withoutComments(source)))
+    .map(({ path }) => ({ file: path, problem: 'imports Dexie' }));
+}
+
+/**
+ * No culinary rule in Rust: the storage core and the shell keep data and do
+ * mechanical work (L-3). Rust code that names the notebook's culinary
+ * vocabulary is a sign a rule has moved there. Table names given by
+ * TypeScript (mediaRecords, say) are data, not vocabulary, and comments are ignored.
+ */
+export const CULINARY_WORDS = ['allergen', 'formulation', 'ingredient', 'recipe', 'dish', 'preparation', 'portion', 'menu', 'technique'];
+
+export function checkRustRules(files: { path: string; source: string }[]): Violation[] {
+  const violations: Violation[] = [];
+  for (const { path, source } of files) {
+    const code = source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const word of CULINARY_WORDS) {
+      if (new RegExp(`\\b${word}`, 'i').test(code)) violations.push({ file: path, problem: `Rust names "${word}": culinary rules belong in TypeScript` });
+    }
+  }
+  return violations;
+}

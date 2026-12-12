@@ -1,7 +1,7 @@
 /**
  * The storage engine contract (F1_PLAN §5.1; D160). The engine is the Rust
  * storage core (src-tauri/store): in the app through Tauri's commands
- * (src/platform/tauriEngine.ts), in tests through its line bridge
+ * (data/store/tauriEngine.ts, over platform/ipc.ts), in tests through its line bridge
  * (src/data/store/cliEngine.ts). There is one implementation of the storage
  * itself; these are only two ways of reaching it.
  *

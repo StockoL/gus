@@ -77,7 +77,7 @@ export type RestoreOutcome = { ok: true; result: RestoreResult; recovery: string
  * only then does the storage core switch it in, by a recorded step that a
  * restart finishes if the app ends part-way. The notebook as it was is kept
  * beside it as a recovery copy, and a refused backup changes nothing.
- * The app then starts again on the new notebook (tauriEngine → gus:replaced).
+ * The app then starts again on the new notebook (main.tsx → gus:replaced).
  */
 export async function restoreNotebook(path: string): Promise<RestoreOutcome> {
   return withLock('notebook-write', async () => {

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkBoundaries, checkDatabases, checkStorage, checkWorkflows, importsOf, layerOf } from '../../scripts/guards';
+import { checkBoundaries, checkDatabases, checkDexie, checkRustRules, checkStorage, checkTauri, checkWorkflows, importsOf, layerOf } from '../../scripts/guards';
 import { findNetworkReferences } from '../../scripts/networkCss';
 import { namespaceThemeScript } from '../../scripts/themeScript';
 
@@ -100,6 +100,35 @@ describe('isolation from Mep (§2)', () => {
   it('no workflow deploys to Mep’s address or builds production', () => {
     const workflows = filesUnder('.github/workflows', /\.ya?ml$/);
     expect(checkWorkflows(workflows)).toEqual([]);
+  });
+});
+
+describe('the app’s architecture (F1-15)', () => {
+  const rust = filesUnder('src-tauri/src', /\.rs$/).concat(filesUnder('src-tauri/store/src', /\.rs$/));
+
+  it('the guards fail when they should', () => {
+    expect(checkTauri([{ path: 'src/data/x.ts', source: "import { invoke } from '@tauri-apps/api/core';" }, { path: 'src/platform/y.ts', source: "import { invoke } from '@tauri-apps/api/core';" }]).map((v) => v.file)).toEqual(['src/data/x.ts']);
+    expect(checkTauri([{ path: 'src/app/z.ts', source: "(window as any).__TAURI_INTERNALS__.invoke('store')" }])).toHaveLength(1);
+    expect(checkDexie([{ path: 'src/data/a.ts', source: "import Dexie from 'dexie';" }, { path: 'src/data/b.ts', source: '// was Dexie, from "dexie"' }]).map((v) => v.file)).toEqual(['src/data/a.ts']);
+    expect(checkRustRules([{ path: 'src-tauri/src/x.rs', source: 'fn allergens_of(dish: &Value) {}' }, { path: 'src-tauri/src/y.rs', source: '// no recipe here\nfn store() {}' }]).map((v) => v.problem)).toEqual([
+      'Rust names "allergen": culinary rules belong in TypeScript',
+      'Rust names "dish": culinary rules belong in TypeScript',
+    ]);
+  });
+
+  it('only src/platform calls Tauri', () => {
+    expect(rust.length).toBeGreaterThan(5);
+    expect(checkTauri(sources)).toEqual([]);
+  });
+
+  it('no Dexie is left in the app', () => {
+    expect(checkDexie(sources)).toEqual([]);
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
+    expect(Object.keys(pkg.dependencies ?? {})).not.toContain('dexie');
+  });
+
+  it('no culinary rule is written in Rust', () => {
+    expect(checkRustRules(rust)).toEqual([]);
   });
 });
 

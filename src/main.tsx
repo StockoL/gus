@@ -8,7 +8,8 @@ import { installNavigationFocus } from './ui/navigationFocus';
 import { installScrollMemory } from './ui/scrollMemory';
 import { setChangeSource } from './ui/hooks/useLiveQuery';
 import { onAnyChange, setEngine } from './data/store/engine';
-import { inApp, TauriEngine } from './data/store/tauriEngine';
+import { TauriEngine } from './data/store/tauriEngine';
+import { appTransport, inApp } from './platform/ipc';
 import { saveEverything } from './app/leaving';
 import { onClosing } from './platform/lifecycle';
 
@@ -22,8 +23,11 @@ async function start() {
   try {
     // The notebook lives in the app's storage core (F1); a plain browser has none.
     if (!inApp()) throw new Error('Gus runs as an installed app; open it from the Start menu or the app drawer');
-    setEngine(new TauriEngine());
-    await TauriEngine.listenForChanges();
+    const engine = new TauriEngine(appTransport);
+    setEngine(engine);
+    await engine.listenForChanges();
+    // A restore replaced the notebook: every window starts again on the new one.
+    await appTransport.listen('gus:replaced', () => window.location.reload());
     // Closing a window waits for what it holds to be saved.
     await onClosing(saveEverything);
     await startNotebook();
