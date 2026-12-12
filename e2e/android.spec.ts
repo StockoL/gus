@@ -3,22 +3,29 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 /**
- * The Android test package on the emulator (F1, emulator evidence only: not a
- * phone or tablet). It runs only when given the APK and the Android tools:
+ * Android packages on the emulator (F1). **Emulator evidence only: not a phone
+ * or a tablet** (D158). It runs only when given the packages and the tools:
  *
- *   GUS_ANDROID_APK=<…app-universal-debug.apk> ANDROID_HOME=<sdk> npx playwright test e2e/android.spec.ts --project=desk-1400
+ *   ANDROID_HOME=<sdk> GUS_ANDROID_APK=<test package>
+ *     [GUS_ANDROID_APK_NEWER=<a newer test package>] [GUS_ANDROID_APK_DEV=<development package>]
+ *     npx playwright test e2e/android.spec.ts --project=desk-1400
  *
  * The emulator starts without a window (-no-window) if none is running, and is
- * left running for the next check. The page is driven through the WebView's
- * DevTools socket, forwarded by adb; nothing on the computer's screen changes.
+ * left running. Pages are driven through the WebView's DevTools socket,
+ * forwarded by adb; nothing on the computer's screen changes. The checks run
+ * in order and share the emulator's state.
  */
 const APK = process.env.GUS_ANDROID_APK;
+const NEWER = process.env.GUS_ANDROID_APK_NEWER;
+const DEV_APK = process.env.GUS_ANDROID_APK_DEV;
 const SDK = process.env.ANDROID_HOME ?? '';
 const ADB = join(SDK, 'platform-tools', 'adb.exe');
-const PACKAGE = 'io.github.stockol.notebook.test';
+const TEST = 'io.github.stockol.notebook.test';
+const DEV = 'io.github.stockol.notebook.dev';
 const PORT = 9633;
 
 test.skip(!APK || !SDK, 'needs the emulator: set GUS_ANDROID_APK and ANDROID_HOME to run it');
+test.describe.configure({ mode: 'serial' });
 
 const adb = (...args: string[]) => execFileSync(ADB, args, { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const shell = (command: string) => {
@@ -38,13 +45,17 @@ async function emulator() {
   for (let i = 0; i < 240 && shell('getprop sys.boot_completed') !== '1'; i++) await pause(1000);
 }
 
-const pid = () => Number(shell(`pidof ${PACKAGE}`).split(/\s+/)[0]) || 0;
+const pid = (pkg: string) => Number(shell(`pidof ${pkg}`).split(/\s+/)[0]) || 0;
 
-/** One DevTools connection to the app's page, with evaluate and Tauri's invoke. */
-async function attach() {
-  for (let i = 0; i < 100 && !pid(); i++) await pause(150);
-  if (!pid()) throw new Error('the app did not start');
-  adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid()}`);
+type About = { identifier: string; dataFolder: string; testHooks: boolean; version: string };
+type App = Awaited<ReturnType<typeof attach>>;
+
+/** One DevTools connection to a package's page, with evaluate and Tauri's invoke. */
+async function attach(pkg: string) {
+  for (let i = 0; i < 100 && !pid(pkg); i++) await pause(150);
+  const running = pid(pkg);
+  if (!running) throw new Error(`${pkg} did not start`);
+  adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${running}`);
   let target: { webSocketDebuggerUrl: string } | undefined;
   for (let i = 0; i < 100 && !target; i++) {
     target = await fetch(`http://127.0.0.1:${PORT}/json`)
@@ -87,37 +98,53 @@ async function attach() {
   };
   const press = (name: string) =>
     evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent?.trim() === ${JSON.stringify(name)}); if (!b) throw new Error('no button ' + ${JSON.stringify(name)}); b.click(); })()`);
-  return { evaluate, invoke, shows, press, close: () => socket.close() };
+  const open = async (path: string) => {
+    await evaluate(`location.assign(location.origin + ${JSON.stringify(path)})`);
+    await pause(500);
+    for (let i = 0; i < 100 && !(await evaluate<boolean>(`!!document.querySelector('main#main h1') && location.pathname.endsWith(${JSON.stringify(path)}) && !document.body.textContent?.includes('Opening…')`).catch(() => false)); i++) await pause(150);
+  };
+  const meta = async (key: string) => (await invoke<{ json: { value: unknown } } | null>('store', { message: { op: 'get', name: 'gus', table: 'meta', key } }))?.json.value;
+  const putMeta = (key: string, value: unknown) => invoke('store', { message: { op: 'commit', name: 'gus', commit: { writes: [{ op: 'put', table: 'meta', json: { key, value } }] } } });
+  return { evaluate, invoke, shows, press, open, meta, putMeta, pid: running, close: () => socket.close() };
 }
 
-async function launch() {
-  shell(`monkey -p ${PACKAGE} -c android.intent.category.LAUNCHER 1`);
-  return attach();
+async function launch(pkg: string): Promise<App> {
+  shell(`monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`);
+  return attach(pkg);
 }
+
+async function stop(pkg: string) {
+  shell(`am force-stop ${pkg}`);
+  for (let i = 0; i < 50 && pid(pkg); i++) await pause(100);
+}
+
+/** What later checks compare with. */
+let first: { about: About; identity: unknown; clock: { boot: string; up: number } };
 
 test('the Android test package keeps its own notebook, survives being killed, backs up, and can’t reach other apps’ files', async () => {
   test.setTimeout(600_000);
   await emulator();
   expect(adb('install', '-r', APK!)).toContain('Success');
-  shell(`am force-stop ${PACKAGE}`);
-  shell(`pm clear ${PACKAGE}`);
+  await stop(TEST);
+  shell(`pm clear ${TEST}`);
 
-  let app = await launch();
-  const about = await app.invoke<{ identifier: string; dataFolder: string; testHooks: boolean; version: string }>('about');
-  expect(about.identifier).toBe(PACKAGE);
+  let app = await launch(TEST);
+  const about = await app.invoke<About>('about');
+  expect(about.identifier).toBe(TEST);
   expect(about.testHooks).toBe(true);
-  expect(about.dataFolder).toContain(`/${PACKAGE}/`);
+  expect(about.dataFolder).toContain(`/${TEST}/`);
   const identity = await app.invoke<{ installationId: string }>('store', { message: { op: 'installation' } });
   const clock = await app.invoke<{ wall: number; up: number; boot: string }>('moment');
   expect(clock.boot, 'the boot is known from Android’s boot count').toMatch(/^a\d+$/);
+  first = { about, identity, clock };
 
   // Durable once committed: killed outright straight after, then reopened.
-  await app.invoke('store', { message: { op: 'commit', name: 'gus', commit: { writes: [{ op: 'put', table: 'meta', json: { key: 'android-check', value: 'kept after a kill' } }] } } });
+  await app.putMeta('android-check', 'kept after a kill');
   app.close();
-  shell(`kill -9 ${pid()}`);
-  for (let i = 0; i < 50 && pid(); i++) await pause(100);
-  app = await launch();
-  expect((await app.invoke<{ json: { value: string } }>('store', { message: { op: 'get', name: 'gus', table: 'meta', key: 'android-check' } })).json.value).toBe('kept after a kill');
+  shell(`kill -9 ${pid(TEST)}`);
+  for (let i = 0; i < 50 && pid(TEST); i++) await pause(100);
+  app = await launch(TEST);
+  expect(await app.meta('android-check')).toBe('kept after a kill');
   expect(await app.invoke('store', { message: { op: 'installation' } })).toEqual(identity);
   const later = await app.invoke<{ boot: string; up: number }>('moment');
   expect(later.boot).toBe(clock.boot);
@@ -125,9 +152,7 @@ test('the Android test package keeps its own notebook, survives being killed, ba
 
   // A backup through the storage core into the app's own folder (the test
   // build answers the dialog), then the check reads it back.
-  await app.evaluate(`location.assign(location.origin + '/settings')`);
-  await pause(500);
-  for (let i = 0; i < 100 && !(await app.evaluate<boolean>(`!!document.querySelector('main#main h1') && location.pathname.endsWith('/settings') && !document.body.textContent?.includes('Opening…')`).catch(() => false)); i++) await pause(150);
+  await app.open('/settings');
   const root = about.dataFolder.replace(/\/notebook\/?$/, '');
   const saved = `${root}/backup-check.zip`;
   await app.invoke('test_choose_next', { path: saved });
@@ -139,8 +164,8 @@ test('the Android test package keeps its own notebook, survives being killed, ba
 
   // Attempted access across apps, as the test package's own user: Android's
   // sandbox refuses it whatever the app asks for.
-  expect(shell(`run-as ${PACKAGE} ls /data/data/com.android.settings`)).toMatch(/Permission denied/);
-  expect(shell(`run-as ${PACKAGE} ls /data/data/${PACKAGE}`)).not.toMatch(/Permission denied/);
+  expect(shell(`run-as ${TEST} ls /data/data/com.android.settings`)).toMatch(/Permission denied/);
+  expect(shell(`run-as ${TEST} ls /data/data/${TEST}`)).not.toMatch(/Permission denied/);
   // And the core uses only a file the chef chose: another path is refused.
   const refused = await app
     .invoke('store', { message: { op: 'readBackup', request: { path: `${root}/not-chosen.zip`, maxSchema: 99, tables: [] } } })
@@ -149,4 +174,104 @@ test('the Android test package keeps its own notebook, survives being killed, ba
 
   app.close();
   console.log(`Android (emulator): ${about.identifier} ${about.version}, boot ${clock.boot}, data in ${about.dataFolder}`);
+});
+
+test('a newer test package installed over it keeps the notebook and the installation identity (F1-11, emulator)', async () => {
+  test.skip(!NEWER, 'set GUS_ANDROID_APK_NEWER to a newer test package');
+  test.setTimeout(300_000);
+  await stop(TEST);
+  expect(adb('install', '-r', NEWER!)).toContain('Success');
+  const app = await launch(TEST);
+  const about = await app.invoke<About>('about');
+  expect(about.version, 'the newer version is running').not.toBe(first.about.version);
+  expect(about.dataFolder).toBe(first.about.dataFolder);
+  expect(await app.meta('android-check')).toBe('kept after a kill');
+  expect(await app.invoke('store', { message: { op: 'installation' } })).toEqual(first.identity);
+  app.close();
+  console.log(`Android update in place (emulator): ${first.about.version} → ${about.version}`);
+});
+
+test('the development package sits beside the test one, and neither can reach the other’s notebook (F1-12, emulator)', async () => {
+  test.skip(!DEV_APK, 'set GUS_ANDROID_APK_DEV to a development package');
+  test.setTimeout(300_000);
+  expect(adb('install', '-r', DEV_APK!)).toContain('Success');
+  await stop(DEV);
+  shell(`pm clear ${DEV}`);
+  const dev = await launch(DEV);
+  const devAbout = await dev.invoke<About>('about');
+  expect(devAbout.identifier).toBe(DEV);
+  expect(devAbout.testHooks).toBe(false);
+  expect(devAbout.dataFolder).toContain(`/${DEV}/`);
+  await dev.putMeta('whose', 'development');
+  const devIdentity = await dev.invoke('store', { message: { op: 'installation' } });
+  expect(devIdentity).not.toEqual(first.identity);
+  dev.close();
+  await stop(DEV);
+
+  // Attempted access in both directions, as each package's own user.
+  const devNotebook = `${devAbout.dataFolder}/gus.sqlite`;
+  const testNotebook = `${first.about.dataFolder}/gus.sqlite`;
+  expect(shell(`run-as ${TEST} ls ${devAbout.dataFolder}`)).toMatch(/Permission denied/);
+  expect(shell(`run-as ${TEST} cat ${devNotebook}`)).toMatch(/Permission denied/);
+  expect(shell(`run-as ${DEV} ls ${first.about.dataFolder}`)).toMatch(/Permission denied/);
+  expect(shell(`run-as ${DEV} cat ${testNotebook}`)).toMatch(/Permission denied/);
+
+  // The test package's core, even handed the development notebook as if the
+  // chef had chosen it, can't open it: the operating system refuses.
+  const app = await launch(TEST);
+  await app.invoke('test_choose_next', { path: devNotebook });
+  const chosen = await app.invoke<string | null>('choose_file', { purpose: 'openBackup' });
+  expect(chosen).toBe(devNotebook);
+  const attempt = await app
+    .invoke('store', { message: { op: 'readBackup', request: { path: devNotebook, maxSchema: 99, tables: [] } } })
+    .then(() => 'read', (error: Error) => error.message);
+  expect(attempt).not.toBe('read');
+  expect(attempt).not.toMatch(/not-chosen/);
+  expect(await app.meta('whose')).toBeUndefined();
+  app.close();
+
+  // And each notebook still holds only its own.
+  const again = await launch(DEV);
+  expect(await again.meta('whose')).toBe('development');
+  expect(await again.meta('android-check')).toBeUndefined();
+  again.close();
+  await stop(DEV);
+  console.log(`Android side by side (emulator): ${TEST} and ${DEV}; cross access refused: ${attempt.slice(0, 120)}`);
+});
+
+test('when the page’s process is killed, the app reopens itself up to three times a minute, then stays closed (F1-9, emulator)', async () => {
+  test.setTimeout(300_000);
+  // Killing WebView's renderer needs root on the emulator (it runs as its own isolated user).
+  adb('root');
+  adb('wait-for-device');
+  for (let i = 0; i < 30 && !shell('id').includes('uid=0'); i++) await pause(500);
+  await stop(TEST);
+  shell(`run-as ${TEST} rm -f shared_prefs/gus-restart.xml`);
+  let app = await launch(TEST);
+  const renderer = () => shell(`ps -A -o PID,NAME | grep -E 'sandboxed_process|webview:' | grep -v grep`).split('\n').map((l) => Number(l.trim().split(/\s+/)[0])).filter(Boolean);
+  const pids: number[] = [app.pid];
+  for (let round = 1; round <= 3; round++) {
+    const before = pid(TEST);
+    for (const r of renderer()) shell(`kill -9 ${r}`);
+    let after = 0;
+    for (let i = 0; i < 100; i++) {
+      after = pid(TEST);
+      if (after && after !== before) break;
+      await pause(150);
+    }
+    expect(after, `reopened after page failure ${round}`).not.toBe(before);
+    app.close();
+    app = await attach(TEST);
+    pids.push(app.pid);
+    expect(await app.evaluate<boolean>(`!!document.querySelector('main')`)).toBe(true);
+  }
+  // The fourth in a minute: the app ends and doesn't reopen.
+  app.close();
+  for (const r of renderer()) shell(`kill -9 ${r}`);
+  await pause(6000);
+  expect(pid(TEST), 'stays closed after the fourth failure in a minute').toBe(0);
+  const log = shell(`logcat -d -s GusRestart:W`);
+  expect(log).toMatch(/4 in a minute/);
+  adb('unroot');
+  console.log(`Android renderer recovery (emulator): processes ${pids.join(' → ')}, then closed`);
 });

@@ -154,6 +154,10 @@ const builds = {
     // signed with the Android SDK's own debug key: they can be installed on a
     // test device or emulator and driven over DevTools, and are never released.
     const release = kind === 'production';
+    // The debug key is in ANDROID_USER_HOME. Without it Gradle would quietly make
+    // a new one in the user's home folder, and packages would stop installing
+    // over each other, so it must be named.
+    if (!release && !env.ANDROID_USER_HOME) stop('ANDROID_USER_HOME must name the folder holding the debug key for test and development packages');
     let signing = 'Android SDK debug key (test and development only, never released)';
     const more = { NDK_HOME: ndk };
     if (kind !== 'production') more.ORG_GRADLE_PROJECT_gusInstallation = kind === 'test' ? 'test' : 'dev';
@@ -195,7 +199,11 @@ const builds = {
     const name = `Gus${kind === 'production' ? '' : kind === 'test' ? '-Test' : '-Development'}_${/versionName='([^']+)'/.exec(badging)?.[1]}_android${release ? '' : '-debug'}.apk`;
     const copy = path.join(OUT, name);
     fs.copyFileSync(apkPath, copy);
-    record(copy, { identifier: id, label, programs, contains, allowBackup: false, signing });
+    // Which certificate signed it: packages install over each other only with the same one.
+    const apksigner = path.join(sdk, 'build-tools', want.buildTools, 'lib', 'apksigner.jar');
+    const certs = execFileSync(path.join(env.JAVA_HOME, 'bin', 'java'), ['-jar', apksigner, 'verify', '--print-certs', apkPath], { encoding: 'utf8', windowsHide: true, env });
+    const certificate = /certificate SHA-256 digest: ([0-9a-f]+)/.exec(certs)?.[1] ?? stop('the package is not signed');
+    record(copy, { identifier: id, label, programs, contains, allowBackup: false, signing, signingCertificateSha256: certificate });
   },
 };
 builds[target]();
