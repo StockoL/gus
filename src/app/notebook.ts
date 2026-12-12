@@ -6,6 +6,7 @@
  * folders, so they can never open the production notebook (F1_PLAN §5.6).
  */
 
+import { resumeJobs } from '../data/jobs';
 import { ensureNotebook } from '../data/records';
 import { GusDatabase, SCHEMA_VERSION } from '../data/schema';
 import { StoreError } from '../data/store/engine';
@@ -41,4 +42,6 @@ export async function openChecked(db: GusDatabase): Promise<void> {
 export async function startNotebook(): Promise<void> {
   await openChecked(notebook);
   await ensureNotebook(notebook);
+  // Background jobs left running when the app last stopped carry on (F1-19).
+  await resumeJobs(notebook);
 }

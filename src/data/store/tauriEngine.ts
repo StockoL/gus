@@ -8,7 +8,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { notifyChange, StoreError, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type OpenInfo, type Query, type ReadBackupRequest, type Row, type Rows, type WriteBackupRequest } from './engine';
+import { notifyChange, StoreError, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type Job, type JobKind, type OpenInfo, type Query, type ReadBackupRequest, type Row, type Rows, type WriteBackupRequest } from './engine';
 
 /** True inside the Gus app (Tauri puts its bridge on the window). */
 export function inApp(): boolean {
@@ -102,6 +102,18 @@ export class TauriEngine implements Engine {
   }
   adopt(from: string): Promise<{ recovery: string }> {
     return send('adopt', { from });
+  }
+  startJob(name: string, kind: JobKind): Promise<Job> {
+    return send('startJob', { name, kind });
+  }
+  resumeJobs(name: string): Promise<Job[]> {
+    return send('resumeJobs', { name });
+  }
+  job(name: string, id: string): Promise<Job | null> {
+    return send('job', { name, job: id });
+  }
+  cancelJob(name: string, id: string): Promise<void> {
+    return send('cancelJob', { name, job: id });
   }
   installation(): Promise<{ installationId: string; createdAt: string }> {
     return send('installation');

@@ -21,6 +21,7 @@
 
 pub mod backup;
 pub mod identity;
+pub mod jobs;
 pub mod protocol;
 pub mod switch;
 
@@ -192,14 +193,22 @@ pub struct Store {
     dir: PathBuf,
     dbs: HashMap<String, Db>,
     identity: PathBuf,
+    /// Background jobs running in this process (jobs.rs): how to stop each, and its thread.
+    cancels: HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    workers: HashMap<String, std::thread::JoinHandle<()>>,
 }
 
 /// Test builds only: ends the process abruptly at the named point when
-/// GUS_KILL_AT names it, as a crash or power cut would (kill tests, F1-4, F1-20).
+/// GUS_KILL_AT names it, as a crash or power cut would (kill tests, F1-4, F1-20),
+/// the GUS_KILL_COUNT-th time it's reached (the first, by default).
 #[cfg(feature = "test-hooks")]
 pub(crate) fn kill_point(point: &str) {
+    static REACHED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     if std::env::var("GUS_KILL_AT").is_ok_and(|p| p == point) {
-        end_now();
+        let wanted: u32 = std::env::var("GUS_KILL_COUNT").ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+        if REACHED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1 >= wanted {
+            end_now();
+        }
     }
 }
 
@@ -316,7 +325,7 @@ impl Store {
         let dir = dir.into();
         fs::create_dir_all(dir.join("media").join("tmp"))?;
         Self::recover_switch(&dir)?;
-        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into() })
+        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into(), cancels: HashMap::new(), workers: HashMap::new() })
     }
 
     /// This installation's identity, created on first use.

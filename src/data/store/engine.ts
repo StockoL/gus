@@ -113,6 +113,24 @@ export interface Engine {
   adopt(from: string): Promise<{ recovery: string }>;
   /** This installation's identity, kept outside every database (F1-8). */
   installation(): Promise<{ installationId: string; createdAt: string }>;
+  /** Durable background jobs, carried out by the core (store/src/jobs.rs). */
+  startJob(name: string, kind: JobKind): Promise<Job>;
+  /** Resumes the jobs that were running when the app last stopped; answers them. */
+  resumeJobs(name: string): Promise<Job[]>;
+  job(name: string, id: string): Promise<Job | null>;
+  cancelJob(name: string, id: string): Promise<void>;
+}
+
+export type JobKind = 'verifyMedia';
+
+export interface Job {
+  id: string;
+  kind: JobKind;
+  state: 'running' | 'cancelled' | 'finished' | 'failed';
+  done: number;
+  total: number;
+  /** verifyMedia: the hashes of files damaged or missing (and an error, if it failed). */
+  result: { damaged: string[]; missing: string[]; error?: string };
 }
 
 /** What a backup holds is decided here, in TypeScript; Rust streams it (src-tauri/store/src/backup.rs). */

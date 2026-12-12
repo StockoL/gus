@@ -6,7 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { BlobInfo, Commit, CommitResult, Decl, Engine, OpenInfo, Query, ReadBackupRequest, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
+import type { BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
 import { StoreError } from '../../src/data/store/engine';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
@@ -99,6 +99,18 @@ export class CliEngine implements Engine {
   }
   adopt(from: string): Promise<{ recovery: string }> {
     return this.call('adopt', { from });
+  }
+  startJob(name: string, kind: JobKind): Promise<Job> {
+    return this.call('startJob', { name, kind });
+  }
+  resumeJobs(name: string): Promise<Job[]> {
+    return this.call('resumeJobs', { name });
+  }
+  job(name: string, id: string): Promise<Job | null> {
+    return this.call('job', { name, job: id });
+  }
+  cancelJob(name: string, id: string): Promise<void> {
+    return this.call('cancelJob', { name, job: id });
   }
   installation(): Promise<{ installationId: string; createdAt: string }> {
     return this.call('installation');

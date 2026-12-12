@@ -1,5 +1,5 @@
 /**
- * Settings (S0): appearance, backing up and checking a backup, storage, and
+ * Settings (S0): appearance, backing up, checking and restoring a backup, storage, and
  * what this build is. Every action confirms itself in words.
  *
  * Tap counts (common paths):
@@ -8,15 +8,16 @@
  *   Restore: Settings → Restore from a backup → Choose backup and restore → choose the file = 4 taps
  */
 
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { backUpNotebook, restoreNotebook, verifyBackupFile, type VerifyOutcome } from '../../app/backup/backup';
 import { notebook } from '../../app/notebook';
 import { DEPLOYMENT, workingDatabaseName } from '../../config/deployment';
 import { readNotebookIdentity } from '../../data/records';
+import { cancelJob, checkStoredFiles, readJob, resumeJobs, type Job } from '../../data/jobs';
 import { chooseFile, fileNameOf } from '../../platform/files';
+import { aboutInstallation, type About } from '../../platform/installation';
 import { readStored, removeStored, writeStored } from '../../platform/storage';
 import { hasWebLocks } from '../../platform/locks';
-import { requestPersistence, storageState } from '../../platform/storagePersistence';
 import { Focused } from '../../ui/compositions/Compositions';
 import { MepImportSection } from './MepImportSection';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
@@ -37,8 +38,26 @@ function takeRestoredMessage(): string | null {
   return text;
 }
 
-function megabytes(bytes: number | null): string {
-  return bytes === null ? 'not known' : `${(bytes / 1_000_000).toFixed(1)} MB`;
+function jobTone(job: Job): 'info' | 'success' | 'danger' {
+  if (job.state === 'running' || job.state === 'cancelled') return 'info';
+  return job.state === 'finished' && !job.result.damaged.length && !job.result.missing.length ? 'success' : 'danger';
+}
+
+function jobText(job: Job): string {
+  const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
+  switch (job.state) {
+    case 'running':
+      return `Checking stored files: ${job.done} of ${job.total}…`;
+    case 'cancelled':
+      return `Stopped after checking ${job.done} of ${files(job.total)}.`;
+    case 'failed':
+      return `The check couldn’t finish: ${job.result.error ?? 'unknown error'}. Try again.`;
+    case 'finished': {
+      const { damaged, missing } = job.result;
+      if (!damaged.length && !missing.length) return `All ${files(job.total)} checked: none is damaged.`;
+      return `${files(damaged.length + missing.length)} can’t be trusted (${damaged.length} damaged, ${missing.length} missing). Restoring a backup brings them back.`;
+    }
+  }
 }
 
 export function SettingsScreen() {
@@ -50,11 +69,21 @@ export function SettingsScreen() {
   });
   const [confirmingRestore, setConfirmingRestore] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [storageVersion, setStorageVersion] = useState(0);
 
   const identity = useLiveQuery(() => readNotebookIdentity(notebook), []);
   const counts = useLiveQuery(async () => ({ settings: await notebook.settings.count(), media: await notebook.mediaRecords.count() }), []);
-  const storage = useLiveQuery(() => storageState(), [storageVersion]);
+  const [installation, setInstallation] = useState<About | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  useEffect(() => {
+    void aboutInstallation().then(setInstallation);
+    // A check still running (resumed after a restart, perhaps) is shown with its progress.
+    void resumeJobs(notebook).then((jobs) => setJob(jobs.find((j) => j.kind === 'verifyMedia') ?? null));
+  }, []);
+  useEffect(() => {
+    if (job?.state !== 'running') return;
+    const timer = window.setInterval(() => void readJob(notebook, job.id).then((j) => j && setJob(j)), 500);
+    return () => window.clearInterval(timer);
+  }, [job?.id, job?.state]);
 
   const backUp = async () => {
     setBusy(true);
@@ -125,11 +154,6 @@ export function SettingsScreen() {
     }
   };
 
-  const keepStorage = async () => {
-    await requestPersistence();
-    setStorageVersion((v) => v + 1);
-  };
-
   return (
     <Focused>
       <PageHeading title="Settings">Settings</PageHeading>
@@ -186,24 +210,28 @@ export function SettingsScreen() {
       <MepImportSection />
 
       <section class="flow settings-section" aria-labelledby="storage">
-        <h2 id="storage" class="section-label">Storage on this device</h2>
-        {storage === undefined ? (
-          <p>Checking…</p>
-        ) : !storage.supported ? (
-          <p>This browser doesn’t say whether it will keep Gus’s storage. Back up often.</p>
+        <h2 id="storage" class="section-label">Storage on this computer</h2>
+        <p>
+          Gus keeps the notebook in {installation ? <code>{installation.dataFolder}</code> : 'its own folder'}, on this computer only. Back up
+          often, and keep backups somewhere else.
+        </p>
+        <p>Checking stored files reads every photo and document and makes sure none has been damaged. It carries on in the background, even if Gus is closed and opened again.</p>
+        {job?.state === 'running' ? (
+          <div class="cluster">
+            <button type="button" class="button" onClick={() => void cancelJob(notebook, job.id).then(() => readJob(notebook, job.id)).then((j) => j && setJob(j))}>
+              Stop checking
+            </button>
+          </div>
         ) : (
-          <>
-            <p>
-              {storage.persisted ? 'This browser has agreed to keep Gus’s storage.' : 'This browser may clear Gus’s storage if the device runs short of space.'} Using{' '}
-              {megabytes(storage.usage)} of {megabytes(storage.quota)}.
-            </p>
-            {!storage.persisted && (
-              <button type="button" class="button" onClick={keepStorage}>
-                Ask to keep storage
-              </button>
-            )}
-          </>
+          <p>
+            <button type="button" class="button" onClick={() => void checkStoredFiles(notebook).then(setJob)}>
+              Check stored files
+            </button>
+          </p>
         )}
+        <div aria-live="polite" class="flow">
+          {job && <Notice tone={jobTone(job)}>{jobText(job)}</Notice>}
+        </div>
       </section>
 
       <section class="flow settings-section" aria-labelledby="about">

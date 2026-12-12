@@ -34,6 +34,11 @@ pub enum Msg {
     ReadBackup { request: crate::backup::ReadRequest },
     Adopt { from: String },
     Installation,
+    StartJob { name: String, kind: String },
+    ResumeJobs { name: String },
+    /// `job`, not `id`: a message's `id` is the bridge's own (bin/cli.rs).
+    Job { name: String, job: String },
+    CancelJob { name: String, job: String },
 }
 
 /// Runs one message.
@@ -73,6 +78,13 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::WriteBackup { request } => crate::backup::write_backup(store, request)?,
         Msg::ReadBackup { request } => crate::backup::read_backup(store, request)?,
         Msg::Adopt { from } => json!({ "recovery": store.adopt(&from)? }),
+        Msg::StartJob { name, kind } => to_json(store.start_job(&name, &kind)?)?,
+        Msg::ResumeJobs { name } => to_json(store.resume_jobs(&name)?)?,
+        Msg::Job { name, job } => to_json(store.job(&name, &job)?)?,
+        Msg::CancelJob { name, job } => {
+            store.cancel_job(&name, &job)?;
+            Value::Null
+        }
         Msg::Installation => serde_json::to_value(store.installation()?).map_err(|e| StoreError::new("bad-data", e.to_string()))?,
     })
 }
@@ -86,4 +98,8 @@ fn to<T: serde::Serialize>(v: &T) -> Value {
 pub fn handle(store: &mut Store, message: Value) -> Result<Value, StoreError> {
     let msg = serde_json::from_value::<Msg>(message).map_err(|e| StoreError { code: "bad-message", message: e.to_string() })?;
     run(store, msg)
+}
+
+fn to_json<T: serde::Serialize>(value: T) -> Result<Value, StoreError> {
+    serde_json::to_value(value).map_err(|e| StoreError::new("bad-data", e.to_string()))
 }

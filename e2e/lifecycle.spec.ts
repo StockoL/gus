@@ -114,3 +114,27 @@ test.describe('renderer recovery (Windows)', () => {
     for (const close of opened) await close().catch(() => undefined);
   });
 });
+
+test.describe('background jobs (Windows)', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'one window is enough');
+
+  test('checking stored files runs in the background, finds a damaged file, and says so', async ({ page }) => {
+    await openApp(page, '/dev/tools');
+    await page.getByRole('button', { name: 'Add 25 × 1 MB' }).click();
+    await expect(page.getByLabel('Results log')).toContainText('Add 25 × 1 MB: added', { timeout: 30_000 });
+
+    await openApp(page, '/settings');
+    await page.getByRole('button', { name: 'Check stored files' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'All 25 files checked: none is damaged.' })).toBeVisible({ timeout: 30_000 });
+
+    // Damage one stored file on disk, as a failing drive might, and check again.
+    const { dataFolder } = await invoke<{ dataFolder: string }>(page, 'about');
+    const { readdirSync, writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const sub = readdirSync(join(dataFolder, 'media')).find((d) => d !== 'tmp')!;
+    const file = readdirSync(join(dataFolder, 'media', sub))[0]!;
+    writeFileSync(join(dataFolder, 'media', sub, file), 'damaged');
+    await page.getByRole('button', { name: 'Check stored files' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: '1 file can’t be trusted (1 damaged, 0 missing).' })).toBeVisible({ timeout: 30_000 });
+  });
+});

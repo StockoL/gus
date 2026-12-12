@@ -98,6 +98,8 @@ impl Store {
             return Err(StoreError::new("not-found", format!("no staging database \"{from}\"")));
         }
         let decl = self.dbs.get(NOTEBOOK).map(|d| d.decl.clone());
+        // A job reading the old notebook keeps its progress there (in the recovery copy); none follows to the new one.
+        self.pause_jobs();
         self.close(from);
         self.close(NOTEBOOK);
         let s = Switch { from: from.into(), to: NOTEBOOK.into(), recovery: format!("{NOTEBOOK}.before-restore-{}.sqlite", crate::now_millis()) };
