@@ -482,7 +482,23 @@ impl Store {
             let parsed = Top { sink: &mut sink, fields: &mut fields }.deserialize(&mut de).and_then(|_| de.end());
             if let Err(e) = parsed {
                 let _ = conn.execute_batch("rollback");
-                return Err(sink.error.take().unwrap_or_else(|| if e.is_io() { problem("damaged", "The backup's data.json is damaged and can't be read.") } else { damaged_data() }));
+                if let Some(error) = sink.error.take() {
+                    return Err(error);
+                }
+                drop(de);
+                // Well-formed JSON that isn't an object isn't a Mep export (the
+                // reference reader's answer); JSON that doesn't parse is damaged.
+                // Only the top level can be the wrong type (tables and rows take any
+                // value), so a type error is checked by reading the rest, streamed.
+                if e.classify() == serde_json::error::Category::Data {
+                    let start = data_start(&mut f, data, len)?;
+                    let reader = BufReader::new(entry_reader(&mut f, data, start).map_err(|_| damaged_data())?);
+                    let mut whole = serde_json::Deserializer::from_reader(reader);
+                    if IgnoredAny::deserialize(&mut whole).and_then(|_| whole.end()).is_ok() {
+                        return Err(problem("not-a-mep-backup", "This isn't a Mep backup."));
+                    }
+                }
+                return Err(if e.is_io() { problem("damaged", "The backup's data.json is damaged and can't be read.") } else { damaged_data() });
             }
             conn.execute_batch("commit")?;
             (sink.tables, sink.tables_object, data.size)
