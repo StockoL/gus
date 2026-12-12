@@ -637,13 +637,16 @@ impl Store {
     }
 
     /// Refuses before anything is written when the disk can't hold the import (F2 W2.6):
-    /// the scratch rows and their index (about twice `data.json`), the staging notebook
-    /// (about `data.json` again), the media copied into the content store (all of them,
-    /// before sharing), and a margin for temporary files. The notebook as it is becomes the
-    /// recovery copy by being renamed, so it needs no second copy; it stays where it is.
+    /// the scratch rows and their index, the staging notebook (records, legacy, the import
+    /// map and indexes), the media copied into the content store (all of them, before
+    /// sharing), and a margin for temporary files. Measured on the structured-data fixture
+    /// (55 MB of `data.json`): scratch 100 MB, staging about 550 MB, so about 12 times
+    /// `data.json`; 14 allows for growth. The notebook as it is becomes the recovery copy
+    /// by being renamed, so it needs no second copy; it stays where it is.
     fn check_room(&self, data_bytes: u64, media_bytes: u64) -> Result<()> {
         const MARGIN: u64 = 64 << 20;
-        let needed = data_bytes.saturating_mul(3).saturating_add(media_bytes).saturating_add(MARGIN);
+        const PER_DATA_BYTE: u64 = 14;
+        let needed = data_bytes.saturating_mul(PER_DATA_BYTE).saturating_add(media_bytes).saturating_add(MARGIN);
         let Some(free) = test_disk_free().or_else(|| self.disk_free()) else { return Ok(()) };
         if free >= needed {
             return Ok(());
