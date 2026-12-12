@@ -815,22 +815,69 @@ impl Store {
         is_hash(hash) && self.blob_path(hash).exists()
     }
 
-    /// Reads a file back and checks its bytes still match their name.
+    /// Reads a file back, streamed in small pieces, and checks its bytes still
+    /// match their name. Memory stays the same whatever the file's size.
     pub fn verify_blob(&self, hash: &str) -> Result<bool> {
-        let bytes = self.get_blob(hash)?;
-        Ok(hex(&Sha256::digest(&bytes)) == hash)
+        Ok(self.check_blob(hash)?.is_some_and(|(_, ok)| ok))
     }
 
-    /// Hashes of the files referred to by any database here (rows of `blobs`).
+    /// A file's size and whether its bytes hash to its name, streamed; `None`
+    /// if there's no file. Used by the deep integrity check (F1 correction).
+    pub fn check_blob(&self, hash: &str) -> Result<Option<(u64, bool)>> {
+        use std::io::Read;
+        if !is_hash(hash) {
+            return Err(StoreError::new("bad-hash", hash.to_string()));
+        }
+        let mut f = match fs::File::open(self.blob_path(hash)) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 256 * 1024];
+        let mut size = 0u64;
+        loop {
+            let n = f.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+            size += n as u64;
+        }
+        Ok(Some((size, hex(&hasher.finalize()) == hash)))
+    }
+
+    /// Every database file in the folder, whatever its name: the working notebook,
+    /// staging databases, and the recovery copies (`gus.pre-upgrade-v….sqlite`,
+    /// `gus.before-restore-….sqlite`), whose names `list()` leaves out.
+    fn database_files(&self) -> Result<Vec<PathBuf>> {
+        let mut out = vec![];
+        for e in fs::read_dir(&self.dir)? {
+            let p = e?.path();
+            if p.is_file() && p.extension().is_some_and(|x| x == "sqlite") {
+                out.push(p);
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+
+    /// Hashes of the files referred to by any database here (rows of `blobs`),
+    /// recovery copies included. If any database can't be read, this fails:
+    /// a database that can't be read is never taken to refer to nothing.
     fn referenced(&self) -> Result<HashSet<String>> {
         let mut out = HashSet::new();
-        for name in self.list()? {
-            let conn = Connection::open_with_flags(self.path(&name), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-            let has: bool = conn.query_row("select count(*) from sqlite_master where name = 't_blobs'", [], |r| r.get::<_, i64>(0))? > 0;
+        for path in self.database_files()? {
+            let refused = |e: rusqlite::Error| {
+                StoreError::new("cleanup-refused", format!("Unused media were kept: {} couldn't be read ({e}).", path.file_name().unwrap_or_default().to_string_lossy()))
+            };
+            let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(refused)?;
+            conn.busy_timeout(Duration::from_secs(5)).map_err(refused)?;
+            let has: bool = conn.query_row("select count(*) from sqlite_master where name = 't_blobs'", [], |r| r.get::<_, i64>(0)).map_err(refused)? > 0;
             if has {
-                let mut st = conn.prepare("select k from t_blobs")?;
-                for k in st.query_map([], |r| r.get::<_, String>(0))? {
-                    out.insert(k?);
+                let mut st = conn.prepare("select k from t_blobs").map_err(refused)?;
+                for k in st.query_map([], |r| r.get::<_, String>(0)).map_err(refused)? {
+                    out.insert(k.map_err(refused)?);
                 }
             }
         }
@@ -839,7 +886,10 @@ impl Store {
 
     /// Removes files that no database refers to and that are older than the grace
     /// period (so a file written just before its transaction is never taken).
-    /// Returns what was removed.
+    /// Returns what was removed. Removes nothing at all if any database in the
+    /// folder can't be read (`cleanup-refused`). Recovery copies themselves are
+    /// never deleted here: they keep their media until a retention policy (F2)
+    /// or the chef removes them.
     pub fn sweep(&self, grace: Duration) -> Result<Vec<String>> {
         let keep = self.referenced()?;
         let cutoff = SystemTime::now() - grace;

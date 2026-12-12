@@ -192,3 +192,70 @@ fn a_staging_database_refers_to_files_too() {
     std::thread::sleep(Duration::from_millis(20));
     assert!(s.sweep(Duration::from_millis(1)).unwrap().is_empty());
 }
+
+#[test]
+fn recovery_copies_keep_their_media_and_stay_usable_after_a_sweep() {
+    let dir = temp();
+    let mut s = Store::new(&dir).unwrap();
+    // The notebook before an upgrade refers to a photo; the upgrade drops the row.
+    s.open("gus", decl(1)).unwrap();
+    let old = s.put_blob(b"before the upgrade").unwrap();
+    s.commit("gus", commit(vec![put("blobs", json!({"hash": old.hash, "size": 18}))])).unwrap();
+    s.close("gus");
+    s.open("gus", decl(2)).unwrap();
+    let copy = s.prepare_upgrade("gus").unwrap();
+    assert!(copy.file_name().unwrap().to_string_lossy().starts_with("gus.pre-upgrade-v1-"));
+    s.commit("gus", Commit { writes: vec![WriteOp::Delete { table: "blobs".into(), key: old.hash.clone() }], set_version: Some(2), ..Default::default() }).unwrap();
+
+    // A restore: the old notebook becomes gus.before-restore-….sqlite, referring to another photo.
+    let restored = s.put_blob(b"before the restore").unwrap();
+    s.commit("gus", commit(vec![put("blobs", json!({"hash": restored.hash, "size": 18}))])).unwrap();
+    s.open("gus-staging-r", decl(2)).unwrap();
+    let recovery = s.adopt("gus-staging-r").unwrap();
+    assert!(recovery.starts_with("gus.before-restore-"));
+    assert!(s.get("gus", "blobs", &restored.hash).unwrap().is_none(), "the restored notebook doesn't refer to it");
+
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(s.sweep(Duration::from_millis(1)).unwrap().is_empty(), "media of recovery copies are kept");
+
+    // Both copies still open and their media are all there.
+    for (file, hash) in [(copy.file_name().unwrap().to_string_lossy().to_string(), &old.hash), (recovery.clone(), &restored.hash)] {
+        let name = format!("gus-check-{}", rand());
+        std::fs::copy(dir.join(&file), dir.join(format!("{name}.sqlite"))).unwrap();
+        let mut c = Store::new(&dir).unwrap();
+        c.open(&name, decl(2)).unwrap();
+        assert!(c.get(&name, "blobs", hash).unwrap().is_some(), "{file} still describes its photo");
+        assert!(c.verify_blob(hash).unwrap(), "{file}'s photo is still stored");
+        c.close(&name);
+        c.drop_db(&name).unwrap();
+    }
+}
+
+#[test]
+fn a_database_that_cant_be_read_stops_the_sweep_and_nothing_is_removed() {
+    let dir = temp();
+    let mut s = Store::new(&dir).unwrap();
+    s.open("gus", decl(1)).unwrap();
+    let orphan = s.put_blob(b"perhaps referred to").unwrap();
+    std::fs::write(dir.join("gus.before-restore-1.sqlite"), b"not a database at all, perhaps half-copied").unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    let refused = s.sweep(Duration::from_millis(1)).unwrap_err();
+    assert_eq!(refused.code, "cleanup-refused");
+    assert!(refused.message.contains("gus.before-restore-1.sqlite"));
+    assert!(s.has_blob(&orphan.hash), "nothing was removed");
+}
+
+#[test]
+fn a_streamed_check_finds_damaged_and_missing_files() {
+    let dir = temp();
+    let s = Store::new(&dir).unwrap();
+    let b = s.put_blob(&vec![7u8; 600_000]).unwrap();
+    assert_eq!(s.check_blob(&b.hash).unwrap(), Some((600_000, true)));
+    let path = dir.join("media").join(&b.hash[..2]).join(&b.hash);
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[300_000] = 8;
+    std::fs::write(&path, bytes).unwrap();
+    assert_eq!(s.check_blob(&b.hash).unwrap(), Some((600_000, false)));
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(s.check_blob(&b.hash).unwrap(), None);
+}
