@@ -105,6 +105,37 @@ function stripBlob(json: Json): Json {
   return rest;
 }
 
+/**
+ * Refuses a value JSON can't hold exactly (F1): IndexedDB kept Dates, typed
+ * arrays, keys and Maps as they were; the storage core keeps JSON, so they
+ * would come back changed without a word. Undefined properties are allowed:
+ * they're dropped and read back as absent, as before.
+ */
+export function assertJson(value: unknown, path: string): void {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new StoreError('bad-row', `${path} is ${value}, which can't be stored`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((v, i) => {
+      if (v === undefined) throw new StoreError('bad-row', `${path}[${i}] is undefined, which can't be stored in a list`);
+      assertJson(v, `${path}[${i}]`);
+    });
+    return;
+  }
+  if (typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value) as unknown;
+    if (proto !== Object.prototype && proto !== null) {
+      const kind = (value as object).constructor?.name ?? 'an object';
+      throw new StoreError('bad-row', `${path} is a ${kind}, which can't be stored (only text, numbers, true/false, lists and plain objects)`);
+    }
+    for (const [k, v] of Object.entries(value)) if (v !== undefined) assertJson(v, `${path}.${k}`);
+    return;
+  }
+  throw new StoreError('bad-row', `${path} is a ${typeof value}, which can't be stored`);
+}
+
 function clone<T>(value: T): T {
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
 }
@@ -383,6 +414,7 @@ export class Database {
     const key = row[this.keyOf(table)];
     if (typeof key !== 'string' || !key) throw new StoreError('bad-row', `a ${table} row needs a text key`);
     if (op === 'add' && (await this._get(table, key)) !== undefined) throw new ConstraintError(table, key);
+    assertJson(stripBlob(row), `${table} ${key}`);
     if (row.blob instanceof Blob) await this.storeBlob(table, row);
     b.deletes.delete(key);
     b.puts.set(key, { ...clone(stripBlob(row)), ...(row.blob instanceof Blob ? { blob: row.blob } : {}) });

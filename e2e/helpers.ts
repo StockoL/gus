@@ -30,6 +30,28 @@ export async function openApp(page: Page, path = '/'): Promise<void> {
   await expect(page.locator('main#main h1')).toBeVisible();
   // Live queries have answered: nothing is still opening.
   await expect(page.getByText('Opening…')).toHaveCount(0);
+  await keysArrive(page);
+}
+
+/**
+ * Waits until typed keys reach the page. For a moment after a load, keys sent to
+ * an off-screen test window that was never activated are dropped before the page
+ * sees them (measured: no keydown at all in 2 of 3 runs, none lost after 1.5 s).
+ * A user's window is activated, so this is the test set-up's limitation, not the
+ * app's; Shift alone is the probe because the app ignores it (inputModality.ts).
+ */
+export async function keysArrive(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { keySeen?: boolean };
+    w.keySeen = false;
+    addEventListener('keydown', () => (w.keySeen = true), { capture: true, once: true });
+  });
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Shift');
+    if (await page.evaluate(() => (window as unknown as { keySeen?: boolean }).keySeen)) return;
+    await page.waitForTimeout(100);
+  }
+  throw new Error('typed keys never reached the page');
 }
 
 /**

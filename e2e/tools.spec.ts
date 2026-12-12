@@ -32,16 +32,9 @@ test.describe('testing tools (device checks)', () => {
     await expect(page.getByLabel('Results log')).toContainText('25 removed');
     await expect(page.getByText(/^0 synthetic files/), 'step 4: the files are gone').toBeVisible();
 
-    // P1: the key survives a reload (the closest automation gets to closing the app; the device check closes it for real).
+    // P1: the unlocking time (the stored-key check was retired in F1; see platform/cryptoProbe.ts).
     await page.getByRole('button', { name: 'Time unlocking' }).click();
     await expect(page.getByLabel('Results log')).toContainText(/PBKDF2 600,000 iterations: \d+ ms/);
-    await page.getByRole('button', { name: 'Make and store a key' }).click();
-    await expect(page.getByLabel('Results log')).toContainText('Make and store a protected key: stored');
-    await page.reload();
-    await page.getByRole('button', { name: 'Check the stored key' }).click();
-    await expect(page.getByLabel('Results log')).toContainText('PASS');
-    await page.getByRole('button', { name: 'Remove the key' }).click();
-    await expect(page.getByLabel('Results log')).toContainText('removed');
   });
   test('Settings shows which build is running (commit and build time)', async ({ page }) => {
     await openApp(page, '/settings');

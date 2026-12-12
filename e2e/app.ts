@@ -114,7 +114,10 @@ async function prepare(page: Page): Promise<Page> {
   // The windows are off-screen and never take the focus from whoever is using
   // the computer, so the page is told it has focus, as Playwright does for its own pages.
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const focus = () => cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
+  await focus();
+  // A load can start a new document without it (seen as typed keys never arriving): set it again.
+  page.on('domcontentloaded', () => void focus());
   return withAppOrigin(page);
 }
 

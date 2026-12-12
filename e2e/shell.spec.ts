@@ -41,13 +41,6 @@ test.describe('the shell', () => {
 
   test('the skip link is the first stop and moves focus to the content', async ({ page }) => {
     await openApp(page);
-    // Off-screen test windows are never activated, so the first Tab has no starting point;
-    // start where a newly opened window does, at the top of the page.
-    await page.evaluate(() => {
-      document.body.tabIndex = -1;
-      document.body.focus();
-      document.body.removeAttribute('tabindex');
-    });
     await page.keyboard.press('Tab');
     const skip = page.getByRole('link', { name: 'Skip to content' });
     await expect(skip).toBeFocused();

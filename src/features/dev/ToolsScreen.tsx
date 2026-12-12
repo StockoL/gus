@@ -10,15 +10,13 @@
 
 import { useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
-import { getSetting, setSetting, tombstone } from '../../data/records';
 import { addSyntheticMedia, removeSyntheticMedia, syntheticMediaSummary } from '../../data/testTools';
-import { checkProbeKey, makeProbeKey, timePbkdf2, type ProbeKey } from '../../platform/cryptoProbe';
+import { timePbkdf2 } from '../../platform/cryptoProbe';
 import { storageState } from '../../platform/storagePersistence';
 import { Focused } from '../../ui/compositions/Compositions';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Notice, PageHeading } from '../../ui/primitives/Page';
 
-const PROBE_KEY = 'dev.continuityProbe';
 const SIZES: [number, number, string][] = [
   [25, 1, '25 × 1 MB'],
   [100, 1, '100 × 1 MB'],
@@ -102,49 +100,10 @@ export function ToolsScreen() {
         <h2 id="tools-probe" class="section-label">
           Continuity probe (P1)
         </h2>
-        <p>Checks this device’s encryption: how long unlocking would take, and whether a protected key survives closing the app. Make the key, close Gus completely (swipe it away), reopen it, then check the key.</p>
+        <p>How long unlocking would take on this device. (Whether a protected key survives closing the app was a question about the browser’s storage; in the app, keys would be kept by the operating system’s key store, which isn’t built yet.)</p>
         <div class="cluster">
           <button type="button" class="button" disabled={busy !== null} onClick={() => void run('PBKDF2 600,000 iterations', async () => `${Math.round(await timePbkdf2())} ms`)}>
             Time unlocking
-          </button>
-          <button
-            type="button"
-            class="button"
-            disabled={busy !== null}
-            onClick={() =>
-              void run('Make and store a protected key', async () => {
-                await setSetting(notebook, PROBE_KEY, await makeProbeKey());
-                return 'stored';
-              })
-            }
-          >
-            Make and store a key
-          </button>
-          <button
-            type="button"
-            class="button"
-            disabled={busy !== null}
-            onClick={() =>
-              void run('Check the stored key', async () => {
-                const result = await checkProbeKey(await getSetting<ProbeKey | null>(notebook, PROBE_KEY, null));
-                return `${result.ok ? 'PASS' : 'FAIL'}: ${result.detail}`;
-              })
-            }
-          >
-            Check the stored key
-          </button>
-          <button
-            type="button"
-            class="button"
-            disabled={busy !== null}
-            onClick={() =>
-              void run('Remove the probe key', async () => {
-                await tombstone(notebook, 'settings', PROBE_KEY);
-                return 'removed';
-              })
-            }
-          >
-            Remove the key
           </button>
         </div>
       </section>
