@@ -184,6 +184,8 @@ struct Db {
     decl: Decl,
     tables: HashMap<String, TableDecl>,
     on_disk: u32,
+    /// The checked pre-upgrade copy, once made: an upgrade can't begin without it (qualification 5).
+    upgrade_copy: Option<PathBuf>,
 }
 
 pub struct Store {
@@ -221,6 +223,21 @@ fn end_now() -> ! {
 #[cfg(not(feature = "test-hooks"))]
 #[inline(always)]
 pub(crate) fn kill_point(_point: &str) {}
+
+/// Test builds only: the named step fails as a full disk would, when
+/// GUS_FAIL_AT names it (simulated: a real full disk isn't arranged in tests).
+#[cfg(feature = "test-hooks")]
+pub(crate) fn fail_point(point: &str) -> Result<()> {
+    if std::env::var("GUS_FAIL_AT").is_ok_and(|p| p == point) {
+        return Err(StoreError::new("no-space", format!("simulated full disk at {point}")));
+    }
+    Ok(())
+}
+#[cfg(not(feature = "test-hooks"))]
+#[inline(always)]
+pub(crate) fn fail_point(_point: &str) -> Result<()> {
+    Ok(())
+}
 
 pub(crate) fn valid_name(name: &str) -> Result<()> {
     let ok = name.starts_with("gus") && name.len() <= 120 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
@@ -371,7 +388,7 @@ impl Store {
         };
         let tables = decl.tables.iter().map(|t| (t.name.clone(), t.clone())).collect();
         let version = decl.version;
-        self.dbs.insert(name.to_string(), Db { conn, decl, tables, on_disk });
+        self.dbs.insert(name.to_string(), Db { conn, decl, tables, on_disk, upgrade_copy: None });
         Ok(OpenInfo { found, version, upgrade_pending: on_disk < version })
     }
 
@@ -571,6 +588,9 @@ impl Store {
             Some(v) if v != db.decl.version || v <= db.on_disk => {
                 return Err(StoreError::new("bad-upgrade", format!("can't set storage version {v} (on disk {}, declared {})", db.on_disk, db.decl.version)))
             }
+            Some(_) if db.upgrade_copy.as_ref().is_none_or(|p| !p.exists()) => {
+                return Err(StoreError::new("upgrade-not-prepared", "The notebook is only upgraded after a checked copy of it has been made."))
+            }
             None if db.on_disk < db.decl.version && !c.writes.is_empty() => {
                 return Err(StoreError::new("upgrade-pending", "The notebook must be upgraded before anything else is written."))
             }
@@ -660,14 +680,18 @@ impl Store {
         if db.on_disk >= db.decl.version {
             return Err(StoreError::new("bad-upgrade", "nothing to upgrade"));
         }
+        if let Some(copy) = db.upgrade_copy.as_ref().filter(|p| p.exists()) {
+            return Ok(copy.clone());
+        }
         let from = db.on_disk;
         let target = self.dir.join(format!("{name}.pre-upgrade-v{from}-{}.sqlite", now_secs()));
         let tmp = self.dir.join(format!("{name}.pre-upgrade.tmp"));
         let _ = fs::remove_file(&tmp);
-        if let Err(e) = db.conn.execute("vacuum into ?1", [tmp.to_string_lossy()]) {
+        if let Err(e) = db.conn.execute("vacuum into ?1", [tmp.to_string_lossy()]).map_err(StoreError::from).and_then(|_| fail_point("upgrade:copy")) {
             let _ = fs::remove_file(&tmp);
-            return Err(e.into());
+            return Err(e);
         }
+
         // The copy is checked before the upgrade may begin.
         let check = (|| -> Result<()> {
             let copy = Connection::open_with_flags(&tmp, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -691,6 +715,10 @@ impl Store {
             return Err(e);
         }
         fs::rename(&tmp, &target)?;
+        kill_point("upgrade:copied");
+        if let Some(db) = self.dbs.get_mut(name) {
+            db.upgrade_copy = Some(target.clone());
+        }
         Ok(target)
     }
 

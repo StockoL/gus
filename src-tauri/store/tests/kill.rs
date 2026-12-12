@@ -25,10 +25,17 @@ fn temp(label: &str) -> PathBuf {
 /// Runs the storage core as its own process, sends `messages` one at a time,
 /// and returns the replies it gave before it ended, and whether it was killed.
 fn run(dir: &Path, kill_at: Option<&str>, messages: &[Value]) -> (Vec<Value>, bool) {
+    match kill_at {
+        Some(k) => run_with(dir, &[("GUS_KILL_AT", k)], messages),
+        None => run_with(dir, &[], messages),
+    }
+}
+
+fn run_with(dir: &Path, env: &[(&str, &str)], messages: &[Value]) -> (Vec<Value>, bool) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_gus-store-cli"));
     cmd.arg(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-    if let Some(k) = kill_at {
-        cmd.env("GUS_KILL_AT", k);
+    for (k, v) in env {
+        cmd.env(k, v);
     }
     #[cfg(windows)]
     {
@@ -187,4 +194,70 @@ fn the_installation_identity_is_kept_outside_every_database_and_survives_restart
     let (_, _) = run(&dir, None, &[open(), put_meta("x", json!(1))]);
     let bytes = std::fs::read(dir.join("gus.sqlite")).unwrap();
     assert!(!String::from_utf8_lossy(&bytes).contains(&id));
+}
+
+fn decl_v(version: u32) -> Value {
+    json!({ "version": version, "tables": [ { "name": "meta", "key": "key" }, { "name": "blobs", "key": "hash" } ] })
+}
+
+/// A version-1 notebook with one confirmed row, then the messages of an upgrade to version 2.
+fn upgrade_messages() -> Vec<Value> {
+    vec![
+        json!({ "op": "open", "name": "gus", "decl": decl_v(2) }),
+        json!({ "op": "prepareUpgrade", "name": "gus" }),
+        json!({ "op": "commit", "name": "gus", "commit": { "setVersion": 2, "writes": [ { "op": "put", "table": "meta", "json": { "key": "which", "value": "upgraded" } } ] } }),
+    ]
+}
+
+fn version_and_which(dir: &Path) -> (u32, Value) {
+    let c = rusqlite::Connection::open(dir.join("gus.sqlite")).unwrap();
+    let v: u32 = c.query_row("pragma user_version", [], |r| r.get(0)).unwrap();
+    let which: String = c.query_row("select json from t_meta where k = 'which'", [], |r| r.get(0)).unwrap();
+    (v, serde_json::from_str::<Value>(&which).unwrap()["value"].clone())
+}
+
+fn old_notebook(label: &str) -> PathBuf {
+    let dir = temp(label);
+    let (r, killed) = run(&dir, None, &[json!({ "op": "open", "name": "gus", "decl": decl_v(1) }), put_meta("which", json!("old"))]);
+    assert!(!killed && r[1]["ok"]["result"] == "ok");
+    dir
+}
+
+fn pre_upgrade_copies(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("gus.pre-upgrade-v1-") && n.ends_with(".sqlite")).collect()
+}
+
+#[test]
+fn an_upgrade_killed_at_any_point_leaves_the_old_notebook_or_the_new_never_a_mixture() {
+    for (point, upgraded) in [("upgrade:copied", false), ("commit:prepared", false), ("commit:written", false), ("commit:committed", true)] {
+        let dir = old_notebook("upgrade");
+        let (_, killed) = run(&dir, Some(point), &upgrade_messages());
+        assert!(killed, "{point}");
+        let expected = if upgraded { (2, json!("upgraded")) } else { (1, json!("old")) };
+        assert_eq!(version_and_which(&dir), expected, "{point}");
+        assert_eq!(integrity(&dir, "gus"), "ok", "{point}");
+        // The checked copy was made before the upgrade began, and is kept.
+        assert_eq!(pre_upgrade_copies(&dir).len(), 1, "{point}");
+        // Starting again finishes the job: an old notebook is upgraded on the next open.
+        let (r, killed) = run(&dir, None, &upgrade_messages());
+        assert!(!killed);
+        if upgraded {
+            assert_eq!(r[0]["ok"]["upgradePending"], false, "{point}: nothing left to do");
+        } else {
+            assert_eq!(r[2]["ok"]["result"], "ok", "{point}");
+            assert_eq!(version_and_which(&dir), (2, json!("upgraded")), "{point}");
+        }
+    }
+}
+
+#[test]
+fn no_room_for_the_pre_upgrade_copy_refuses_the_upgrade_and_changes_nothing() {
+    let dir = old_notebook("upgrade-full");
+    let (r, killed) = run_with(&dir, &[("GUS_FAIL_AT", "upgrade:copy")], &upgrade_messages());
+    assert!(!killed);
+    assert_eq!(r[1]["err"]["code"], "no-space", "simulated full disk");
+    assert_eq!(r[2]["err"]["code"], "upgrade-not-prepared", "the upgrade can't begin without the copy");
+    assert_eq!(version_and_which(&dir), (1, json!("old")));
+    assert!(pre_upgrade_copies(&dir).is_empty());
+    assert!(!dir.join("gus.pre-upgrade.tmp").exists(), "no part-made copy left behind");
 }
