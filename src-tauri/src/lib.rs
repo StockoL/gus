@@ -99,8 +99,19 @@ struct About {
 
 #[tauri::command]
 fn about(app: AppHandle, core: State<'_, Core>) -> Result<About, StoreError> {
+    // On Android the application id (…notebook.test, …notebook.dev) can differ
+    // from Tauri's identifier; the app's private folder is named after it.
+    #[cfg(target_os = "android")]
+    let identifier = app
+        .path()
+        .app_local_data_dir()
+        .ok()
+        .and_then(|dir| dir.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).find(|c| c.starts_with(&app.config().identifier)))
+        .unwrap_or_else(|| app.config().identifier.clone());
+    #[cfg(not(target_os = "android"))]
+    let identifier = app.config().identifier.clone();
     Ok(About {
-        identifier: app.config().identifier.clone(),
+        identifier,
         version: app.package_info().version.to_string(),
         data_folder: lock(&core)?.dir().display().to_string(),
         test_hooks: cfg!(feature = "test-hooks"),
@@ -123,6 +134,14 @@ fn data_folder(app: &AppHandle) -> Result<(PathBuf, PathBuf), Box<dyn std::error
         return Ok((dir.clone(), dir.join("installation.json")));
     }
     let root = app.path().app_local_data_dir()?;
+    // On Android a test package keeps Tauri's identifier and differs only by
+    // its application id (…notebook.test), which names its private folder. A
+    // build with test hooks refuses any other folder, so it can never open a
+    // production or development notebook (L-1).
+    #[cfg(all(feature = "test-hooks", target_os = "android"))]
+    if !root.to_string_lossy().contains("io.github.stockol.notebook.test") {
+        return Err(format!("a test build must be installed as io.github.stockol.notebook.test, not in {}", root.display()).into());
+    }
     Ok((root.join("notebook"), root.join("installation.json")))
 }
 

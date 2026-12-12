@@ -5,5 +5,11 @@
     "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
     "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "msvc": "14.44.35207"
+  },
+  "android": {
+    "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "ndk": "28.2.13676358",
+    "buildTools": "36.0.0",
+    "rustTargets": ["aarch64-linux-android", "x86_64-linux-android"]
   }
 }

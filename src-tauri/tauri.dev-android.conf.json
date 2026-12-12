@@ -1,0 +1,6 @@
+{
+  "productName": "Gus Development",
+  "build": {
+    "beforeBuildCommand": "node scripts/web-build.mjs development"
+  }
+}

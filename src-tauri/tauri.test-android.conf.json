@@ -1,0 +1,6 @@
+{
+  "productName": "Gus Test",
+  "build": {
+    "beforeBuildCommand": "node scripts/web-build.mjs test"
+  }
+}

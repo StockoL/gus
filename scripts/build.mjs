@@ -12,7 +12,7 @@
 // jdk, android): see docs/gus/BUILDING.md. Without it, the tools on PATH are
 // used, and still checked against the pinned versions.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +37,8 @@ function stop(message) {
 }
 
 // ── The environment: nothing inherited that could change a build ──────────
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CARGO_TARGET|RUSTFLAGS|TAURI|WRY|GRADLE|ORG_GRADLE|npm_config_(?!cache))/i.test(k)));
+// (GRADLE_USER_HOME only says where Gradle keeps its downloads, so it may stay.)
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CARGO_TARGET|RUSTFLAGS|TAURI|WRY|GRADLE(?!_USER_HOME$)|ORG_GRADLE|npm_config_(?!cache))/i.test(k)));
 const PATH_KEY = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
 if (TOOLS) {
   Object.assign(env, { RUSTUP_HOME: path.join(TOOLS, 'rustup'), CARGO_HOME: path.join(TOOLS, 'cargo'), JAVA_HOME: path.join(TOOLS, 'jdk'), ANDROID_HOME: path.join(TOOLS, 'android') });
@@ -131,7 +132,70 @@ const builds = {
     record(copy, { program: { file: 'gus.exe', sha256: sha256(program), bytes: fs.statSync(program).size }, contains, signing: 'none (unsigned: Windows SmartScreen warns; L-4)' });
   },
   android() {
-    stop('the Android build is added with the Android project (docs/gus/BUILDING.md)');
+    // Tauri ties the Java package to its identifier, so test and development
+    // packages keep it and get their own application id from Gradle
+    // (gen/android/app/build.gradle.kts: gusInstallation).
+    const want = PINNED.android;
+    const sdk = env.ANDROID_HOME ?? stop('ANDROID_HOME (or GUS_TOOLS) must name the Android SDK');
+    const ndk = path.join(sdk, 'ndk', want.ndk);
+    const aapt = path.join(sdk, 'build-tools', want.buildTools, process.platform === 'win32' ? 'aapt2.exe' : 'aapt2');
+    if (!fs.existsSync(ndk)) stop(`the pinned NDK ${want.ndk} isn't in ${sdk}`);
+    if (!fs.existsSync(aapt)) stop(`the pinned build tools ${want.buildTools} aren't in ${sdk}`);
+    // java -version writes to stderr.
+    const java = spawnSync(path.join(env.JAVA_HOME ?? stop('JAVA_HOME (or GUS_TOOLS) must name the JDK'), 'bin', 'java'), ['-version'], { encoding: 'utf8', windowsHide: true });
+    const javaLine = `${java.stderr}${java.stdout}`.split('\n')[0]?.trim();
+    Object.assign(tools, { java: javaLine, ndk: want.ndk, buildTools: want.buildTools });
+    if (javaLine !== want.java) stop(`java is "${javaLine}", not the pinned "${want.java}" (scripts/toolchain.json)`);
+    const installed = read('rustup', ['target', 'list', '--installed']).split(/\s+/);
+    for (const t of want.rustTargets) if (!installed.includes(t)) stop(`the Rust target ${t} isn't installed (rustup target add ${t})`);
+
+    // Production is a release package signed with Louis's key, which stays outside
+    // the repository (L-4). Test and development packages are debug packages,
+    // signed with the Android SDK's own debug key: they can be installed on a
+    // test device or emulator and driven over DevTools, and are never released.
+    const release = kind === 'production';
+    let signing = 'Android SDK debug key (test and development only, never released)';
+    const more = { NDK_HOME: ndk };
+    if (kind !== 'production') more.ORG_GRADLE_PROJECT_gusInstallation = kind === 'test' ? 'test' : 'dev';
+    if (release) {
+      const file = process.env.GUS_ANDROID_SIGNING;
+      if (!file || !fs.existsSync(file)) stop('a production Android package needs GUS_ANDROID_SIGNING: a signing properties file outside the repository (L-4)');
+      if (path.resolve(file).toLowerCase().startsWith(ROOT.toLowerCase())) stop('the signing file must be outside the repository (L-4)');
+      more.ORG_GRADLE_PROJECT_gusSigning = path.resolve(file);
+      signing = 'release key from GUS_ANDROID_SIGNING (kept outside the repository; L-4)';
+    }
+    const config = { production: [], test: ['--config', 'src-tauri/tauri.test-android.conf.json', '--features', 'test-hooks'], development: ['--config', 'src-tauri/tauri.dev-android.conf.json'] }[kind];
+    run(process.execPath, [...tauri, 'android', 'build', '--ci', ...config, '--apk', '--target', 'aarch64', 'x86_64', ...(release ? [] : ['--debug'])], src, { ...buildEnv, ...more });
+
+    const apks = path.join(src, 'src-tauri/gen/android/app/build/outputs/apk/universal', release ? 'release' : 'debug');
+    const apk = fs.readdirSync(apks).find((f) => f.endsWith('.apk'));
+    if (!apk) stop('no APK was made');
+    const apkPath = path.join(apks, apk);
+
+    // What the package says it is: its application id must be this kind's.
+    const badging = execFileSync(aapt, ['dump', 'badging', apkPath], { encoding: 'utf8', windowsHide: true });
+    const id = /package: name='([^']+)'/.exec(badging)?.[1];
+    const label = /application-label:'([^']*)'/.exec(badging)?.[1];
+    if (id !== IDENTIFIERS[kind]) stop(`the package is ${id}, not ${IDENTIFIERS[kind]}`);
+    const manifest = execFileSync(aapt, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', apkPath], { encoding: 'utf8', windowsHide: true });
+    if (!/:allowBackup\(0x[0-9a-f]+\)=false\b/.test(manifest)) stop('the package allows Android backup');
+
+    // The compiled core in every architecture: test hooks only where they belong.
+    const libs = path.join(src, 'apk-libs');
+    fs.mkdirSync(libs, { recursive: true });
+    execFileSync(process.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'unzip', process.platform === 'win32' ? ['-xf', apkPath, '-C', libs, 'lib'] : ['-q', apkPath, 'lib/*', '-d', libs], { windowsHide: true });
+    const programs = {};
+    let contains;
+    for (const abi of fs.readdirSync(path.join(libs, 'lib'))) {
+      const so = path.join(libs, 'lib', abi, 'libgus_lib.so');
+      if (!fs.existsSync(so)) stop(`no storage core for ${abi}`);
+      contains = inspectBinary(so);
+      programs[abi] = { file: `lib/${abi}/libgus_lib.so`, sha256: sha256(so), bytes: fs.statSync(so).size };
+    }
+    const name = `Gus${kind === 'production' ? '' : kind === 'test' ? '-Test' : '-Development'}_${/versionName='([^']+)'/.exec(badging)?.[1]}_android${release ? '' : '-debug'}.apk`;
+    const copy = path.join(OUT, name);
+    fs.copyFileSync(apkPath, copy);
+    record(copy, { identifier: id, label, programs, contains, allowBackup: false, signing });
   },
 };
 builds[target]();

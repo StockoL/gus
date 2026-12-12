@@ -15,9 +15,12 @@
     "e2e": "playwright test",
     "measure": "node scripts/measure.mjs",
     "parser:score": "vitest run src/domain/parsing/parserScore.test.ts",
+    "tauri": "tauri",
     "app:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "build:windows": "node scripts/build.mjs windows production",
     "build:windows:test": "node scripts/build.mjs windows test",
+    "build:android": "node scripts/build.mjs android production",
+    "build:android:test": "node scripts/build.mjs android test",
     "app:build:test": "npm run typecheck && tauri build --config src-tauri/tauri.test.conf.json --features test-hooks",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p gus-store --features test-hooks"
   },

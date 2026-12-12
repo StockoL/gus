@@ -1,0 +1,6 @@
+# Android only. A contained fix for wry #1901, through wry's own build hook (no fork),
+# carried over from the F0 experiment: when Android says the page's process has gone,
+# reopen the app and end this copy, but at most three times in a minute, so a page that
+# always dies can't loop for ever. Windows has its own handler (src/windows.rs).
+[env]
+WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION = '''override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { val c = view.context; val p = c.getSharedPreferences("gus-restart", 0); val now = android.os.SystemClock.elapsedRealtime(); val t = p.getString("t", "")!!.split(",").mapNotNull { it.toLongOrNull() }.filter { it <= now && now - it < 60000 } + now; p.edit().putString("t", t.joinToString(",")).commit(); android.util.Log.w("GusRestart", "page process gone, " + t.size + " in a minute"); if (t.size <= 3) c.packageManager.getLaunchIntentForPackage(c.packageName)?.let { it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK); c.startActivity(it) }; android.os.Process.killProcess(android.os.Process.myPid()); return true }'''
