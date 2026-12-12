@@ -17,6 +17,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { programRecord } from './programHashes.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PINNED = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/toolchain.json'), 'utf8'));
@@ -130,7 +131,8 @@ const builds = {
     // The revision is in the name, so a later build never replaces an earlier one's evidence.
     const copy = path.join(OUT, installer.replaceAll(' ', '-').replace(/\.exe$/, `-${short}.exe`));
     fs.copyFileSync(path.join(bundles, installer), copy);
-    record(copy, { program: { file: 'gus.exe', sha256: sha256(program), bytes: fs.statSync(program).size }, contains, signing: 'none (unsigned: Windows SmartScreen warns; L-4)' });
+    // Built and packaged hashes and how they relate (programHashes.mjs; check an install with check-installed.mjs).
+    record(copy, { program: programRecord(fs.readFileSync(program)), contains, signing: 'none (unsigned: Windows SmartScreen warns; L-4)' });
   },
   android() {
     // Tauri ties the Java package to its identifier, so test and development

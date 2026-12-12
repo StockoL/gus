@@ -13,8 +13,10 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
+  // Never retried: a retry could turn a worker termination into a pass (D165 obligation 5).
   retries: 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // Every failure classified: worker terminated, application, assertion (e2e/classifyingReporter.ts).
+  reporter: [['list'], ['./e2e/classifyingReporter.ts'], ...(process.env.CI ? [['html', { open: 'never' }] as const] : [])],
   use: {
     // Where Tauri serves the app's pages in WebView2 on Windows.
     baseURL: 'http://tauri.localhost',

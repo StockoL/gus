@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
+import { KEPT_DATA_REFUSAL, keptDataPresent, TEST_INSTALLATION_FOLDER } from './keptData';
 
 /**
  * Installing and updating in place on Windows (F1-11, W8.1), with recorded
@@ -19,9 +20,11 @@ const OLD = process.env.GUS_INSTALL_OLD;
 const NEW = process.env.GUS_INSTALL_NEW;
 const LOCAL = process.env.LOCALAPPDATA!;
 const INSTALLED = join(LOCAL, 'Gus Test');
-const DATA = join(LOCAL, 'io.github.stockol.notebook.test');
+const DATA = TEST_INSTALLATION_FOLDER;
 
 test.skip(!OLD || !NEW, 'installs software: set GUS_INSTALL_OLD and GUS_INSTALL_NEW to run it');
+// Never against retained manual-session data: refused, not run (D165 obligation 4).
+test.skip(keptDataPresent(), KEPT_DATA_REFUSAL);
 
 function silently(file: string, args: string[] = []) {
   execFileSync(file, ['/S', ...args], { windowsHide: true, stdio: 'ignore' });

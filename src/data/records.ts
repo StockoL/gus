@@ -4,8 +4,9 @@
  * metadata: a new dot from this device, the aggregate's version vector moved
  * forward, the current epoch. Deletion is a tombstone, never a removal.
  *
- * Each function runs inside the caller's transaction when there is one (Dexie
- * joins it), so an operation and its metadata commit together or not at all.
+ * Each function runs inside the caller's transaction when there is one (the
+ * data layer joins it to the same commit), so an operation and its metadata
+ * commit together or not at all.
  */
 
 import type { Table } from './store/database';

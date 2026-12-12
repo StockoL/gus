@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { expect, invoke, test } from './app';
 import { openApp } from './helpers';
+import { KEPT_DATA_REFUSAL, keptDataPresent, refuseKeptData, TEST_INSTALLATION_FOLDER } from './keptData';
 
 /**
  * Installation isolation (D160 L-1, F1-5), shown by trying to cross it, not by
@@ -14,16 +15,20 @@ import { openApp } from './helpers';
 const LOCAL = process.env.LOCALAPPDATA ?? '';
 const DEV_FOLDER = join(LOCAL, 'io.github.stockol.notebook.dev', 'notebook');
 const PROBE = join(DEV_FOLDER, 'gus-isolation-probe.sqlite');
-const TEST_FOLDER = join(LOCAL, 'io.github.stockol.notebook.test');
+const TEST_FOLDER = TEST_INSTALLATION_FOLDER;
 
 test.describe('installation isolation', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'once is enough');
+  // The app must use the folder Windows gives its identifier, so retained data there refuses the journey (D165 obligation 4).
+  test.skip(keptDataPresent(), KEPT_DATA_REFUSAL);
   test.use({ ownFolder: true });
 
   let madeDevFolder = false;
-  let hadTestFolder = true;
+  // Set only once the journey has started on a folder that wasn't there: never true for retained data.
+  let madeTestFolder = false;
   test.beforeAll(() => {
-    hadTestFolder = existsSync(TEST_FOLDER);
+    refuseKeptData();
+    madeTestFolder = true;
     madeDevFolder = !existsSync(DEV_FOLDER);
     if (existsSync(PROBE)) throw new Error(`A probe is already there: ${PROBE}`);
     mkdirSync(DEV_FOLDER, { recursive: true });
@@ -32,7 +37,8 @@ test.describe('installation isolation', () => {
   test.afterAll(() => {
     rmSync(PROBE, { force: true });
     if (madeDevFolder) rmSync(join(LOCAL, 'io.github.stockol.notebook.dev'), { recursive: true, force: true });
-    if (!hadTestFolder) rmSync(TEST_FOLDER, { recursive: true, force: true });
+    // Only a folder this run made (retained data refuses the journey before it starts).
+    if (madeTestFolder) rmSync(TEST_FOLDER, { recursive: true, force: true });
   });
 
   test('the test installation can’t list, open, read or delete another installation’s notebook', async ({ page }) => {

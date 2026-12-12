@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, test as base, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { refuseKeptData } from './keptData';
 
 export { expect } from '@playwright/test';
 export type { BrowserContext, Locator, Page } from '@playwright/test';
@@ -51,6 +52,7 @@ let nextPort = 9400 + (process.pid % 200) * 3;
  * an empty temporary one. Only the isolation journey uses it.
  */
 async function launch(ownFolder = false, existing?: string): Promise<Running> {
+  if (ownFolder) refuseKeptData();
   const data = existing ?? mkdtempSync(join(tmpdir(), 'gus-e2e-'));
   const port = nextPort++;
   // What the app writes (a panic, say) goes to a log beside the test results.
