@@ -38,8 +38,8 @@ const withData = (change: (d: ReturnType<typeof data>) => unknown) => {
 /** One flipped byte inside data.json's compressed bytes: the zip opens, the data doesn't inflate. */
 function damagedDeflate(): Uint8Array {
   const zip = zipSync({ 'data.json': [original['data.json']!, { level: 9 }] });
-  zip[60] ^= 0xff;
-  zip[61] ^= 0xff;
+  zip[60]! ^= 0xff;
+  zip[61]! ^= 0xff;
   return zip;
 }
 

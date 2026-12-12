@@ -85,6 +85,15 @@ export class CliEngine implements Engine {
   prepareUpgrade(name: string): Promise<string> {
     return this.call('prepareUpgrade', { name });
   }
+  async blobPiece(token: string, offset: number, bytes: Uint8Array): Promise<void> {
+    await this.call('blobPiece', { token, offset, data: Buffer.from(bytes).toString('base64') });
+  }
+  blobFinish(token: string): Promise<BlobInfo> {
+    return this.call('blobFinish', { token });
+  }
+  async blobAbort(token: string): Promise<void> {
+    await this.call('blobAbort', { token });
+  }
   putBlob(bytes: Uint8Array): Promise<BlobInfo> {
     return this.call('putBlob', { data: Buffer.from(bytes).toString('base64') });
   }
@@ -108,6 +117,10 @@ export class CliEngine implements Engine {
   }
   adopt(from: string, reason?: 'restore' | 'import'): Promise<{ recovery: string }> {
     return this.call('adopt', { from, ...(reason ? { reason } : {}) });
+  }
+  /** Test builds only: the core process's peak working set so far, in bytes (0 where not measured). */
+  async testPeakMemory(): Promise<number> {
+    return (await this.call<{ peakBytes: number }>('testPeakMemory', {})).peakBytes;
   }
   putBack(recovery: string): Promise<{ recovery: string }> {
     return this.call('putBack', { recovery });

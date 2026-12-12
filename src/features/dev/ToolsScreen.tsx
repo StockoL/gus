@@ -10,7 +10,9 @@
 
 import { useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
+import { addChosenFile } from '../../data/mediaStore';
 import { addSyntheticMedia, removeSyntheticMedia, syntheticMediaSummary } from '../../data/testTools';
+import { chooseFile } from '../../platform/files';
 import { timePbkdf2 } from '../../platform/cryptoProbe';
 import { storageState } from '../../platform/storagePersistence';
 import { Focused } from '../../ui/compositions/Compositions';
@@ -90,6 +92,24 @@ export function ToolsScreen() {
               Add {label}
             </button>
           ))}
+          <button
+            type="button"
+            class="button"
+            disabled={busy !== null}
+            onClick={() =>
+              // The core reads each chosen file itself (F2 W2.7). Asks again after each, until cancelled.
+              void run('Add files from disk', async () => {
+                let added = 0;
+                for (let path = await chooseFile('addFile'); path; path = await chooseFile('addFile')) {
+                  await addChosenFile(notebook, path, { restriction: 'personal' });
+                  setBusy(`Added ${++added}`);
+                }
+                return `${added} added`;
+              })
+            }
+          >
+            Add files from disk
+          </button>
           <button type="button" class="button" disabled={busy !== null} onClick={() => void run('Remove synthetic media', async () => `${await removeSyntheticMedia(notebook)} removed`)}>
             Remove all synthetic media
           </button>

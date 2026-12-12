@@ -106,6 +106,12 @@ export interface Engine {
   /** A checked copy of the notebook before an upgrade; its file name. */
   prepareUpgrade(name: string): Promise<string>;
   /** Stores bytes by their SHA-256, before any transaction refers to them. */
+  /** One piece of a file sent a piece at a time (F2 W2.7): `offset` is where it starts. */
+  blobPiece(token: string, offset: number, bytes: Uint8Array): Promise<void>;
+  /** The pieces are complete: the core hashes and stores the file. */
+  blobFinish(token: string): Promise<BlobInfo>;
+  /** Abandons a file sent in pieces. */
+  blobAbort(token: string): Promise<void>;
   putBlob(bytes: Uint8Array): Promise<BlobInfo>;
   /** One file's bytes. The only call that brings media bytes into the page: rows of `blobs` never carry them. */
   getBlob(hash: string): Promise<Uint8Array>;

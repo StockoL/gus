@@ -106,7 +106,7 @@ export default defineConfig(({ command }) => {
     server: { host: 'localhost', port: 5174, strictPort: true },
     test: {
       // tests/rehearsal skips itself unless MEP_BACKUP is set (local only).
-      include: ['src/**/*.test.{ts,tsx}', 'tests/guards/**/*.test.ts', 'tests/rehearsal/**/*.test.ts'],
+      include: ['src/**/*.test.{ts,tsx}', 'tests/guards/**/*.test.ts', 'tests/rehearsal/**/*.test.ts', 'tests/scale/**/*.test.ts'],
       environment: 'node',
       // Data tests use the real Rust storage core, one process and folder per test file (F1_PLAN §5.1).
       globalSetup: ['tests/setup/buildStore.ts'],

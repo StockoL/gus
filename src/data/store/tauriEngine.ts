@@ -82,6 +82,15 @@ export class TauriEngine implements Engine {
   prepareUpgrade(name: string): Promise<string> {
     return this.send('prepareUpgrade', { name });
   }
+  async blobPiece(token: string, offset: number, bytes: Uint8Array): Promise<void> {
+    await this.send('blobPiece', { token, offset, data: toBase64(bytes) });
+  }
+  blobFinish(token: string): Promise<BlobInfo> {
+    return this.send('blobFinish', { token });
+  }
+  async blobAbort(token: string): Promise<void> {
+    await this.send('blobAbort', { token });
+  }
   async putBlob(bytes: Uint8Array): Promise<BlobInfo> {
     try {
       return await this.transport.invoke<BlobInfo>('store_put_blob', bytes);
@@ -150,4 +159,11 @@ export class TauriEngine implements Engine {
   sweep(graceMs: number): Promise<string[]> {
     return this.send('sweep', { graceMs });
   }
+}
+
+/** Base64 of a piece (bounded: a piece is a few megabytes), built in slices to keep the argument lists short. */
+function toBase64(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
 }

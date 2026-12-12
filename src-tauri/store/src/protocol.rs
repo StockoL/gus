@@ -27,6 +27,9 @@ pub enum Msg {
     Commit { name: String, commit: Commit },
     PrepareUpgrade { name: String },
     PutBlob { data: String },
+    BlobPiece { token: String, offset: u64, data: String },
+    BlobFinish { token: String },
+    BlobAbort { token: String },
     GetBlob { hash: String },
     HasBlob { hash: String },
     VerifyBlob { hash: String },
@@ -88,6 +91,16 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::PutBlob { data } => {
             let bytes = b64.decode(data).map_err(|e| StoreError { code: "bad-data", message: e.to_string() })?;
             to(&store.put_blob(&bytes)?)
+        }
+        Msg::BlobPiece { token, offset, data } => {
+            let bytes = b64.decode(data).map_err(|e| StoreError { code: "bad-data", message: e.to_string() })?;
+            store.blob_piece(&token, offset, &bytes)?;
+            Value::Null
+        }
+        Msg::BlobFinish { token } => to(&store.blob_finish(&token)?),
+        Msg::BlobAbort { token } => {
+            store.blob_abort(&token)?;
+            Value::Null
         }
         Msg::GetBlob { hash } => json!(b64.encode(store.get_blob(&hash)?)),
         Msg::HasBlob { hash } => json!(store.has_blob(&hash)),

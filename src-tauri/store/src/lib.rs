@@ -833,6 +833,65 @@ impl Store {
         is_hash(hash) && self.blob_path(hash).exists()
     }
 
+    /// Where a file sent from the page in pieces gathers (F2 W2.7): in media/tmp,
+    /// so an abandoned one is swept like any part-written file.
+    fn piece_path(&self, token: &str) -> Result<PathBuf> {
+        if token.len() < 8 || token.len() > 64 || !token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return Err(StoreError::new("bad-name", "not a piece token"));
+        }
+        Ok(self.dir.join("media").join("tmp").join(format!("page-{token}.part")))
+    }
+
+    /// One piece of a file the page sends a piece at a time, at `offset`: the
+    /// page never sends (or holds, to send) a whole large file at once.
+    pub fn blob_piece(&self, token: &str, offset: u64, bytes: &[u8]) -> Result<()> {
+        let path = self.piece_path(token)?;
+        fs::create_dir_all(path.parent().unwrap())?;
+        let mut f = if offset == 0 { fs::File::create(&path)? } else { fs::OpenOptions::new().append(true).open(&path)? };
+        if f.metadata()?.len() != offset {
+            return Err(StoreError::new("bad-piece", "a piece arrived out of order"));
+        }
+        // Durable before the page sends the next: a file is complete on disk when it's finished.
+        f.write_all(bytes).and_then(|_| f.sync_all())?;
+        Ok(())
+    }
+
+    /// The pieces are complete: hashed (streamed), then stored under their hash.
+    pub fn blob_finish(&self, token: &str) -> Result<BlobInfo> {
+        let path = self.piece_path(token)?;
+        let mut f = fs::File::open(&path).map_err(|_| StoreError::new("not-found", "no pieces for that token"))?;
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut size = 0u64;
+        loop {
+            let n = std::io::Read::read(&mut f, &mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+            size += n as u64;
+        }
+        drop(f);
+        let hash = hex(&hasher.finalize());
+        let target = self.blob_path(&hash);
+        if fs::metadata(&target).map(|m| m.len() == size).unwrap_or(false) {
+            fs::remove_file(&path)?;
+            return Ok(BlobInfo { hash, size, created: false });
+        }
+        fs::create_dir_all(target.parent().unwrap())?;
+        fs::rename(&path, &target)?;
+        Ok(BlobInfo { hash, size, created: true })
+    }
+
+    /// Abandons a file sent in pieces.
+    pub fn blob_abort(&self, token: &str) -> Result<()> {
+        let path = self.piece_path(token)?;
+        if path.exists() {
+            fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+
     /// Reads a file back, streamed in small pieces, and checks its bytes still
     /// match their name. Memory stays the same whatever the file's size.
     pub fn verify_blob(&self, hash: &str) -> Result<bool> {

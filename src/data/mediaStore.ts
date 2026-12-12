@@ -24,14 +24,68 @@ export async function sha256Hex(bytes: ArrayBuffer | Uint8Array): Promise<string
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** How much of a file the page sends the core at once (F2 W2.7). */
+export const PIECE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Sends bytes the page has (a photo just taken, a synthetic file) to the core,
+ * a piece at a time: the page reads and sends one piece, never the whole file,
+ * and the core hashes and stores it (F2 W2.7). Small files go in one message.
+ */
+export async function sendBytes(blob: Blob): Promise<{ hash: string; size: number }> {
+  if (blob.size <= PIECE_BYTES) return engine().putBlob(new Uint8Array(await blob.arrayBuffer()));
+  const token = crypto.randomUUID();
+  try {
+    for (let offset = 0; offset < blob.size; offset += PIECE_BYTES) {
+      await engine().blobPiece(token, offset, new Uint8Array(await blob.slice(offset, offset + PIECE_BYTES).arrayBuffer()));
+    }
+    return await engine().blobFinish(token);
+  } catch (error) {
+    await engine()
+      .blobAbort(token)
+      .catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Records a file the core already stored (`blobs` row only: rows never carry bytes). */
+async function recordBlob(db: GusDatabase, stored: { hash: string; size: number }, type: string): Promise<void> {
+  await db.transaction(async (db) => {
+    if (!(await db.blobs.get(stored.hash))) await db.blobs.add({ hash: stored.hash, size: stored.size, type, createdAt: new Date().toISOString() });
+  });
+}
+
 /** Stores the bytes once. Returns their hash, size and type. */
 export async function putBlob(db: GusDatabase, blob: Blob): Promise<{ hash: string; size: number; type: string }> {
-  // Hash before the transaction: awaiting anything but IndexedDB inside one would end it.
-  const hash = await sha256Hex(await blob.arrayBuffer());
-  await db.transaction(async (db) => {
-    if (!(await db.blobs.get(hash))) await db.blobs.add({ hash, blob, size: blob.size, type: blob.type, createdAt: new Date().toISOString() });
+  const stored = await sendBytes(blob);
+  await recordBlob(db, stored, blob.type);
+  return { hash: stored.hash, size: stored.size, type: blob.type };
+}
+
+/** A file's type from its name, for files the core reads from disk. */
+export function typeFromName(path: string): string {
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  const types: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', gif: 'image/gif', pdf: 'application/pdf', m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', mov: 'video/quicktime', txt: 'text/plain' };
+  return types[ext] ?? 'application/octet-stream';
+}
+
+/**
+ * Adds a file the chef chose on disk: the core reads it itself, streamed and
+ * hashed as it's copied into the store (F2 W2.7); no bytes come into the page.
+ * `path` must come from the native dialog (purpose `addFile`).
+ */
+export async function addChosenFile(db: GusDatabase, path: string, options: { restriction?: Restriction } = {}): Promise<string> {
+  const stored = await engine().addFile(path);
+  const type = typeFromName(path);
+  await recordBlob(db, stored, type);
+  return createRecord<MediaRecord>(db, 'mediaRecords', {
+    blobHash: stored.hash,
+    type,
+    size: stored.size,
+    restriction: options.restriction ?? 'unknown',
+    inherentlyWorkplace: false,
+    original: true,
   });
-  return { hash, size: blob.size, type: blob.type };
 }
 
 /**
