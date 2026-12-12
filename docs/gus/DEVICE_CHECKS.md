@@ -620,8 +620,8 @@ Use the **test installation** ("Gus Test", `io.github.stockol.notebook.test`, in
 
 | Installer | Version | Revision | sha256 |
 | --- | --- | --- | --- |
-| A: `Gus-Test_0.1.0_x64-setup.exe` | 0.1.0 | {{A_REV}} | {{A_SHA}} |
-| B: `Gus-Test_0.1.1_x64-setup.exe` | 0.1.1 | {{B_REV}} | {{B_SHA}} |
+| A: `Gus-Test_0.1.0_x64-setup.exe` | 0.1.0 | `46b929e` | `d037ef5db376698a65ad6276bf9d366cd88e837d1127af157ea4af4a4c21d07e` |
+| B: `Gus-Test_0.1.1_x64-setup-ec92761.exe` | 0.1.1 | `ec92761` | `de88c20bf24e5ef86970080b8a5c691f348a2f620be691531993f2f6074b90cf` |
 
 They install "Gus Test" for you only, into `%LOCALAPPDATA%\Gus Test`, with its notebook in `%LOCALAPPDATA%\io.github.stockol.notebook.test`. That folder has been cleared for the session (the earlier automated test data was moved, not deleted, to `io.github.stockol.notebook.test.kept-20261212`). Neither installer is signed: Windows SmartScreen will say "Windows protected your PC". Choose **More info → Run anyway**.
 

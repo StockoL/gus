@@ -139,6 +139,7 @@ While preparing the manual session, I found the app had no way for the chef to o
   - The experiments repository is unchanged since (HEAD `16bf6d9`, clean), and its results files are tracked, so they're in the bundle.
   - Excluded by design: caches, tools and `ref/`.
   - **Not known**: whether an independent copy on another drive has been made (its README says how). Until then, the experiments exist only on drive F.
+- **Evidence overwritten (my error)**: making installer A for the session wrote `.builds/Gus-Test_0.1.0_x64-setup.exe` over the `e9aed55` test installer used for the W8.1 check, and its record. Its sha256 (`c4bb90b6…95c0`) stays in F1.md and BUILDING.md, and it can be rebuilt from `e9aed55`. Recorded package names now include the revision, so this can’t recur.
 - **Session preparation**: the test installation's earlier data folder was moved aside, not deleted, so the session starts on an empty notebook (DEVICE_CHECKS §14).
 
 ## 5. Blockers to F2
