@@ -59,6 +59,8 @@ Evidence: `store/tests/kill.rs → a_put_back_killed_at_any_point_never_leaves_t
 
 None of these changes F2's scope: C1, C3 and C5 are properties to keep while building W5 and W6, C4 and C6 are already true of everything F2 builds, and C2 and C7 belong to F9.
 
+**W4 review (accepted in principle).** C1 to C7 are accepted in principle, C4 subject to the recovery identity clarification above (now corrected at the interruption boundary). Carried into W5 and W6 (recorded in `F2_PLAN.md` W5.10 and W6.6): stable aggregate membership (C1), tombstones rather than unrecorded destructive removal and archiving as a recorded field change (C3), derived and rebuildable search state (C5), device-local preferences outside transferred records (C6). C2 and C7 stay with F9. **For F9's detailed design, not now:** establish that changes-only package selection is correct across divergent and partially received histories (a receiver that has some of a sender's changes, two devices that both changed since their last exchange, an interrupted transfer).
+
 ## 5. Material risks
 
 | Risk | Effect | Mitigation |

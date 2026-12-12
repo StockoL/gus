@@ -125,6 +125,7 @@ The record kinds the Notebook release names, editable, on the W7a foundations, w
    - **Dish, menu**: archived menus keep their dishes; archived dishes stay on historical menus, marked.
 8. **Destructive deletion** (tombstoned, permanent): offered only when **no relationship of any kind** remains: no active, historical or archived reference; no revision, draft or alternative; no provenance or import-map entry that names it; no legacy record related to it; no evidence or media association. Imported records always have provenance, so in practice they are archived, not deleted. **Acknowledging legacy links doesn't make deletion safe.** Confirmation and undo as everywhere. Deletion's behaviour across transfer follows the F9 note.
 9. Every flow states its tap count, keeps 48 px targets, and confirms itself (visible feedback).
+10. **F9 constraints carried in (W4 review; `feasibility/F9_AUTHORITY_TRANSFER.md` §4)**: aggregate membership stays stable (a record never moves between aggregates; menus, menu dishes and assignments keep the menu's `aggregateId`) (C1); destructive deletion is a tombstone, never an unrecorded removal (C3); archiving is a recorded field change through `updateRecord`, never a removal or a move to another table (C3); device-local preferences (the current kitchen among them) stay outside the notebook's record tables (C6).
 
 ### W6. Search (S4's search part)
 
@@ -133,6 +134,7 @@ The record kinds the Notebook release names, editable, on the W7a foundations, w
 3. **Index**: derived and rebuildable, never authoritative; in the core or a derived table; updated on each commit, rebuilt after import and restore and on demand.
 4. **Freshness verified** after creation, editing, renaming, archiving, restoring, importing, and changes made in another window.
 5. **Latency measured from input to visible results** (keystroke to rendered list), at the structured-data fixture's size: under 150 ms at the 95th percentile on the desk; measured on the emulator (not device evidence); whole-table reads replaced where they don't scale (`library.ts → toArray()`).
+6. **F9 constraint carried in (W4 review, C5)**: the search index is derived and rebuildable, never the only copy of anything, never transferred; after an import, a restore or (later) a received package it is rebuilt or updated from records.
 
 ### W7b. Refinement and verification of the completed compositions
 
