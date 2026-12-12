@@ -301,3 +301,10 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Found and fixed**: a put-back rewound the device counter (dots could repeat); the importing window never showed its outcome (the switch reloads it); the W2 rewrite had dropped the import's room check.
 - **Found, for decision**: importing the structured-data fixture peaks at about 2.1 GB in the app (WebView2's renderer), above F2-6's limit; see the checkpoint report.
 - **Report**: `reports/F2-CHECKPOINT-W4.md`. No new dependency.
+
+## F2 W4 review corrections (12 Dec 2026)
+
+- **Recovery identity**: putting a recovery copy back now renews the notebook's epoch and the device identity inside the copy, durably, before the switch is recorded, so no interruption leaves the earlier notebook writable with counters already used. Kill-tested at every step.
+- **Accounting**: material the register doesn't name is kept as "not yet classified", reported apart, never described as permanent.
+- **F2-6, Option A**: the storage core builds the legacy records of tables kept whole and the import-map records from TypeScript's plan, so their rows no longer pass through the page; it also checks records' change metadata and reads only ids and links for integrity's first pass. Same records on every fixture as the TypeScript path. Structured import without instrumentation: 604 → 461 MB, 516 → 203 s; still above the 426 MB limit (decision in `reports/F2-CHECKPOINT-W4-SUPPLEMENT.md`).
+- **F9 constraints** carried into W5 and W6.
