@@ -22,7 +22,7 @@ From `reports/F1.md` §2, with the correction and the session.
 | F1-6 | Backup round trip, refusals, interrupted restore, low storage | Met (automated; simulated full disk). Zip64 now read by the core, every backup read back before it's kept (D163) |
 | F1-7 | Newer refused; older backed up, then upgraded | Met |
 | F1-8 | Device identity survives restart and update; not copied by restore | Met; the session's update kept the installation identity (§3.2) |
-| F1-13 | Journeys with axe on the Windows app | Met: 147 passed, 107 skipped by design; one Playwright worker crash (Windows fail-fast in the test runner, not the app), passed three in three on its own |
+| F1-13 | Journeys with axe on the Windows app | Met, with an intermittent test-runner crash. Final run at `0faf47e` (install and isolation journeys left out, because they use the test installation's own folder, which holds the kept session notebook; both passed in the run of 12 Dec at `d8a25a9`): 146 passed, 102 skipped by design, 1 failed when the Playwright worker process itself ended (Windows fail-fast, 0xC0000409) during a phone-width journey in `design.spec.ts`. The same worker crash happened once in the previous full run, in another `design.spec.ts` journey; that spec then passed in full (16 passed, 8 skipped) and the earlier journey three in three. Retained as an intermittent fault of the test run, not of the app, to be watched in F2 |
 | F1-14 | Clean-clone build by someone else | Met (documentation gaps fixed) |
 | F1-15, F1-17, F1-18, F1-20, F1-21 | Guards; preconditions; structure in Rust and SQLite; interruption semantics; recoverable upgrades | Met |
 | G-1 | First Tab in an activated window | Passed in the session (observation; not recorded in data) |
