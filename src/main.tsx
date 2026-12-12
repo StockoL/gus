@@ -12,6 +12,7 @@ import { TauriEngine } from './data/store/tauriEngine';
 import { appTransport, inApp } from './platform/ipc';
 import { saveEverything } from './app/leaving';
 import { onClosing } from './platform/lifecycle';
+import { installNewWindowShortcut } from './platform/windows';
 
 // Live queries re-read after every committed change.
 setChangeSource((listener) => onAnyChange(() => listener()));
@@ -49,6 +50,7 @@ async function start() {
   installScrollMemory();
   installNavigationFocus();
   installEntrances();
+  installNewWindowShortcut();
   render(<App />, root);
 }
 

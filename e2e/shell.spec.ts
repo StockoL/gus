@@ -68,6 +68,21 @@ test.describe('the shell', () => {
     await openApp(page, '/nowhere');
     await expect(page.getByRole('heading', { level: 1, name: 'Nothing here' })).toBeVisible();
   });
+
+  test('Ctrl+N and Settings → Open another window each open a window on the same notebook', async ({ page, context }) => {
+    test.skip((page.viewportSize()?.width ?? 0) !== 1400, 'once is enough');
+    await openApp(page, '/settings');
+    const [second] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Control+N')]);
+    await second.waitForFunction(() => '__TAURI_INTERNALS__' in window);
+    await expect(second.locator('main#main h1')).toBeVisible();
+    const [third] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'Open another window' }).click()]);
+    await third.waitForFunction(() => '__TAURI_INTERNALS__' in window);
+    await expect(third.locator('main#main h1')).toBeVisible();
+    const labels = await invoke<string[]>(page, 'plugin:window|get_all_windows');
+    expect(labels).toHaveLength(3);
+    for (const label of labels.filter((l) => l !== 'main')) await invoke(page, 'test_close_window', { label });
+    await expect.poll(() => invoke<string[]>(page, 'plugin:window|get_all_windows')).toEqual(['main']);
+  });
 });
 
 test.describe('security policy', () => {

@@ -6,6 +6,7 @@
  *   Back up now: Settings → Back up now → Save in the dialog = 3 taps
  *   Check a saved backup: Settings → Check a saved backup → choose the file = 3 taps
  *   Restore: Settings → Restore from a backup → Choose backup and restore → choose the file = 4 taps
+ *   Another window (desktop): Ctrl+N = 1 key press, or Settings → Open another window = 2 taps
  */
 
 import { useEffect, useState } from 'preact/hooks';
@@ -16,6 +17,7 @@ import { readNotebookIdentity } from '../../data/records';
 import { cancelJob, checkStoredFiles, readJob, resumeJobs, type Job } from '../../data/jobs';
 import { chooseFile, fileNameOf } from '../../platform/files';
 import { aboutInstallation, type About } from '../../platform/installation';
+import { canOpenWindows, openAnotherWindow } from '../../platform/windows';
 import { readStored, removeStored, writeStored } from '../../platform/storage';
 import { hasWebLocks } from '../../platform/locks';
 import { Focused } from '../../ui/compositions/Compositions';
@@ -166,6 +168,18 @@ export function SettingsScreen() {
           </button>
         </p>
       </section>
+
+      {canOpenWindows() && (
+        <section class="flow settings-section" aria-labelledby="windows">
+          <h2 id="windows" class="section-label">Windows</h2>
+          <p>Another window shows the same notebook; what one saves appears in the others. You can also press Ctrl+N.</p>
+          <p>
+            <button type="button" class="button" onClick={() => void openAnotherWindow()}>
+              Open another window
+            </button>
+          </p>
+        </section>
+      )}
 
       <section class="flow settings-section" aria-labelledby="backups">
         <h2 id="backups" class="section-label">Backups</h2>
