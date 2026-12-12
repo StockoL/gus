@@ -139,11 +139,12 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
     let mut hashes: Vec<String> = rows(&req.media_table).iter().filter_map(|r| r.get(&req.media_field).and_then(Value::as_str).map(String::from)).collect();
     hashes.sort();
     hashes.dedup();
+    let described: std::collections::HashMap<&str, &Value> = rows(&req.blobs_table).iter().filter_map(|r| Some((r.get("hash")?.as_str()?, r))).collect();
     let mut media = Vec::new();
     for h in &hashes {
-        let row = rows(&req.blobs_table)
-            .iter()
-            .find(|r| r.get("hash").and_then(Value::as_str) == Some(h))
+        let row = described
+            .get(h.as_str())
+            .copied()
             .ok_or_else(|| problem("media-missing", format!("blob {h} is missing: run the integrity check before backing up")))?;
         if !is_hash(h) {
             return Err(problem("bad-hash", h.clone()));

@@ -39,6 +39,9 @@ pub enum Msg {
     /// `job`, not `id`: a message's `id` is the bridge's own (bin/cli.rs).
     Job { name: String, job: String },
     CancelJob { name: String, job: String },
+    /// Test builds only: this process's peak memory (working set), for measurements.
+    #[cfg(feature = "test-hooks")]
+    TestPeakMemory,
 }
 
 /// Runs one message.
@@ -85,6 +88,8 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
             store.cancel_job(&name, &job)?;
             Value::Null
         }
+        #[cfg(feature = "test-hooks")]
+        Msg::TestPeakMemory => json!({ "peakBytes": crate::peak_memory() }),
         Msg::Installation => serde_json::to_value(store.installation()?).map_err(|e| StoreError::new("bad-data", e.to_string()))?,
     })
 }
