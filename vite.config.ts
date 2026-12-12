@@ -70,11 +70,13 @@ function noNetworkCss(): Plugin {
 /**
  * Which build this is: the commit and when it was built. The app version stays
  * the same across builds, so device checks need this to know what's running.
- * CI gives GITHUB_SHA; locally git is asked, with "+changes" if the tree is dirty.
+ * CI gives GITHUB_SHA, a recorded build GUS_REVISION; otherwise git is asked, with "+changes" if the tree is dirty.
  */
 function buildId(): string {
   const at = new Date().toISOString().slice(0, 16).replace('T', ' ');
   if (process.env.GITHUB_SHA) return `${process.env.GITHUB_SHA.slice(0, 7)} ${at} UTC`;
+  // scripts/build.mjs builds from an export, outside git, and names the revision.
+  if (process.env.GUS_REVISION) return `${process.env.GUS_REVISION} ${at} UTC`;
   try {
     const sha = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
     const dirty = execSync('git status --porcelain', { encoding: 'utf8' }).trim() !== '';

@@ -16,6 +16,8 @@
     "measure": "node scripts/measure.mjs",
     "parser:score": "vitest run src/domain/parsing/parserScore.test.ts",
     "app:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "build:windows": "node scripts/build.mjs windows production",
+    "build:windows:test": "node scripts/build.mjs windows test",
     "app:build:test": "npm run typecheck && tauri build --config src-tauri/tauri.test.conf.json --features test-hooks",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p gus-store --features test-hooks"
   },

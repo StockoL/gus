@@ -29,6 +29,9 @@ mep-export-*.zip
 test-results/
 playwright-report/
 
+# Recorded builds (scripts/build.mjs)
+.builds/
+
 # Rust build output
 /src-tauri/target/
 /src-tauri/gen/schemas/
