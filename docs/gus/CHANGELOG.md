@@ -284,3 +284,9 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Decided**: F1 accepted at phase level with its qualifications; obligations carried forward; F2 planning authorised (D165).
 - **Proposed**: `F2_PLAN.md`, for review before implementation: Library completeness (menus, editing, archive), search, migration accounting and native bounded import, recovery-copy retention, fluid layout foundations, desktop input and accessibility. Estimate about 3.4–5.1 units.
 - **Found**: F1's planned F9 feasibility note wasn't written; scheduled first in F2.
+
+## F2 plan amended (12 Dec 2026)
+
+- **Decided**: the independent review's amendments (D166): W7 split into foundations before the Library work and refinement after search; bounded processing through the whole import pipeline; a field-level migration register; per-kind archive semantics and stricter deletion; indefinite recovery-copy retention; search freshness and input-to-visible latency; layout invariants; F9 note scope.
+- **Added**: Notebook release reconciliation for F3 and F9 (§9); F9 to be re-estimated at the W4 checkpoint.
+- **Estimate**: F2 about 3.7–5.6 units (was 3.4–5.1); Notebook release about 12–15 units in all.
