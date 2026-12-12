@@ -97,6 +97,12 @@ export class CliEngine implements Engine {
   readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
     return this.call('readBackup', { request });
   }
+  adopt(from: string): Promise<{ recovery: string }> {
+    return this.call('adopt', { from });
+  }
+  installation(): Promise<{ installationId: string; createdAt: string }> {
+    return this.call('installation');
+  }
   sweep(graceMs: number): Promise<string[]> {
     return this.call('sweep', { graceMs });
   }

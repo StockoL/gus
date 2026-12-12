@@ -105,6 +105,14 @@ export interface Engine {
   writeBackup(request: WriteBackupRequest): Promise<unknown>;
   /** Reads and checks a backup file, storing its media; answers what TypeScript needs to finish the restore. */
   readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }>;
+  /**
+   * Makes a checked staging database the working notebook, by a recorded step
+   * that a restart finishes if the app ends part-way. The old notebook is kept;
+   * answers its recovery copy's file name.
+   */
+  adopt(from: string): Promise<{ recovery: string }>;
+  /** This installation's identity, kept outside every database (F1-8). */
+  installation(): Promise<{ installationId: string; createdAt: string }>;
 }
 
 /** What a backup holds is decided here, in TypeScript; Rust streams it (src-tauri/store/src/backup.rs). */

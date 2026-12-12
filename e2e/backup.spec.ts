@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { expect, invoke, test } from './app';
+import { expect, invoke, openAnotherWindow, test } from './app';
 import { openApp } from './helpers';
 
 /**
@@ -73,5 +73,39 @@ test.describe('backing up and checking the backup', () => {
     // The choice is used by the first message only (whatever it does with it), never again.
     expect(await attempt('writeBackup', chosen)).not.toBe('not-chosen');
     expect(await attempt('writeBackup', chosen)).toBe('not-chosen');
+  });
+
+  test('restores a backup over the notebook: it starts again on the backup, with a new epoch, and keeps the old one', async ({ page }, testInfo) => {
+    await openApp(page, '/settings');
+    const notebookMeta = () => invoke<{ json: { value: { notebookId: string; epoch: string } } } | null>(page, 'store', { message: { op: 'get', name: 'gus', table: 'meta', key: 'notebook' } });
+    const saved = testInfo.outputPath('restore.zip');
+    await invoke(page, 'test_choose_next', { path: saved });
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Backup saved as restore.zip' })).toBeVisible();
+    const before = (await notebookMeta())!.json.value;
+
+    // With another window open, the restore is refused and nothing changes.
+    const other = await openAnotherWindow(page.context());
+    await page.getByRole('button', { name: 'Restore from a backup' }).click();
+    await invoke(page, 'test_choose_next', { path: saved });
+    await page.getByRole('button', { name: 'Choose backup and restore' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Nothing was changed. Close Gus’s other windows first' })).toBeVisible();
+    expect((await notebookMeta())!.json.value).toEqual(before);
+    const label = await other.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label);
+    await invoke(page, 'test_close_window', { label });
+    await expect.poll(() => invoke<string[]>(page, 'plugin:window|get_all_windows')).toEqual(['main']);
+
+    // On its own, it restores; the app starts again and says what happened.
+    await page.getByRole('button', { name: 'Restore from a backup' }).click();
+    await invoke(page, 'test_choose_next', { path: saved });
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Choose backup and restore' }).click()]);
+    await expect(page.getByRole('status').filter({ hasText: /Restored from restore\.zip: \d+ records and 0 media files\. The notebook as it was before is kept on this computer as gus\.before-restore-\d+\.sqlite\./ })).toBeVisible();
+    const after = (await notebookMeta())!.json.value;
+    expect(after.notebookId).toBe(before.notebookId);
+    expect(after.epoch).not.toBe(before.epoch);
+    const about = await invoke<{ dataFolder: string }>(page, 'about');
+    
+    expect(readdirSync(about.dataFolder).filter((n) => /^gus\.before-restore-\d+\.sqlite$/.test(n))).toHaveLength(1);
+    expect(readdirSync(about.dataFolder)).not.toContain('switch.json');
   });
 });

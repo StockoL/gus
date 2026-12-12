@@ -18,7 +18,7 @@ import { stagingDatabaseName } from '../../config/deployment';
 import { BackupError, backupFileName, type BackupManifest } from '../../data/backup/format';
 import { restoreBackupFile, writeBackupFile } from '../../data/backup/fileBackup';
 import type { RestoreResult } from '../../data/backup/restoreBackup';
-import { StoreError } from '../../data/store/engine';
+import { engine, StoreError } from '../../data/store/engine';
 import { checkIntegrity } from '../../data/integrity';
 import { GusDatabase } from '../../data/schema';
 import { chooseFile } from '../../platform/files';
@@ -65,6 +65,39 @@ export async function verifyBackupFile(path: string): Promise<VerifyOutcome> {
     } finally {
       staging.close();
       await GusDatabase.delete(staging.name);
+    }
+  });
+}
+
+export type RestoreOutcome = { ok: true; result: RestoreResult; recovery: string } | { ok: false; problem: string; message: string };
+
+/**
+ * Replaces the working notebook with a backup (§8.6, F1-20). The backup is
+ * restored into a staging database with a new epoch and checked completely;
+ * only then does the storage core switch it in, by a recorded step that a
+ * restart finishes if the app ends part-way. The notebook as it was is kept
+ * beside it as a recovery copy, and a refused backup changes nothing.
+ * The app then starts again on the new notebook (tauriEngine → gus:replaced).
+ */
+export async function restoreNotebook(path: string): Promise<RestoreOutcome> {
+  return withLock('notebook-write', async () => {
+    const staging = new GusDatabase(stagingDatabaseName(`restore-${crypto.randomUUID()}`));
+    let adopted = false;
+    try {
+      await staging.open();
+      const result = await restoreBackupFile(staging, path, { newEpoch: true });
+      const problems = await checkIntegrity(staging, { deep: true });
+      if (problems.length) return { ok: false, problem: 'integrity', message: `${problems[0]!.table}: ${problems[0]!.problem}` };
+      await staging.close();
+      const { recovery } = await engine().adopt(staging.name);
+      adopted = true;
+      return { ok: true, result, recovery };
+    } catch (error) {
+      if (error instanceof BackupError) return { ok: false, problem: error.problem, message: error.message };
+      if (error instanceof StoreError && error.code === 'other-windows') return { ok: false, problem: error.code, message: error.message };
+      throw error;
+    } finally {
+      if (!adopted) await GusDatabase.delete(staging.name);
     }
   });
 }

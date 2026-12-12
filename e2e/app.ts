@@ -7,16 +7,16 @@
  *   GUS_APP  the test build to run (default: src-tauri/target/release/gus.exe,
  *            made by `npm run app:build:test`).
  *
- * It refuses anything but a test build (identifier ….test, test hooks on), so
+ * It refuses anything but a test build (identifier â€¦.test, test hooks on), so
  * it can never touch a development or production notebook.
  *
  * Phone widths are the viewport only: WebView2 here is a desktop engine, so
  * touch and the phone user agent aren't emulated. Phones are checked on the
- * Android build (F1_PLAN §5.9, D158).
+ * Android build (F1_PLAN Â§5.9, D158).
  */
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ export type { BrowserContext, Locator, Page } from '@playwright/test';
 
 const APP = process.env.GUS_APP ?? fileURLToPath(new URL('../src-tauri/target/release/gus.exe', import.meta.url));
 
-/** What the app says about itself (src-tauri/src/lib.rs → about). */
+/** What the app says about itself (src-tauri/src/lib.rs â†’ about). */
 type About = { identifier: string; version: string; dataFolder: string; testHooks: boolean };
 
 type Running = { child: ChildProcess; browser: Browser; context: BrowserContext; page: Page; data: string };
@@ -36,14 +36,17 @@ let nextPort = 9400 + (process.pid % 200) * 3;
 
 /**
  * `ownFolder`: the test installation's own data folder, the one Windows gives
- * its identifier (…\AppData\Local\io.github.stockol.notebook.test), instead of
+ * its identifier (â€¦\AppData\Local\io.github.stockol.notebook.test), instead of
  * an empty temporary one. Only the isolation journey uses it.
  */
 async function launch(ownFolder = false): Promise<Running> {
   const data = mkdtempSync(join(tmpdir(), 'gus-e2e-'));
   const port = nextPort++;
+  // What the app writes (a panic, say) goes to a log beside the test results.
+  mkdirSync('test-results', { recursive: true });
+  const log = openSync(join('test-results', `app-${port}.log`), 'w');
   const child = spawn(APP, [], {
-    stdio: 'ignore',
+    stdio: ['ignore', log, log],
     // Never a console window on the screen (Windows would show one per launch).
     windowsHide: true,
     env: {

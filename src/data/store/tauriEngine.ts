@@ -40,6 +40,8 @@ export class TauriEngine implements Engine {
       // This window's own commits were announced when they were made.
       if (payload.window !== me) notifyChange(payload.name, payload.tables);
     });
+    // A restore replaced the notebook: every window starts again on the new one.
+    await listen('gus:replaced', () => window.location.reload());
   }
 
   open(name: string, decl: Decl): Promise<OpenInfo> {
@@ -97,6 +99,12 @@ export class TauriEngine implements Engine {
   }
   readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
     return send('readBackup', { request });
+  }
+  adopt(from: string): Promise<{ recovery: string }> {
+    return send('adopt', { from });
+  }
+  installation(): Promise<{ installationId: string; createdAt: string }> {
+    return send('installation');
   }
   sweep(graceMs: number): Promise<string[]> {
     return send('sweep', { graceMs });

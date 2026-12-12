@@ -5,14 +5,16 @@
  * Tap counts (common paths):
  *   Back up now: Settings → Back up now → Save in the dialog = 3 taps
  *   Check a saved backup: Settings → Check a saved backup → choose the file = 3 taps
+ *   Restore: Settings → Restore from a backup → Choose backup and restore → choose the file = 4 taps
  */
 
 import { useState } from 'preact/hooks';
-import { backUpNotebook, verifyBackupFile, type VerifyOutcome } from '../../app/backup/backup';
+import { backUpNotebook, restoreNotebook, verifyBackupFile, type VerifyOutcome } from '../../app/backup/backup';
 import { notebook } from '../../app/notebook';
 import { DEPLOYMENT, workingDatabaseName } from '../../config/deployment';
 import { readNotebookIdentity } from '../../data/records';
 import { chooseFile, fileNameOf } from '../../platform/files';
+import { readStored, removeStored, writeStored } from '../../platform/storage';
 import { hasWebLocks } from '../../platform/locks';
 import { requestPersistence, storageState } from '../../platform/storagePersistence';
 import { Focused } from '../../ui/compositions/Compositions';
@@ -26,6 +28,15 @@ function seconds(started: number): string {
   return `${((performance.now() - started) / 1000).toFixed(1)} s`;
 }
 
+/** Survives the restart after a restore, so the result can be shown on the new notebook. */
+const RESTORED = 'restored';
+
+function takeRestoredMessage(): string | null {
+  const text = readStored<string | null>(RESTORED, null, 'session');
+  removeStored(RESTORED, 'session');
+  return text;
+}
+
 function megabytes(bytes: number | null): string {
   return bytes === null ? 'not known' : `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
@@ -33,6 +44,11 @@ function megabytes(bytes: number | null): string {
 export function SettingsScreen() {
   const [backupStatus, setBackupStatus] = useState<Status>(null);
   const [checkStatus, setCheckStatus] = useState<Status>(null);
+  const [restoreStatus, setRestoreStatus] = useState<Status>(() => {
+    const text = takeRestoredMessage();
+    return text ? { tone: 'success', text } : null;
+  });
+  const [confirmingRestore, setConfirmingRestore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [storageVersion, setStorageVersion] = useState(0);
 
@@ -86,6 +102,29 @@ export function SettingsScreen() {
     }
   };
 
+  const restore = async () => {
+    const path = await chooseFile('openBackup');
+    if (!path) return;
+    const name = fileNameOf(path);
+    setConfirmingRestore(false);
+    setBusy(true);
+    setRestoreStatus({ tone: 'info', text: `Checking and restoring ${name}…` });
+    try {
+      const outcome = await restoreNotebook(path);
+      if (outcome.ok) {
+        const total = Object.values(outcome.result.counts).reduce((a, b) => a + b, 0);
+        // The app starts again on the restored notebook; this is shown when it has.
+        writeStored(RESTORED, `Restored from ${name}: ${total} records and ${outcome.result.mediaRestored} media files. The notebook as it was before is kept on this computer as ${outcome.recovery}.`, 'session');
+      } else {
+        setRestoreStatus({ tone: 'danger', text: `Nothing was changed. ${outcome.problem === 'other-windows' ? outcome.message : `${name} can’t be restored: ${outcome.message}`}` });
+      }
+    } catch (error) {
+      setRestoreStatus({ tone: 'danger', text: error instanceof Error ? `The restore didn’t finish: ${error.message}` : 'The restore didn’t finish.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const keepStorage = async () => {
     await requestPersistence();
     setStorageVersion((v) => v + 1);
@@ -118,6 +157,29 @@ export function SettingsScreen() {
         <div aria-live="polite" class="flow">
           {backupStatus && <Notice tone={backupStatus.tone}>{backupStatus.text}</Notice>}
           {checkStatus && <Notice tone={checkStatus.tone}>{checkStatus.text}</Notice>}
+        </div>
+        <h3 class="section-label">Restore</h3>
+        {confirmingRestore ? (
+          <div class="flow">
+            <p>Restoring replaces the whole notebook with the backup. The notebook as it is now is kept on this computer as a recovery copy.</p>
+            <div class="cluster">
+              <button type="button" class="button" onClick={() => void restore()} disabled={busy}>
+                Choose backup and restore
+              </button>
+              <button type="button" class="button" onClick={() => setConfirmingRestore(false)} disabled={busy}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p>
+            <button type="button" class="button" onClick={() => setConfirmingRestore(true)} disabled={busy}>
+              Restore from a backup
+            </button>
+          </p>
+        )}
+        <div aria-live="polite" class="flow">
+          {restoreStatus && <Notice tone={restoreStatus.tone}>{restoreStatus.text}</Notice>}
         </div>
       </section>
 

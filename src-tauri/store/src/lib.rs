@@ -16,9 +16,13 @@
 //! grace period; a file something refers to is never removed.
 //!
 //! Every notebook file is `<dir>/<name>.sqlite`; media are `<dir>/media/ab/<hash>`.
+//! A restore switches notebooks by a recorded step (switch.rs); the
+//! installation's identity is a file of its own, outside every database (identity.rs).
 
 pub mod backup;
+pub mod identity;
 pub mod protocol;
+pub mod switch;
 
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params, params_from_iter, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
@@ -185,9 +189,40 @@ struct Db {
 pub struct Store {
     dir: PathBuf,
     dbs: HashMap<String, Db>,
+    identity: PathBuf,
 }
 
-fn valid_name(name: &str) -> Result<()> {
+/// Test builds only: ends the process abruptly at the named point when
+/// GUS_KILL_AT names it, as a crash or power cut would (kill tests, F1-4, F1-20).
+#[cfg(feature = "test-hooks")]
+pub(crate) fn kill_point(point: &str) {
+    if std::env::var("GUS_KILL_AT").is_ok_and(|p| p == point) {
+        end_now();
+    }
+}
+
+/// Ends this process at once: no destructors, no flushing, no clean-up. On
+/// Windows TerminateProcess, as Task Manager's End task does (abort() would
+/// raise the error-reporting dialog); elsewhere abort().
+#[cfg(feature = "test-hooks")]
+fn end_now() -> ! {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetCurrentProcess() -> isize;
+            fn TerminateProcess(process: isize, code: u32) -> i32;
+        }
+        unsafe {
+            TerminateProcess(GetCurrentProcess(), 99);
+        }
+    }
+    std::process::abort();
+}
+#[cfg(not(feature = "test-hooks"))]
+#[inline(always)]
+pub(crate) fn kill_point(_point: &str) {}
+
+pub(crate) fn valid_name(name: &str) -> Result<()> {
     let ok = name.starts_with("gus") && name.len() <= 120 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if ok { Ok(()) } else { Err(StoreError::new("bad-name", format!("Gus only opens its own databases (gus…), not \"{name}\""))) }
 }
@@ -224,23 +259,59 @@ fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+pub(crate) fn now_millis() -> u128 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+}
+
+/// The time now in UTC, as `2026-12-12T01:02:03Z`.
+pub(crate) fn now_iso() -> String {
+    let secs = now_secs();
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    // Days since 1970-01-01 to a civil date (H. Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
 pub(crate) fn is_hash(h: &str) -> bool {
     h.len() == 64 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
 
 impl Store {
-    /// A store in `dir`. Creates the folder. Finishes or rolls back nothing by itself: see `open`.
+    /// A store in `dir`, with the installation identity in `dir/installation.json`.
     pub fn new(dir: impl Into<PathBuf>) -> Result<Store> {
         let dir = dir.into();
+        let identity = dir.join("installation.json");
+        Self::with_identity(dir, identity)
+    }
+
+    /// A store in `dir`, with the installation identity at `identity` (the app
+    /// keeps it beside the notebook folder, not in it). Creates the folder, and
+    /// finishes a notebook switch that an ended process left part-way.
+    pub fn with_identity(dir: impl Into<PathBuf>, identity: impl Into<PathBuf>) -> Result<Store> {
+        let dir = dir.into();
         fs::create_dir_all(dir.join("media").join("tmp"))?;
-        Ok(Store { dir, dbs: HashMap::new() })
+        Self::recover_switch(&dir)?;
+        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into() })
+    }
+
+    /// This installation's identity, created on first use.
+    pub fn installation(&self) -> Result<identity::Installation> {
+        identity::installation(&self.identity)
     }
 
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.dir.join(format!("{name}.sqlite"))
     }
 
@@ -524,6 +595,7 @@ impl Store {
                 }
             }
         }
+        kill_point("commit:prepared");
         let tx = db.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for (table, rev) in &c.expect_tables {
             if !db.tables.contains_key(table) {
@@ -570,7 +642,9 @@ impl Store {
         if let Some(v) = c.set_version {
             tx.pragma_update(None, "user_version", v)?;
         }
+        kill_point("commit:written");
         tx.commit()?;
+        kill_point("commit:committed");
         if let Some(v) = c.set_version {
             db.on_disk = v;
         }
@@ -646,7 +720,9 @@ impl Store {
                 return Err(e.into());
             }
         }
+        kill_point("blob:written");
         fs::rename(&tmp, &path)?;
+        kill_point("blob:renamed");
         Ok(BlobInfo { hash, size: bytes.len() as u64, created: true })
     }
 

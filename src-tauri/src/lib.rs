@@ -46,9 +46,18 @@ fn store(app: AppHandle, window: tauri::Window, core: State<'_, Core>, granted: 
     files::check(&granted, &message)?;
     #[cfg(feature = "test-hooks")]
     hold::wait_for(&message);
-    let is_commit = message.get("op").and_then(Value::as_str) == Some("commit");
+    let op = message.get("op").and_then(Value::as_str).unwrap_or_default().to_string();
+    let is_commit = op == "commit";
     let name = message.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
+    if op == "adopt" && app.webview_windows().len() > 1 {
+        // Another window may hold typing not yet saved; replacing the notebook under it would lose it.
+        return Err(StoreError { code: "other-windows", message: "Close Gus’s other windows first: a restore replaces the notebook they’re showing.".into() });
+    }
     let result = protocol::handle(&mut *lock(&core)?, message)?;
+    if op == "adopt" {
+        // The notebook was replaced (a restore): every window starts again on the new one.
+        let _ = app.emit("gus:replaced", ());
+    }
     if is_commit && result.get("result").and_then(Value::as_str) == Some("ok") {
         let tables: Vec<String> = serde_json::from_value(result.get("tables").cloned().unwrap_or_default()).unwrap_or_default();
         if !tables.is_empty() {
@@ -102,19 +111,23 @@ fn new_window(app: AppHandle) -> Result<String, String> {
     windows::open_another(&app)
 }
 
-/// The notebook's folder: the app's local data folder, or (test builds only) GUS_DATA_DIR.
-fn data_folder(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
+/// The notebook's folder and the installation identity's file: in the app's
+/// local data folder, the identity beside the notebook folder rather than in
+/// it. Test builds may name a folder instead (GUS_DATA_DIR), holding both.
+fn data_folder(app: &AppHandle) -> Result<(PathBuf, PathBuf), Box<dyn std::error::Error>> {
     #[cfg(feature = "test-hooks")]
     if let Ok(dir) = std::env::var("GUS_DATA_DIR") {
-        return Ok(PathBuf::from(dir));
+        let dir = PathBuf::from(dir);
+        return Ok((dir.clone(), dir.join("installation.json")));
     }
-    Ok(app.path().app_local_data_dir()?.join("notebook"))
+    let root = app.path().app_local_data_dir()?;
+    Ok((root.join("notebook"), root.join("installation.json")))
 }
 
 /// The commands the page may call; test builds add the hold for browser tests.
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     #[cfg(feature = "test-hooks")]
-    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, files::choose_file, hold::test_hold, hold::test_release, files::test::test_choose_next];
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, files::choose_file, hold::test_hold, hold::test_release, files::test::test_choose_next, windows::test_close_window];
     #[cfg(not(feature = "test-hooks"))]
     return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, files::choose_file];
 }
@@ -130,8 +143,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(files::Granted::default())
         .setup(|app| {
-            let dir = data_folder(app.handle())?;
-            let store = Store::new(&dir).map_err(|e| format!("can't use the notebook folder {}: {e}", dir.display()))?;
+            let (dir, identity) = data_folder(app.handle())?;
+            let store = Store::with_identity(&dir, identity).map_err(|e| format!("can't use the notebook folder {}: {e}", dir.display()))?;
             app.manage(Core(Mutex::new(store)));
             windows::open_main(app.handle())?;
             Ok(())

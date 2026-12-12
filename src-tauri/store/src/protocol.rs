@@ -32,6 +32,8 @@ pub enum Msg {
     Sweep { #[serde(rename = "graceMs")] grace_ms: u64 },
     WriteBackup { request: crate::backup::WriteRequest },
     ReadBackup { request: crate::backup::ReadRequest },
+    Adopt { from: String },
+    Installation,
 }
 
 /// Runs one message.
@@ -70,6 +72,8 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::Sweep { grace_ms } => json!(store.sweep(Duration::from_millis(grace_ms))?),
         Msg::WriteBackup { request } => crate::backup::write_backup(store, request)?,
         Msg::ReadBackup { request } => crate::backup::read_backup(store, request)?,
+        Msg::Adopt { from } => json!({ "recovery": store.adopt(&from)? }),
+        Msg::Installation => serde_json::to_value(store.installation()?).map_err(|e| StoreError::new("bad-data", e.to_string()))?,
     })
 }
 

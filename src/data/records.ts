@@ -9,12 +9,33 @@
  */
 
 import type { Table } from './store/database';
+import { engine } from './store/engine';
 import type { DeviceMeta, Dot, GusDatabase, NotebookMeta, RecordBase, RecordTableName, Setting } from './schema';
 
 export class RecordError extends Error {}
 
-/** Creates the notebook and device identity on first open. Safe to call every time. */
+let installationId: Promise<string> | undefined;
+
+/** This installation's identity: kept by the storage core outside every database, read once. */
+function thisInstallation(): Promise<string> {
+  installationId ??= engine()
+    .installation()
+    .then((i) => i.installationId)
+    .catch((error: unknown) => {
+      installationId = undefined;
+      throw error;
+    });
+  return installationId;
+}
+
+/**
+ * Creates the notebook and device identity on first open. Safe to call every
+ * time. The device identity belongs to this installation: in a notebook that
+ * came from elsewhere (a restore, a copied file) this installation starts its
+ * own, so a device id is never shared or reused (CONTINUITY.md §4, F1-8).
+ */
 export async function ensureNotebook(db: GusDatabase): Promise<{ notebook: NotebookMeta; device: DeviceMeta }> {
+  const installationId = await thisInstallation();
   return db.transaction(async (db) => {
     let notebook = (await db.meta.get('notebook'))?.value as NotebookMeta | undefined;
     if (!notebook) {
@@ -22,8 +43,11 @@ export async function ensureNotebook(db: GusDatabase): Promise<{ notebook: Noteb
       await db.meta.put({ key: 'notebook', value: notebook });
     }
     let device = (await db.meta.get('device'))?.value as DeviceMeta | undefined;
-    if (!device) {
-      device = { deviceId: crypto.randomUUID(), counter: 0 };
+    if (!device || (device.installationId !== undefined && device.installationId !== installationId)) {
+      device = { deviceId: crypto.randomUUID(), counter: 0, installationId };
+      await db.meta.put({ key: 'device', value: device });
+    } else if (device.installationId === undefined) {
+      device = { ...device, installationId };
       await db.meta.put({ key: 'device', value: device });
     }
     return { notebook, device };

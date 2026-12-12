@@ -81,6 +81,13 @@ export interface DeviceMeta {
   deviceId: string;
   /** Monotonic: one more for every change this device makes. */
   counter: number;
+  /**
+   * The installation this device identity belongs to (F1-8). A notebook that
+   * reaches another installation (restored or copied) gets a new device there.
+   * Missing on device records made before F1: the first installation to open
+   * the notebook claims them.
+   */
+  installationId?: string;
 }
 
 export interface Setting extends RecordBase {

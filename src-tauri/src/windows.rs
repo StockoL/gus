@@ -88,3 +88,11 @@ fn recover_on_failure(window: &WebviewWindow) -> Result<(), String> {
         })
         .map_err(|e| e.to_string())
 }
+
+/// Test builds only: closes a window as its close button would (a debugging
+/// connection can close the page inside a window, but not the window).
+#[cfg(feature = "test-hooks")]
+#[tauri::command]
+pub fn test_close_window(app: AppHandle, label: String) -> Result<(), String> {
+    app.get_webview_window(&label).ok_or_else(|| format!("no window {label}"))?.close().map_err(|e| e.to_string())
+}
