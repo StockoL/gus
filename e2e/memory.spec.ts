@@ -7,7 +7,11 @@
  *   $env:GUS_MEASURE_MEMORY = '1'; npx playwright test e2e/memory.spec.ts --project=desk-1400
  *
  * GUS_APP chooses the build (a build from before the correction, for
- * comparison). The figures go to the console and to memory.json beside the
+ * comparison). GUS_MEASURE_MEDIA chooses the media: `100mb` (100 × 1 MB),
+ * `1gb` (100 × 10 MB, the default) or `1gb-batched` (ten rounds of 100 × 1 MB,
+ * starting the app again between rounds). Adding many large files from the page
+ * in one session holds their transferred bodies in WebView2's browser process
+ * (F1-CORRECTIVE.md §5), so a single 1 GB round can lose the page. The figures go to the console and to memory.json beside the
  * test's results.
  */
 
@@ -53,18 +57,23 @@ while ($true) {
 }
 
 const MB = (b: number) => Math.round(b / 1_000_000);
+const MEDIA = process.env.GUS_MEASURE_MEDIA ?? '1gb';
+const PRESET = MEDIA === '1gb' ? '100 × 10 MB (1 GB)' : '100 × 1 MB';
+const ROUNDS = MEDIA === '1gb-batched' ? 10 : 1;
 
-test('memory of the whole app while backing up, checking and restoring 1 GB of media', async ({ app, page }, testInfo) => {
+test('memory of the whole app while backing up, checking and restoring 100 media files', async ({ app, page }, testInfo) => {
   test.skip(!process.env.GUS_MEASURE_MEMORY, 'a measurement: set GUS_MEASURE_MEMORY=1');
   test.skip((page.viewportSize()?.width ?? 0) !== 1400, 'one width');
   test.setTimeout(30 * 60_000);
 
   // Fill the notebook first (creating media is the page's own work), then start again, so the
   // operations below begin from a fresh page.
-  await openApp(page, '/dev/tools');
-  await page.getByRole('button', { name: 'Add 100 × 10 MB (1 GB)' }).click();
-  await expect(page.getByLabel('Results log')).toContainText('Add 100 × 10 MB (1 GB): added', { timeout: 15 * 60_000 });
-  page = await app.relaunch();
+  for (let round = 0; round < ROUNDS; round++) {
+    await openApp(page, '/dev/tools');
+    await page.getByRole('button', { name: `Add ${PRESET}` }).click();
+    await expect(page.getByLabel('Results log')).toContainText(`Add ${PRESET}: added`, { timeout: 15 * 60_000 });
+    page = await app.relaunch();
+  }
   const about = await invoke<{ version: string }>(page, 'about');
   let build = '';
 
@@ -84,7 +93,7 @@ test('memory of the whole app while backing up, checking and restoring 1 GB of m
       await page.waitForTimeout(3000);
     });
     const saved = testInfo.outputPath('memory.zip');
-    await phase('back up 1 GB', async () => {
+    await phase('back up', async () => {
       await invoke(page, 'test_choose_next', { path: saved });
       await page.getByRole('button', { name: 'Back up now' }).click();
       await expect(page.getByRole('status').filter({ hasText: /Backup saved as memory\.zip/ })).toBeVisible({ timeout: 10 * 60_000 });
@@ -98,7 +107,7 @@ test('memory of the whole app while backing up, checking and restoring 1 GB of m
       await page.getByRole('button', { name: 'Restore from a backup' }).click();
       await invoke(page, 'test_choose_next', { path: saved });
       await Promise.all([page.waitForEvent('load', { timeout: 10 * 60_000 }), page.getByRole('button', { name: 'Choose backup and restore' }).click()]);
-      await expect(page.getByRole('status').filter({ hasText: /Restored from memory\.zip: \d+ records and 100 media files/ })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole('status').filter({ hasText: new RegExp(`Restored from memory\\.zip: \\d+ records and ${100 * ROUNDS} media files`) })).toBeVisible({ timeout: 60_000 });
     });
   } finally {
     s.stop();
@@ -111,7 +120,7 @@ test('memory of the whole app while backing up, checking and restoring 1 GB of m
     const base = before.length ? Math.min(...before.map((x) => x.total)) : NaN;
     return { phase, seconds: (to - from) / 1000, samples: within.length, baseTotalMb: MB(base), peakTotalMb: MB(peak('total')), peakCoreMb: MB(peak('core')), peakWebviewMb: MB(peak('webview')), riseMb: MB(peak('total') - base), processes: peak('processes') };
   });
-  const result = { version: about.version, build, measure: 'private bytes (commit) of gus.exe and every process under it, sampled every ~0.3 s', media: '100 × 10 MB synthetic', report };
+  const result = { version: about.version, build, measure: 'private bytes (commit) of gus.exe and every process under it, sampled every ~0.3 s', media: `${ROUNDS > 1 ? `${ROUNDS} rounds of ` : ''}${PRESET} synthetic`, report };
   writeFileSync(testInfo.outputPath('memory.json'), JSON.stringify({ ...result, samples: s.samples }, null, 2));
   console.log(JSON.stringify(result, null, 2));
 });

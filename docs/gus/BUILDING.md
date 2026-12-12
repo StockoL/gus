@@ -41,9 +41,11 @@ Run the tests from PowerShell or cmd. In Git Bash, a drive letter such as `F:` c
 | --- | --- | --- |
 | `npm run typecheck` | TypeScript, strict | < 1 min |
 | `npm test` | Vitest: the rules, the data layer against the real storage core (it builds `gus-store-cli` first), backups, guards | 1–2 min |
-| `npm run test:rust` | The storage core itself, including the kill tests, which end its process at each step of a commit, a file write, a notebook switch, an upgrade and a background job | < 1 min |
+| `npm run test:rust` | The storage core itself, including the kill tests, which end its process at each step of a commit, a file write, a notebook switch, an upgrade and a background job, and backups with Zip64 records and more than 65,535 entries | 1–2 min |
 | `npm run app:build:test` | Builds the test app (`Gus Test`, `io.github.stockol.notebook.test`) with its test hooks, and its installer in `src-tauri\target\release\bundle\nsis` (not run by the tests) | 2–6 min |
 | `npx playwright test` | The journeys, run in the test app over its debugging connection | 10–15 min |
+
+**Measurements** (not routine; each says how to run it in its header): the core's large backups (`src-tauri/store/tests/measure.rs`: 500 MB, and a real archive over 4 GiB with 66,000 entries, about 14 GB of disk, placed with `GUS_MEASURE_DIR`), and the whole app's memory while backing up, checking and restoring 1 GB of media (`e2e/memory.spec.ts`, with `GUS_MEASURE_MEMORY=1`). The test app allows one running copy at a time, so run a measurement on its own, not beside the journeys.
 
 The journeys run the app off-screen. Its windows never take the focus, never appear in the taskbar, and never show a console. They don't disturb whoever is using the computer. Each test uses a new temporary data folder, except the isolation journey, which uses the test installation's own folder and removes it afterwards if it made it (a folder that was already there is kept).
 
