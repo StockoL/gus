@@ -208,7 +208,11 @@ export function IngredientsEditor({ content, change, view, known, base }: Props)
                     if (line) {
                       commit(line, first);
                       if (rest.length) insertAfter(line, group.id, rest);
-                    } else create(group.id, key, [first, ...rest]);
+                      return first;
+                    }
+                    // The ready row becomes the last pasted line (create), so it shows that line.
+                    create(group.id, key, [first, ...rest]);
+                    return rest.length ? rest[rest.length - 1]! : first;
                   }}
                 >
                   {open && line && (
@@ -294,7 +298,8 @@ function IngredientRow(props: {
   onEnter: () => void;
   onArrow: (delta: number) => void;
   onBackspaceEmpty: () => void;
-  onPasteLines: (first: string, rest: string[]) => void;
+  /** Returns the text this row holds afterwards (the ready row becomes the last pasted line). */
+  onPasteLines: (first: string, rest: string[]) => string;
   children?: ComponentChildren;
 }) {
   const { line, view } = props;
@@ -337,8 +342,7 @@ function IngredientRow(props: {
             const input = e.currentTarget as HTMLInputElement;
             const [first, ...rest] = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
             const value = `${input.value.slice(0, input.selectionStart ?? input.value.length)}${first ?? ''}${input.value.slice(input.selectionEnd ?? input.value.length)}`;
-            setTyping(value);
-            props.onPasteLines(value, rest);
+            setTyping(props.onPasteLines(value, rest));
           }}
           onKeyDown={(e) => {
             if (e.isComposing) return;

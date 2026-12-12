@@ -66,6 +66,8 @@ test.describe('writing a recipe (S2.1)', () => {
     await expect(inputs(page)).toHaveCount(25);
     expect(await inputs(page).evaluateAll((els) => els.filter((e) => (e as HTMLInputElement).value.trim()).length)).toBe(25);
     await expect(inputs(page).nth(8)).toHaveValue('300g smoked pork belly, in one piece');
+    // Every row shows its own line, in order: the ready row became the last line and shows it.
+    expect(await inputs(page).evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(['1 carrot, peeled', ...LONG_RECIPE.map((l) => l.trim())]);
     await expect(status(page)).toHaveText('Draft saved · not adopted');
   });
 
