@@ -1,6 +1,84 @@
 import { describe, expect, it } from 'vitest';
 import { freshDatabase } from '../testing';
-import { assertJson, Database } from './database';
+import { assertJson, ConflictError, Database } from './database';
+
+/**
+ * F1-17: a transaction's decision rests on what it read. When another writer
+ * changes any of that before the commit, the storage core refuses the commit,
+ * and the transaction is decided again from fresh reads: the first attempt's
+ * writes are never replayed. The other writer here is the outer database,
+ * whose writes commit at once, between the transaction's reads and its commit.
+ */
+describe('interleaved writers: decisions are made again from fresh reads (F1-17)', () => {
+  type Meta = { key: string; value: unknown };
+
+  it('a record read and then changed by another writer: decided again, the first attempt’s writes dropped', async () => {
+    const db = await freshDatabase();
+    const meta = db.table<Meta>('meta');
+    await meta.put({ key: 'count', value: 1 });
+    let runs = 0;
+    await db.transaction(async (tx) => {
+      runs++;
+      const row = await tx.table<Meta>('meta').get('count');
+      if (runs === 1) await meta.put({ key: 'count', value: 10 });
+      await tx.table<Meta>('meta').put({ key: 'count', value: (row!.value as number) + 1 });
+      if (runs === 1) await tx.table<Meta>('meta').put({ key: 'first-attempt-only', value: true });
+    });
+    expect(runs).toBe(2);
+    expect((await meta.get('count'))!.value).toBe(11);
+    expect(await meta.get('first-attempt-only')).toBeUndefined();
+    await db.close();
+  });
+
+  it('a record read as absent and then created by another writer: decided again', async () => {
+    const db = await freshDatabase();
+    const meta = db.table<Meta>('meta');
+    let runs = 0;
+    await db.transaction(async (tx) => {
+      runs++;
+      const existing = await tx.table<Meta>('meta').get('claim');
+      if (runs === 1) await meta.put({ key: 'claim', value: 'other window' });
+      if (!existing) await tx.table<Meta>('meta').put({ key: 'claim', value: 'this window' });
+    });
+    expect(runs).toBe(2);
+    expect((await meta.get('claim'))!.value).toBe('other window');
+    await db.close();
+  });
+
+  it('a query’s membership: a row added to the table after the read makes the decision stale', async () => {
+    const db = await freshDatabase();
+    const meta = db.table<Meta>('meta');
+    await meta.put({ key: 'n-a', value: 1 });
+    let runs = 0;
+    await db.transaction(async (tx) => {
+      runs++;
+      const all = await tx.table<Meta>('meta').filter((r) => r.key.startsWith('n-')).toArray();
+      if (runs === 1) await meta.put({ key: 'n-b', value: 2 });
+      await tx.table<Meta>('meta').put({ key: 'total', value: all.reduce((sum, r) => sum + (r.value as number), 0) });
+    });
+    expect(runs).toBe(2);
+    expect((await meta.get('total'))!.value).toBe(3);
+    await db.close();
+  });
+
+  it('a notebook that keeps changing: refused with nothing written, never a stale decision', async () => {
+    const db = await freshDatabase();
+    const meta = db.table<Meta>('meta');
+    await meta.put({ key: 'count', value: 0 });
+    let runs = 0;
+    const attempt = db.transaction(async (tx) => {
+      runs++;
+      const row = await tx.table<Meta>('meta').get('count');
+      await meta.put({ key: 'count', value: runs * 100 });
+      await tx.table<Meta>('meta').put({ key: 'count', value: (row!.value as number) + 1 });
+      await tx.table<Meta>('meta').put({ key: 'stale', value: true });
+    });
+    await expect(attempt).rejects.toBeInstanceOf(ConflictError);
+    expect((await meta.get('count'))!.value).toBe(runs * 100);
+    expect(await meta.get('stale')).toBeUndefined();
+    await db.close();
+  });
+});
 
 describe('values the storage core can keep exactly (F1)', () => {
   it('accepts text, numbers, true/false, null, lists and plain objects; drops undefined properties', async () => {
