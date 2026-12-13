@@ -319,3 +319,7 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 
 - **Option 2**: the core writes each kept-whole row's legacy and import-map records straight into the piece's single transaction as it reads the row, instead of holding the piece; still one synced commit a piece, all or nothing, same records and ids. The core's highest memory while keeping tables whole 43 → 21 MB.
 - **F2-6 met, narrowly**: structured import without instrumentation 425, 420, 420 MB in three runs (limit 426), 196 to 204 s; 1 GB media journeys 263 and 270. Report: `reports/F2-CHECKPOINT-W4-SUPPLEMENT-3.md`. No new dependency.
+
+## F2 W4 closed (13 Dec 2026)
+
+- F2-6 accepted as passed, with limited headroom. Final integrity confirmation recorded (`reports/F2-W4-CLOSURE.md`): while an import waits to be checked, the core now also refuses storage-version changes, restore switches and removing a recovery copy.
