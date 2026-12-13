@@ -437,7 +437,8 @@ describe('the notebook switched in is the candidate that was verified (B1)', () 
     expect(await engine().verifying()).toBe(false);
   });
 
-  it('interrupted at each state, recovery ends with a verified notebook or the notebook as it was, and the gate lifted', async () => {
+  // Four imports in one test: its own time budget, not the 5 s default (a loaded run took 5.1 s).
+  it('interrupted at each state, recovery ends with a verified notebook or the notebook as it was, and the gate lifted', { timeout: 30_000 }, async () => {
     for (const stopAfter of ['staged', 'verified', 'committing', 'committed'] as const) {
       const db = await notebook();
       await seedDifficultCases(db);
