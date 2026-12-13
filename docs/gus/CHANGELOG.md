@@ -308,3 +308,9 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Accounting**: material the register doesn't name is kept as "not yet classified", reported apart, never described as permanent.
 - **F2-6, Option A**: the storage core builds the legacy records of tables kept whole and the import-map records from TypeScript's plan, so their rows no longer pass through the page; it also checks records' change metadata and reads only ids and links for integrity's first pass. Same records on every fixture as the TypeScript path. Structured import without instrumentation: 604 → 461 MB, 516 → 203 s; still above the 426 MB limit (decision in `reports/F2-CHECKPOINT-W4-SUPPLEMENT.md`).
 - **F9 constraints** carried into W5 and W6.
+
+## F2 W4 supplementary review: B1 and B2 (13 Dec 2026)
+
+- **B1, verified once and bound**: the import seals its candidate (a digest of every stored row but the run records) before and after the one deep verification; the core seals it again at the switch and refuses a candidate that changed; a durable gate refuses ordinary writes to the switched-in notebook until the run ends, across restarts; after the switch the notebook must have the run's seal and its media are re-hashed, or it is put back. Start-up recovers imports before anything else writes. Runs without a seal get the full verification as before.
+- **B2**: the core checks every exported row's key while reading the file and cuts rows down to the fields the cross-table rules read, where no frozen row fix changes the table. Refusals, their order and words, row fixes and rules stay in TypeScript.
+- **F2-6**: structured import without instrumentation 461 → 444 MB peak (limit 426), 197 s; the 1 GB media journeys 264 and 269. The remaining excess is the core's per-piece buffer for tables kept whole; options in `reports/F2-CHECKPOINT-W4-SUPPLEMENT-2.md`. No new dependency.
