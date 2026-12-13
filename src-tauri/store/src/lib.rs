@@ -24,6 +24,7 @@ pub mod identity;
 pub mod jobs;
 pub mod mep;
 pub mod mep_legacy;
+pub mod seal;
 pub mod recovery;
 pub mod protocol;
 pub mod switch;
@@ -208,6 +209,8 @@ pub struct Store {
     workers: HashMap<String, std::thread::JoinHandle<()>>,
     /// Ids per Mep table of a scratch database, for resolving kept rows' references (mep_legacy.rs).
     mep_ids: HashMap<(String, String), std::collections::HashSet<String>>,
+    /// An import's notebook is waiting to be checked after its switch: only its run records may be written (seal.rs).
+    gated: bool,
 }
 
 /// Test builds only: ends the process abruptly at the named point when
@@ -379,7 +382,8 @@ impl Store {
         let dir = dir.into();
         fs::create_dir_all(dir.join("media").join("tmp"))?;
         Self::recover_switch(&dir)?;
-        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into(), cancels: HashMap::new(), workers: HashMap::new(), mep_ids: HashMap::new() })
+        let gated = dir.join(seal::GATE).exists();
+        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into(), cancels: HashMap::new(), workers: HashMap::new(), mep_ids: HashMap::new(), gated })
     }
 
     /// This installation's identity, created on first use.
@@ -745,6 +749,9 @@ impl Store {
 
     /// Applies the batch if every assumption still holds; otherwise writes nothing.
     pub fn commit(&mut self, name: &str, c: Commit) -> Result<CommitResult> {
+        self.check_gate(name, c.writes.iter().map(|w| match w {
+            WriteOp::Put { table, .. } | WriteOp::Delete { table, .. } | WriteOp::Clear { table } => table.as_str(),
+        }))?;
         let db = self.dbs.get_mut(name).ok_or_else(|| StoreError::new("not-open", format!("database \"{name}\" isn't open")))?;
         // A notebook waiting for its upgrade takes only the upgrading commit.
         match c.set_version {

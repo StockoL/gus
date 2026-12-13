@@ -17,7 +17,8 @@ export class CliEngine implements Engine {
   private next = 1;
   private exited: Error | null = null;
 
-  constructor(binary: string, dir: string) {
+  /** The core's folder (tests that damage a file on purpose need it). */
+  constructor(binary: string, readonly dir: string) {
     this.child = spawn(binary, [dir], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     createInterface({ input: this.child.stdout }).on('line', (line) => {
       const msg = JSON.parse(line) as { id: number; ok?: unknown; err?: { code: string; message: string } };
@@ -115,8 +116,17 @@ export class CliEngine implements Engine {
   readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
     return this.call('readBackup', { request });
   }
-  adopt(from: string, reason?: 'restore' | 'import'): Promise<{ recovery: string }> {
-    return this.call('adopt', { from, ...(reason ? { reason } : {}) });
+  adopt(from: string, reason?: 'restore' | 'import', seal?: string): Promise<{ recovery: string }> {
+    return this.call('adopt', { from, ...(reason ? { reason } : {}), ...(seal ? { seal } : {}) });
+  }
+  seal(name: string): Promise<{ seal: string }> {
+    return this.call('seal', { name });
+  }
+  verifying(): Promise<boolean> {
+    return this.call('verifying', {});
+  }
+  async settleImport(): Promise<void> {
+    await this.call('settleImport', {});
   }
   /** Test builds only: the core process's peak working set so far, in bytes (0 where not measured). */
   async testPeakMemory(): Promise<number> {

@@ -1,7 +1,6 @@
 import { render } from 'preact';
 import { App } from './App';
-import { recoverImportRuns } from './app/migration/importMepBackup';
-import { NewerNotebookError, notebook, startNotebook } from './app/notebook';
+import { NewerNotebookError, startNotebook } from './app/notebook';
 import { trackInputModality } from './ui/inputModality';
 import { installEntrances } from './ui/motion/entrances';
 import { installNavigationFocus } from './ui/navigationFocus';
@@ -31,9 +30,8 @@ async function start() {
     await appTransport.listen('gus:replaced', () => window.location.reload());
     // Closing a window waits for what it holds to be saved.
     await onClosing(saveEverything);
+    // Opens the notebook; an import interrupted last time is finished or undone first (GUS_MIGRATION §8.4).
     await startNotebook();
-    // An import interrupted last time is finished or undone before anything else (GUS_MIGRATION §8.4).
-    await recoverImportRuns(notebook);
   } catch (error) {
     // Never a blank screen: say what happened and what to do.
     root.innerHTML = '';

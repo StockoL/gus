@@ -95,13 +95,17 @@ impl Store {
         self.adopt_for(from, "restore")
     }
 
-    /// `adopt`, with the reason the recovery copy's name records: `restore` or `import` (F2 W3).
+    /// `adopt`, with the reason the recovery copy's name records (F2 W3). An
+    /// import's candidate is switched in only by `adopt_sealed` (seal.rs).
     pub fn adopt_for(&mut self, from: &str, reason: &str) -> Result<String> {
         valid_name(from)?;
         if !from.starts_with("gus-staging-") {
             return Err(StoreError::new("bad-name", "Only a staging database can replace the notebook."));
         }
-        if !["restore", "import"].contains(&reason) {
+        if reason == "import" {
+            return Err(StoreError::new("unsealed", "An import is switched in only with the seal of the candidate that was checked."));
+        }
+        if reason != "restore" {
             return Err(StoreError::new("bad-name", "unknown reason for replacing the notebook"));
         }
         if !self.path(from).exists() {
@@ -168,7 +172,7 @@ impl Store {
         Ok(())
     }
 
-    fn switch_in(&mut self, from: &str, reason: &str) -> Result<String> {
+    pub(crate) fn switch_in(&mut self, from: &str, reason: &str) -> Result<String> {
         let decl = self.dbs.get(NOTEBOOK).map(|d| d.decl.clone());
         // A job reading the old notebook keeps its progress there (in the recovery copy); none follows to the new one.
         self.pause_jobs();

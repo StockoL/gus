@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 fn decl() -> Value {
-    json!({ "version": 1, "tables": [ { "name": "meta", "key": "key" }, { "name": "blobs", "key": "hash" } ] })
+    json!({ "version": 1, "tables": [ { "name": "meta", "key": "key" }, { "name": "blobs", "key": "hash" }, { "name": "runs", "key": "id" } ] })
 }
 
 fn temp(label: &str) -> PathBuf {
@@ -199,11 +199,14 @@ fn notebook_with_import_copy(dir: &Path) -> (String, String) {
             // The imported notebook carried on from the same device and counter, and used counters 6–9.
             staging(json!({ "key": "device", "value": { "deviceId": "device-1", "counter": 9, "installationId": inst } })),
             staging(json!({ "key": "which", "value": "imported" })),
-            json!({ "op": "adopt", "from": "gus-staging-import", "reason": "import" }),
+            json!({ "op": "seal", "name": "gus-staging-import" }),
         ],
     );
     assert!(!killed);
-    (replies[8]["ok"]["recovery"].as_str().unwrap().to_string(), inst)
+    let seal = replies[8]["ok"]["seal"].clone();
+    let (replies, killed) = run(dir, None, &[open(), json!({ "op": "adopt", "from": "gus-staging-import", "reason": "import", "seal": seal }), json!({ "op": "settleImport" })]);
+    assert!(!killed);
+    (replies[1]["ok"]["recovery"].as_str().unwrap().to_string(), inst)
 }
 
 #[test]
@@ -391,5 +394,140 @@ fn a_mep_read_killed_part_way_leaves_the_notebook_as_it_was_and_its_media_kept_u
         for h in &hashes {
             assert!(!s.has_blob(h), "{point}: an unreferenced photo stays after cleanup");
         }
+    }
+}
+
+// ─── Sealed import switches (F2 W4 supplementary review B1; seal.rs) ───
+
+fn staging_put(name: &str, key: &str, value: Value) -> Value {
+    json!({ "op": "commit", "name": name, "commit": { "writes": [ { "op": "put", "table": "meta", "json": { "key": key, "value": value } } ] } })
+}
+
+/// A notebook ("before") and a candidate ("imported", not checkpointed: its
+/// rows are still in the write-ahead log), with the candidate's seal.
+fn notebook_and_sealed_candidate(dir: &Path) -> Value {
+    let s = "gus-staging-import";
+    let (replies, killed) = run(
+        dir,
+        None,
+        &[
+            open(),
+            put_meta("which", json!("before the import")),
+            json!({ "op": "open", "name": s, "decl": decl() }),
+            staging_put(s, "notebook", json!({ "notebookId": "nb-1", "epoch": "e-1" })),
+            staging_put(s, "which", json!("imported")),
+            json!({ "op": "seal", "name": s }),
+        ],
+    );
+    assert!(!killed);
+    replies[5]["ok"]["seal"].clone()
+}
+
+fn adopt_sealed(seal: &Value) -> Value {
+    json!({ "op": "adopt", "from": "gus-staging-import", "reason": "import", "seal": seal })
+}
+
+fn err_code(reply: &Value) -> String {
+    reply["err"]["code"].as_str().unwrap_or("none").to_string()
+}
+
+#[test]
+fn an_import_candidate_is_switched_in_only_if_it_is_still_exactly_the_state_that_was_sealed() {
+    // Sealed with its rows in the log, switched in after the close checkpoints them: the same seal.
+    let dir = temp("sealed-ok");
+    let seal = notebook_and_sealed_candidate(&dir);
+    let (r, _) = run(&dir, None, &[open(), adopt_sealed(&seal), json!({ "op": "seal", "name": "gus" })]);
+    assert!(r[1]["ok"]["recovery"].as_str().unwrap().starts_with("gus.before-import-"));
+    assert_eq!(r[2]["ok"]["seal"], seal, "the notebook in place has the candidate's seal");
+    assert_eq!(meta(&dir, "which").unwrap(), json!("imported"));
+
+    // Changed after sealing (same number of rows, a valid row): refused, notebook untouched, no gate.
+    let dir = temp("sealed-changed");
+    let seal = notebook_and_sealed_candidate(&dir);
+    let (r, _) = run(&dir, None, &[open(), json!({ "op": "open", "name": "gus-staging-import", "decl": decl() }), staging_put("gus-staging-import", "which", json!("imported, then changed")), adopt_sealed(&seal), json!({ "op": "verifying" })]);
+    assert_eq!(err_code(&r[3]), "changed");
+    assert_eq!(r[4]["ok"], json!(false));
+    assert_eq!(meta(&dir, "which").unwrap(), json!("before the import"));
+
+    // Substituted: another database of the same shape copied over the candidate's file.
+    let dir = temp("sealed-substituted");
+    let seal = notebook_and_sealed_candidate(&dir);
+    let other = "gus-staging-other";
+    let (_, _) = run(&dir, None, &[json!({ "op": "open", "name": other, "decl": decl() }), staging_put(other, "notebook", json!({ "notebookId": "nb-2", "epoch": "e-1" })), staging_put(other, "which", json!("imported")), json!({ "op": "close", "name": other })]);
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(dir.join(format!("gus-staging-import.sqlite{suffix}")));
+    }
+    std::fs::copy(dir.join(format!("{other}.sqlite")), dir.join("gus-staging-import.sqlite")).unwrap();
+    let (r, _) = run(&dir, None, &[open(), adopt_sealed(&seal)]);
+    assert_eq!(err_code(&r[1]), "changed");
+    assert_eq!(meta(&dir, "which").unwrap(), json!("before the import"));
+
+    // Damaged bytes in the candidate's file: never switched in.
+    let dir = temp("sealed-damaged");
+    let seal = notebook_and_sealed_candidate(&dir);
+    run(&dir, None, &[json!({ "op": "open", "name": "gus-staging-import", "decl": decl() }), json!({ "op": "close", "name": "gus-staging-import" })]);
+    let path = dir.join("gus-staging-import.sqlite");
+    let mut bytes = std::fs::read(&path).unwrap();
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    let at = text.find("imported").expect("the row is in the file once checkpointed");
+    bytes[at] = b'X';
+    std::fs::write(&path, &bytes).unwrap();
+    let (r, _) = run(&dir, None, &[open(), adopt_sealed(&seal), json!({ "op": "verifying" })]);
+    assert_ne!(err_code(&r[1]), "none", "a damaged candidate isn't switched in");
+    assert_eq!(meta(&dir, "which").unwrap(), json!("before the import"));
+
+    // Without a seal, an import is never switched in.
+    let dir = temp("sealed-none");
+    notebook_and_sealed_candidate(&dir);
+    let (r, _) = run(&dir, None, &[open(), json!({ "op": "adopt", "from": "gus-staging-import", "reason": "import" })]);
+    assert_eq!(err_code(&r[1]), "unsealed");
+    assert_eq!(meta(&dir, "which").unwrap(), json!("before the import"));
+}
+
+#[test]
+fn after_a_sealed_switch_only_run_records_are_written_until_the_import_is_settled_even_across_a_restart() {
+    let dir = temp("gate");
+    let seal = notebook_and_sealed_candidate(&dir);
+    run(&dir, None, &[open(), adopt_sealed(&seal)]);
+    let run_row = json!({ "op": "commit", "name": "gus", "commit": { "writes": [ { "op": "put", "table": "runs", "json": { "id": "run-1", "state": "committed" } } ] } });
+    // A new process: the gate is still there.
+    let (r, _) = run(&dir, None, &[open(), json!({ "op": "verifying" }), put_meta("which", json!("written too early")), run_row.clone(), json!({ "op": "seal", "name": "gus" })]);
+    assert_eq!(r[1]["ok"], json!(true));
+    assert_eq!(err_code(&r[2]), "verifying");
+    assert_eq!(err_code(&r[3]), "none", "the import's own run record is written");
+    assert_eq!(r[4]["ok"]["seal"], seal, "a run record doesn't change the seal");
+    assert_eq!(meta(&dir, "which").unwrap(), json!("imported"));
+    let (r, _) = run(&dir, None, &[open(), json!({ "op": "settleImport" }), put_meta("which", json!("written after")), json!({ "op": "verifying" })]);
+    assert_eq!(err_code(&r[2]), "none");
+    assert_eq!(r[3]["ok"], json!(false));
+    let (r, _) = run(&dir, None, &[json!({ "op": "verifying" })]);
+    assert_eq!(r[0]["ok"], json!(false), "settled for good");
+}
+
+#[test]
+fn a_sealed_switch_killed_at_any_point_leaves_one_notebook_whole_and_the_gate_standing_once_it_was_recorded() {
+    for point in ["seal:checked", "seal:gated", "switch:recorded", "switch:old-moved", "switch:new-moved"] {
+        let dir = temp("sealed-kill");
+        let seal = notebook_and_sealed_candidate(&dir);
+        let (_, killed) = run(&dir, Some(point), &[open(), adopt_sealed(&seal)]);
+        assert!(killed, "{point}");
+        let which = meta(&dir, "which").unwrap();
+        let (r, _) = run(&dir, None, &[open(), json!({ "op": "verifying" }), json!({ "op": "seal", "name": "gus" }), put_meta("which", json!("written too early"))]);
+        let gated = point != "seal:checked";
+        assert_eq!(r[1]["ok"], json!(gated), "{point}: the gate is recorded before the switch");
+        if point.starts_with("switch:") {
+            // The recorded switch finishes going forwards: the very candidate that was sealed.
+            assert_eq!(which, json!("imported"), "{point}");
+            assert_eq!(r[2]["ok"]["seal"], seal, "{point}");
+        } else {
+            assert_eq!(which, json!("before the import"), "{point}");
+        }
+        if gated {
+            assert_eq!(err_code(&r[3]), "verifying", "{point}: nothing ordinary is written before the run is settled");
+        } else {
+            // Ended before the gate: no switch, the notebook as it was (the run is recovered as failed).
+            assert_eq!(err_code(&r[3]), "none", "{point}");
+        }
+        assert_eq!(integrity(&dir, "gus"), "ok", "{point}");
     }
 }

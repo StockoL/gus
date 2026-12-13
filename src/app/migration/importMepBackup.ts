@@ -20,6 +20,16 @@
  * in place says truthfully whether the switch happened. After it, the result
  * is verified; if it fails, the recovery copy is put back. Every step is safe
  * to repeat.
+ *
+ * Verified once, then bound (F2 W4 review B1; store/src/seal.rs): the candidate
+ * is sealed before and after its deep verification, and the seals must match;
+ * the core seals it again at the switch and refuses one that differs; from the
+ * switch until the run ends the core refuses every ordinary write to the
+ * notebook (a durable gate, kept across restarts). After the switch the
+ * notebook in place is sealed and compared with the run's seal, with its counts
+ * and its media files re-hashed, instead of a second deep verification: it is
+ * the very state that was verified. A mismatch puts the notebook back. A run
+ * with no seal (recorded before this) gets the full verification as before.
  */
 
 import { stagingDatabaseName, workingDatabaseName } from '../../config/deployment';
@@ -28,6 +38,7 @@ import { hasRecords } from '../../data/mepImport/commit';
 import { MepImportError } from '../../data/mepImport/legacy/readMepExport';
 import { mapMep } from '../../data/mepImport/map';
 import { buildReport, type ImportReport } from '../../data/mepImport/report';
+import { checkBlobFiles } from '../../data/mediaStore';
 import { readMepExportNative, type MepSource } from '../../data/mepImport/source';
 import { beginCandidate, finishCandidate, stageMedia, stagingSink, verifyCandidate } from '../../data/mepImport/stage';
 import { ensureNotebook } from '../../data/records';
@@ -66,12 +77,17 @@ export interface ImportRun extends Run {
   scratchDb?: string | null;
   /** Records per table the switched-in notebook must hold. */
   expected?: Record<string, number>;
+  /** The seal of the candidate that was verified (store/src/seal.rs): the notebook switched in must have it. */
+  seal?: string;
 }
 
 class Interrupted extends Error {}
 
 /** Refusals the core makes that are the chef's to read, not faults. */
 const REFUSALS = ['no-room', 'other-windows', 'not-found'];
+
+/** Said when the candidate isn't the state that was checked; the notebook is untouched. */
+const CHANGED = 'The imported notebook changed after it was checked, so it wasn’t switched in. Your notebook is as it was.';
 
 async function setState(db: GusDatabase, runId: string, state: RunState, extra: Partial<ImportRun> = {}) {
   await db.runs.update(runId, { state, updatedAt: new Date().toISOString(), ...extra } as Partial<Run>);
@@ -148,7 +164,16 @@ export async function importMepBackup(working: GusDatabase, path: string, option
       stop('staged');
 
       // Verify the candidate (§3 step 6). Anything blocking stops here; the working notebook is untouched.
+      // Sealed before and after: the verification read exactly the sealed state (B1).
+      const { seal } = await engine().seal(stagingDb);
       const check = await verifyCandidate(staging, summary);
+      if ((await engine().seal(stagingDb)).seal !== seal) {
+        await setState(working, runId, 'failed', { error: CHANGED });
+        staging.close();
+        await dropDatabase(stagingDb);
+        await dropDatabase(scratchDb);
+        return { kind: 'refused', problem: 'changed', message: CHANGED };
+      }
       const report = buildReport(runId, describeSource(source), summary, check);
       if (report.review.blocking.length) {
         await setState(working, runId, 'failed', { error: report.review.blocking[0]!, report });
@@ -157,7 +182,7 @@ export async function importMepBackup(working: GusDatabase, path: string, option
         await dropDatabase(scratchDb);
         return { kind: 'refused', problem: 'blocking', message: report.review.blocking[0]!, report };
       }
-      await setState(working, runId, 'verified', { report });
+      await setState(working, runId, 'verified', { report, seal });
       stop('verified');
 
       // Commit (§8.3): staging carries the notebook's runs, this one already
@@ -170,9 +195,10 @@ export async function importMepBackup(working: GusDatabase, path: string, option
       stop('committing');
       let recovery: string;
       try {
-        ({ recovery } = await engine().adopt(stagingDb, 'import'));
+        // The core seals the candidate again and switches it in only if it is still the state verified.
+        ({ recovery } = await engine().adopt(stagingDb, 'import', seal));
       } catch (error) {
-        if (error instanceof StoreError && error.code === 'other-windows') {
+        if (error instanceof StoreError && (error.code === 'other-windows' || error.code === 'changed')) {
           await setState(working, runId, 'failed', { error: error.message });
           await dropDatabase(stagingDb);
           await dropDatabase(scratchDb);
@@ -187,8 +213,9 @@ export async function importMepBackup(working: GusDatabase, path: string, option
       await dropDatabase(scratchDb);
 
       // Verify after (§3 step 8).
-      await verifyAfter(working, runId, expected);
+      await verifyAfter(working, runId);
       await setState(working, runId, 'complete');
+      await settleIfEnded(working);
       return { kind: 'imported', report, replaced: replacing, recovery };
     } catch (error) {
       staging.close();
@@ -197,6 +224,7 @@ export async function importMepBackup(working: GusDatabase, path: string, option
       if (state === 'committed' || state === 'verified-after') {
         // The notebook was switched but couldn't be verified: recovery puts it right.
         await recoverRun(working, runId);
+        await settleIfEnded(working);
       } else if (state && !TERMINAL_RUN_STATES.includes(state)) {
         await setState(working, runId, 'failed', { error: error instanceof Error ? error.message : String(error) });
         await dropDatabase(stagingDb);
@@ -207,12 +235,57 @@ export async function importMepBackup(working: GusDatabase, path: string, option
   });
 }
 
-async function verifyAfter(working: GusDatabase, runId: string, expected: Record<string, number> | undefined): Promise<void> {
-  const problems = await checkIntegrity(working, { deep: true });
-  const counts = await countRecords(working.name);
-  const differs = Object.entries(expected ?? {}).filter(([t, n]) => counts[t] !== n);
-  if (problems.length || differs.length) throw new Error(`The imported notebook didn’t verify after the switch (${problems[0]?.problem ?? `${differs[0]![0]} count differs`}).`);
+/**
+ * After the switch (§3 step 8): is the notebook in place the candidate that was
+ * verified? With a seal, the core seals the notebook (rows only, no records
+ * into the page) and it must match; the counts must too, and every media file
+ * the notebook refers to is re-hashed by the core. Without one (a run recorded
+ * before seals), the full deep verification as before.
+ */
+async function verifyAfter(working: GusDatabase, runId: string): Promise<void> {
+  const run = (await working.runs.get(runId)) as ImportRun | undefined;
+  const problem = run?.seal ? await sealedProblem(working, run.seal, run.expected) : await fullProblem(working, run?.expected);
+  if (problem) throw new Error(`The imported notebook didn’t verify after the switch (${problem}).`);
   await setState(working, runId, 'verified-after');
+}
+
+async function sealedProblem(working: GusDatabase, seal: string, expected: Record<string, number> | undefined): Promise<string | null> {
+  if ((await engine().seal(working.name)).seal !== seal) return 'it isn’t the notebook that was checked';
+  const differs = await countsDiffer(working, expected);
+  if (differs) return differs;
+  // The media files: content-addressed, so re-hashing them shows they are the bytes verified.
+  let after: string | null = null;
+  for (;;) {
+    const { rows } = await engine().pageFields(working.name, 'blobs', ['size'], after, 500);
+    const files = await checkBlobFiles(rows.map((r) => r.key), { deep: true });
+    for (const r of rows) {
+      const file = files.get(r.key);
+      if (!file || file.size === null) return `media file ${r.key} is missing`;
+      if (file.size !== (r.json as { size: number }).size || file.intact === false) return `media file ${r.key} doesn’t match its hash`;
+    }
+    if (rows.length < 500) return null;
+    after = rows[rows.length - 1]!.key;
+  }
+}
+
+async function fullProblem(working: GusDatabase, expected: Record<string, number> | undefined): Promise<string | null> {
+  const problems = await checkIntegrity(working, { deep: true });
+  return problems[0]?.problem ?? (await countsDiffer(working, expected));
+}
+
+async function countsDiffer(working: GusDatabase, expected: Record<string, number> | undefined): Promise<string | null> {
+  const counts = await countRecords(working.name);
+  const differs = Object.entries(expected ?? {}).find(([t, n]) => counts[t] !== n);
+  return differs ? `${differs[0]} count differs` : null;
+}
+
+/**
+ * Lifts the core's gate once no import run is unfinished: from then on the
+ * notebook in place has been verified (or put back), and ordinary writes may begin.
+ */
+async function settleIfEnded(working: GusDatabase): Promise<void> {
+  const unfinished = (await working.runs.toArray()).some((r) => r.kind === 'import' && !TERMINAL_RUN_STATES.includes(r.state));
+  if (!unfinished) await engine().settleImport();
 }
 
 /**
@@ -260,7 +333,7 @@ async function recoverRun(working: GusDatabase, runId: string): Promise<void> {
     case 'verified-after': {
       await dropDatabase(run.scratchDb);
       try {
-        if (run.state === 'committed') await verifyAfter(working, runId, run.expected);
+        if (run.state === 'committed') await verifyAfter(working, runId);
         await setState(working, runId, 'complete');
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
@@ -281,10 +354,16 @@ async function recoverRun(working: GusDatabase, runId: string): Promise<void> {
   }
 }
 
-/** At start-up: recovers every unfinished import run. */
+/**
+ * At start-up, before anything else writes (app/notebook.ts → startNotebook):
+ * recovers every unfinished import run, then lifts the core's gate.
+ */
 export async function recoverImportRuns(working: GusDatabase): Promise<number> {
   const unfinished = (await working.runs.toArray()).filter((r) => r.kind === 'import' && !TERMINAL_RUN_STATES.includes(r.state));
-  for (const run of unfinished) await withLock('notebook-write', () => recoverRun(working, run.id));
+  await withLock('notebook-write', async () => {
+    for (const run of unfinished) await recoverRun(working, run.id);
+    await settleIfEnded(working);
+  });
   return unfinished.length;
 }
 

@@ -134,7 +134,18 @@ export interface Engine {
    * that a restart finishes if the app ends part-way. The old notebook is kept;
    * answers its recovery copy's file name.
    */
-  adopt(from: string, reason?: 'restore' | 'import'): Promise<{ recovery: string }>;
+  /**
+   * Switches a staging database in. An import's candidate is switched in only
+   * with `seal`, the seal of the state that was checked: the core seals it again
+   * and refuses (`changed`) if it differs (F2 W4 review B1).
+   */
+  adopt(from: string, reason?: 'restore' | 'import', seal?: string): Promise<{ recovery: string }>;
+  /** A digest of every row of a database except the import's run records (store/src/seal.rs). */
+  seal(name: string): Promise<{ seal: string }>;
+  /** Whether the notebook an import switched in is still waiting to be checked (writes other than runs are refused). */
+  verifying(): Promise<boolean>;
+  /** The import has ended: ordinary writes to the notebook may begin. */
+  settleImport(): Promise<void>;
   /** Puts a recovery copy back as the notebook, keeping the one it replaces as another (F2 W2). */
   putBack(recovery: string): Promise<{ recovery: string }>;
   /** Every recovery copy, with its reason, date, size and the media only it refers to (F2 W3). */

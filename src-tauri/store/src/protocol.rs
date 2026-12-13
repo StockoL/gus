@@ -41,7 +41,14 @@ pub enum Msg {
     Sweep { #[serde(rename = "graceMs")] grace_ms: u64 },
     WriteBackup { request: crate::backup::WriteRequest },
     ReadBackup { request: crate::backup::ReadRequest },
-    Adopt { from: String, #[serde(default)] reason: Option<String> },
+    /// Switches a staging database in. An import's carries the seal of the candidate that was checked (seal.rs).
+    Adopt { from: String, #[serde(default)] reason: Option<String>, #[serde(default)] seal: Option<String> },
+    /// The seal of a database: a digest of every row but the import's run records (seal.rs, F2 W4 review B1).
+    Seal { name: String },
+    /// Whether the notebook an import switched in is still waiting to be checked.
+    Verifying,
+    /// The import has ended: ordinary writes to the notebook may begin.
+    SettleImport,
     /// Puts a recovery copy back as the notebook (F2 W2).
     PutBack { recovery: String },
     /// Every recovery copy, with what removing it would free (F2 W3).
@@ -119,7 +126,19 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::Sweep { grace_ms } => json!(store.sweep(Duration::from_millis(grace_ms))?),
         Msg::WriteBackup { request } => crate::backup::write_backup(store, request)?,
         Msg::ReadBackup { request } => crate::backup::read_backup(store, request)?,
-        Msg::Adopt { from, reason } => json!({ "recovery": store.adopt_for(&from, reason.as_deref().unwrap_or("restore"))? }),
+        Msg::Adopt { from, reason, seal } => json!({
+            "recovery": match seal {
+                Some(seal) if reason.as_deref() == Some("import") => store.adopt_sealed(&from, &seal)?,
+                Some(_) => return Err(StoreError::new("bad-message", "only an import is switched in with a seal")),
+                None => store.adopt_for(&from, reason.as_deref().unwrap_or("restore"))?,
+            }
+        }),
+        Msg::Seal { name } => json!({ "seal": store.seal(&name)? }),
+        Msg::Verifying => json!(store.verifying()),
+        Msg::SettleImport => {
+            store.settle_import()?;
+            Value::Null
+        }
         Msg::PutBack { recovery } => json!({ "recovery": store.put_back(&recovery)? }),
         Msg::RecoveryCopies => to_json(store.recovery_copies()?)?,
         Msg::RemoveRecoveryCopy { file } => {

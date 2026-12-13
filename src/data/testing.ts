@@ -16,6 +16,8 @@ export async function freshNotebook(): Promise<GusDatabase> {
   await empty.open();
   await ensureNotebook(empty);
   empty.close();
+  // A new notebook has no import waiting to be checked after its switch (seal.rs).
+  await storeEngine().settleImport();
   await storeEngine().adopt(empty.name);
   const db = new GusDatabase('gus'); // config/deployment → workingDatabaseName (not imported: the guards' tsconfig has no build constants)
   await db.open();

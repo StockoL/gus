@@ -120,8 +120,17 @@ export class TauriEngine implements Engine {
   readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
     return this.send('readBackup', { request });
   }
-  adopt(from: string, reason?: 'restore' | 'import'): Promise<{ recovery: string }> {
-    return this.send('adopt', { from, ...(reason ? { reason } : {}) });
+  adopt(from: string, reason?: 'restore' | 'import', seal?: string): Promise<{ recovery: string }> {
+    return this.send('adopt', { from, ...(reason ? { reason } : {}), ...(seal ? { seal } : {}) });
+  }
+  seal(name: string): Promise<{ seal: string }> {
+    return this.send('seal', { name });
+  }
+  verifying(): Promise<boolean> {
+    return this.send('verifying', {});
+  }
+  async settleImport(): Promise<void> {
+    await this.send('settleImport', {});
   }
   putBack(recovery: string): Promise<{ recovery: string }> {
     return this.send('putBack', { recovery });
