@@ -306,7 +306,8 @@
   min-inline-size: 0;
 }
 
-@media (max-width: 30rem) {
+/* Where the space the cue sits in is narrow. */
+@container (max-width: 30rem) {
   .editor-cue {
     flex-wrap: wrap;
   }
@@ -492,8 +493,8 @@ p.compare-pick {
   font-style: italic;
 }
 
-/* Narrow screens: the difference goes under the row, so both quantities stay side by side. */
-@media (max-width: 40rem) {
+/* A narrow main area: the difference goes under the row, so both quantities stay side by side. */
+@container main (max-width: 36rem) {
   .compare-table thead th:nth-child(4) {
     display: none;
   }
@@ -533,8 +534,8 @@ p.compare-pick {
   background: var(--color-selected);
 }
 
-/* Narrow screens: the draft bar stays two short rows (status, then the acts), never three. */
-@media (max-width: 40rem) {
+/* A narrow main area: the draft bar stays two short rows (status, then the acts), never three. */
+@container main (max-width: 36rem) {
   .editor-bar {
     padding: var(--space-3xs) var(--space-2xs);
     gap: 0;
@@ -574,6 +575,7 @@ main:has(.editor-screen) {
   inset-block-end: calc(var(--space-2xs) - var(--space-xl));
 }
 
+/* Follows the shell's own padding, which changes with the navigation (shell.css). */
 @media (min-width: 56.25em) {
   .editor-bar {
     inset-block-end: calc(var(--space-s) - var(--space-2xl));

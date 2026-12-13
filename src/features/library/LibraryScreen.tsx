@@ -172,10 +172,9 @@ export function LibraryScreen() {
       ) : (
         <CollectionDetail
           name="library"
-          // The list needs 15 rem; a record needs 40 rem for ingredients and method side by side:
-          // 34 rem of recipe (library.css) + the record page's padding (about 4.25 rem) + the gap
-          // between regions (about 1.6 rem). Narrower, the list folds away while a record is open (D124).
-          minWidths={[15, 40]}
+          // The list and the record side by side only when both have their comfortable width
+          // (bounds.ts: COLLECTION and RECORD, the composition's defaults); otherwise the list
+          // folds away while a record is open (D124, W7a).
           active={id ? 'detail' : 'collection'}
           onActiveChange={(region) => {
             if (region === 'collection') location.route('/library');

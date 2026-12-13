@@ -11,22 +11,68 @@
  * each region's scroll position is saved when it's left and restored when it's
  * shown again. No tabbed workspace or docking system beyond this.
  *
- * Content before surrounding interface (D124): a composition may give each region
- * a minimum width in rem. Regions sit side by side only when the composition's
- * own width can hold them all; otherwise it behaves as on a narrow screen, one
- * region at a time, even on a wide one. Measured in rem, so larger text folds
- * sooner. Never decided by device identity.
+ * Content before surrounding interface (D124, W7a): a composition may give its regions
+ * bounds (bounds.ts): a comfortable and a maximum width in rem, and a share of the
+ * space between them. Regions sit side by side only when the composition's own width
+ * gives both their comfortable widths; otherwise it shows one region at a time, as on
+ * a narrow screen, even on a wide one. Beyond that, the extra space is shared by the
+ * stated proportion until both reach their maximum, and past that it becomes margin.
+ * Measured on the composition, in rem, so larger text folds sooner. Never decided by
+ * the screen's size or the device.
+ *
+ * Resizing is not navigation (W7a): crossing the threshold changes no route and
+ * remounts nothing. The reading position is kept (the element at the top of the
+ * region, or the field being typed in, stays where it was on screen), and a region
+ * that holds the keyboard focus stays shown when the composition folds, so typing,
+ * an IME composition, the caret and the selection are never interrupted.
  */
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { useWide } from '../hooks/useWide';
 import { markReturn } from '../scrollMemory';
 import { Icon } from '../primitives/Icon';
+import { COLLECTION, CONTEXT, EDIT, PREVIEW, RECORD, REGION_GAP, type RegionBounds } from './bounds';
 
 /** The element the screen scrolls in: the shell's <main> (src/ui/shell/AppShell.tsx), or the page outside the shell. */
 function scrollContainer(): HTMLElement {
   return document.getElementById('main') ?? (document.scrollingElement as HTMLElement) ?? document.documentElement;
+}
+
+/** The root size in px: rem, as the compositions measure. */
+const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+/**
+ * Whether `ref`'s element is at least `rem` wide, following resizes and text size.
+ * `beforeChange` runs just before the answer changes, while the page still shows the
+ * old composition (to note what must be kept across the change).
+ */
+export function useRoomFor(ref: { current: HTMLElement | null }, rem: number | null, beforeChange?: (next: boolean) => void): boolean {
+  const [fits, setFits] = useState(true);
+  const current = useRef(fits);
+  const before = useRef(beforeChange);
+  before.current = beforeChange;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (rem === null || !el) {
+      current.current = true;
+      setFits(true);
+      return;
+    }
+    const measure = () => {
+      const next = el.clientWidth >= rem * remPx() - 0.5;
+      if (next === current.current) return;
+      before.current?.(next);
+      current.current = next;
+      setFits(next);
+    };
+    // The first answer is taken before the page is painted, with nothing to keep yet.
+    current.current = el.clientWidth >= rem * remPx() - 0.5;
+    setFits(current.current);
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [rem]);
+  return fits;
 }
 
 export function Focused({ children }: { children: ComponentChildren }) {
@@ -46,45 +92,78 @@ interface RegionsProps {
   /** Unique on the page: used for element ids. */
   name: string;
   layout: Layout;
-  regions: Region[];
-  /** The region shown on narrow screens. Controlled when given with `onActiveChange`. */
+  regions: [Region, Region];
+  /** The region shown when one shows at a time. Controlled when given with `onActiveChange`. */
   active?: string;
   onActiveChange?: (id: string) => void;
-  /** Minimum widths in rem, one per region, gaps included in the last; side by side only when they all fit. */
-  minWidths?: number[];
+  /** How much room each region needs (bounds.ts). */
+  bounds: [RegionBounds, RegionBounds];
 }
 
-/** Whether `ref`'s element is at least `rem` wide (when asked), following resizes and text size. */
-function useFits(ref: { current: HTMLElement | null }, rem: number | null): boolean {
-  const [fits, setFits] = useState(true);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (rem === null || !el) {
-      setFits(true);
-      return;
-    }
-    const measure = () => setFits(el.clientWidth >= rem * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [rem]);
-  return fits;
+/** What a change of composition must keep: noted while the old one is still on screen. */
+interface Kept {
+  /** The region with the keyboard focus. */
+  focus: string | null;
+  /** Per region shown: an element near the top of what's in view (or the field being typed in), where it was on screen, and the region's own scroll. */
+  anchors: Map<string, { el: Element; y: number; ownScroll: number }>;
+}
+
+const TEXT_ENTRY = 'input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]:not([contenteditable=false])';
+const ANCHORS = 'h1, h2, h3, h4, p, li, dt, dd, tr, label, input, textarea, select, button, a, summary, figure';
+
+/** The first element at or below `y` (screen px) in `section`: what the eye is on. */
+function anchorIn(section: HTMLElement, y: number): Element | null {
+  for (const el of section.querySelectorAll(ANCHORS)) {
+    const box = el.getBoundingClientRect();
+    if (box.height > 0 && box.bottom > y + 1) return el;
+  }
+  return null;
 }
 
 /** Shared by the three multi-region compositions. */
-function Regions({ name, layout, regions, active: controlled, onActiveChange, minWidths }: RegionsProps) {
+function Regions({ name, layout, regions, active: controlled, onActiveChange, bounds }: RegionsProps) {
   const container = useRef<HTMLDivElement>(null);
-  const wideScreen = useWide();
-  const fits = useFits(container, wideScreen && minWidths ? minWidths.reduce((a, b) => a + b, 0) : null);
-  const wide = wideScreen && fits;
-  const [uncontrolled, setUncontrolled] = useState(regions[0]?.id ?? '');
+  const [uncontrolled, setUncontrolled] = useState(regions[0].id);
   const active = controlled ?? uncontrolled;
+  // A region kept in view, though not the active one, because it had the focus when the composition folded.
+  const [held, setHeld] = useState<string | null>(null);
+  const kept = useRef<Kept | null>(null);
+  const wideNow = useRef(true);
+
+  const fits = useRoomFor(container, bounds[0].comfortable + REGION_GAP + bounds[1].comfortable, (next) => {
+    const root = container.current!;
+    const focused = document.activeElement;
+    const anchors: Kept['anchors'] = new Map();
+    let focus: string | null = null;
+    for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
+      const id = section.dataset.region!;
+      if (focused && section.contains(focused)) focus = id;
+      if (section.hidden) continue;
+      const scroller = wideNow.current ? section : scrollContainer();
+      const top = Math.max(section.getBoundingClientRect().top, scroller.getBoundingClientRect().top);
+      const el = focused && section.contains(focused) && focused.matches(TEXT_ENTRY) ? focused : anchorIn(section, top);
+      if (el) anchors.set(id, { el, y: el.getBoundingClientRect().top, ownScroll: section.scrollTop });
+    }
+    kept.current = { focus, anchors };
+    // Folding: the region being worked in stays shown (one update with the fold: never hidden, not even for a frame).
+    if (!next && focus && focus !== active) {
+      if (layout === 'collection-detail') setHeld(focus);
+      else if (onActiveChange) onActiveChange(focus);
+      else setUncontrolled(focus);
+    }
+    if (next) setHeld(null);
+  });
+  const wide = fits;
+  const shownId = !wide && held ? held : active;
   const scrollPositions = useRef(new Map<string, number>());
-  const shown = useRef(active);
+  const shown = useRef(shownId);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
 
+  // The chef chose something else: nothing is held any more.
+  useEffect(() => setHeld(null), [active]);
+
   const show = (id: string) => {
+    setHeld(null);
     if (id === active) return;
     if (onActiveChange) onActiveChange(id);
     else setUncontrolled(id);
@@ -102,10 +181,42 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, mi
 
   // After switching, put the region now shown back where it was: at once, not animated.
   useLayoutEffect(() => {
-    if (shown.current === active) return;
-    shown.current = active;
-    if (!wide) scrollContainer().scrollTo({ top: scrollPositions.current.get(active) ?? 0, behavior: 'instant' });
-  }, [active, wide]);
+    if (shown.current === shownId) return;
+    shown.current = shownId;
+    if (!wide) scrollContainer().scrollTo({ top: scrollPositions.current.get(shownId) ?? 0, behavior: 'instant' });
+  }, [shownId, wide]);
+
+  // After the composition changed: what was in view is where it was on screen, in whichever
+  // element now scrolls it; a region hidden by the change keeps its place for when it's shown.
+  useLayoutEffect(() => {
+    const k = kept.current;
+    wideNow.current = wide;
+    if (!k) return;
+    kept.current = null;
+    const root = container.current!;
+    const main = scrollContainer();
+    const regionsTop = root.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+    for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
+      const id = section.dataset.region!;
+      const anchor = k.anchors.get(id);
+      if (section.hidden) {
+        if (anchor) scrollPositions.current.set(id, regionsTop + anchor.ownScroll);
+        continue;
+      }
+      const scroller = wide ? section : main;
+      if (!anchor) {
+        // Shown now, hidden before: where it was left.
+        if (wide) section.scrollTop = Math.max(0, (scrollPositions.current.get(id) ?? 0) - regionsTop);
+        continue;
+      }
+      if (!anchor.el.isConnected) continue;
+      scroller.scrollTop += anchor.el.getBoundingClientRect().top - anchor.y;
+    }
+    if (k.focus && document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
+      // The caret stays in view; nothing else about the field changes.
+      document.activeElement.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [wide]);
 
   const onTabKey = (event: KeyboardEvent, index: number) => {
     const keys: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: regions.length - 1 };
@@ -117,10 +228,25 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, mi
   };
 
   const useTabs = !wide && layout !== 'collection-detail';
-  const backTo = layout === 'collection-detail' && !wide && active !== regions[0]?.id ? regions[0] : null;
+  const backTo = layout === 'collection-detail' && !wide && shownId !== regions[0].id ? regions[0] : null;
+  // Beside each other: comfortable widths first, then space in proportion to the maximums, which both reach together.
+  const style = {
+    '--regions-columns': bounds.map((b) => `minmax(${b.comfortable}rem, ${b.max}fr)`).join(' '),
+    '--regions-max': `${bounds[0].max + REGION_GAP + bounds[1].max}rem`,
+  };
 
   return (
-    <div class="regions" ref={container} data-layout={layout} data-wide={wide ? 'true' : 'false'}>
+    <div
+      class="regions"
+      ref={container}
+      data-layout={layout}
+      data-wide={wide ? 'true' : 'false'}
+      style={style}
+      // Choosing a record in a held list shows it, as on a narrow screen.
+      onClickCapture={(event) => {
+        if (held && (event.target as Element).closest?.(`[data-region="${held}"] a[href]`)) setHeld(null);
+      }}
+    >
       {useTabs && (
         <div class="tabs__list regions__tabs" role="tablist" aria-label={`${regions.map((r) => r.label).join(' and ')}`}>
           {regions.map((region, index) => (
@@ -132,8 +258,8 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, mi
               class="tabs__tab"
               id={`${name}-tab-${region.id}`}
               aria-controls={`${name}-panel-${region.id}`}
-              aria-selected={region.id === active ? 'true' : 'false'}
-              tabIndex={region.id === active ? 0 : -1}
+              aria-selected={region.id === shownId ? 'true' : 'false'}
+              tabIndex={region.id === shownId ? 0 : -1}
               onClick={() => show(region.id)}
               onKeyDown={(event) => onTabKey(event, index)}
             >
@@ -142,8 +268,9 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, mi
           ))}
         </div>
       )}
-      {regions.map((region) => {
-        const hidden = !wide && region.id !== active;
+      {regions.map((region, index) => {
+        const hidden = !wide && region.id !== shownId;
+        const alone = bounds[index]!.alone ?? bounds[index]!.max;
         return (
           <section
             key={region.id}
@@ -154,10 +281,11 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, mi
             role={useTabs ? 'tabpanel' : undefined}
             aria-labelledby={useTabs ? `${name}-tab-${region.id}` : undefined}
             aria-label={useTabs ? undefined : region.label}
-            // On the desk each region scrolls on its own, so it must be reachable from the keyboard.
+            style={{ '--region-alone': `${alone}rem` }}
+            // Side by side each region scrolls on its own, so it must be reachable from the keyboard.
             tabIndex={wide ? 0 : undefined}
           >
-            {backTo && region.id === active && (
+            {backTo && region.id === shownId && (
               <button
                 type="button"
                 class="button regions__back"
@@ -181,20 +309,20 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, mi
 }
 
 /**
- * A list and the selected item. On narrow screens the list shows first;
+ * A list and the selected item. When one shows at a time the list shows first;
  * choosing an item shows the detail (call `onActiveChange('detail')`), and
  * "Back to …" returns to the list where it was.
  */
-export function CollectionDetail(props: { name: string; collection: Region; detail: Region; active?: string; onActiveChange?: (id: string) => void; minWidths?: [number, number] }) {
-  return <Regions name={props.name} layout="collection-detail" regions={[props.collection, props.detail]} active={props.active} onActiveChange={props.onActiveChange} minWidths={props.minWidths} />;
+export function CollectionDetail(props: { name: string; collection: Region; detail: Region; active?: string; onActiveChange?: (id: string) => void; bounds?: [RegionBounds, RegionBounds] }) {
+  return <Regions name={props.name} layout="collection-detail" regions={[props.collection, props.detail]} active={props.active} onActiveChange={props.onActiveChange} bounds={props.bounds ?? [COLLECTION, RECORD]} />;
 }
 
-/** A record with its surroundings beside it (desk) or a tab away (narrow). */
-export function ContentContext(props: { name: string; content: Region; context: Region; active?: string; onActiveChange?: (id: string) => void }) {
-  return <Regions name={props.name} layout="content-context" regions={[props.content, props.context]} active={props.active} onActiveChange={props.onActiveChange} />;
+/** A record with its surroundings beside it, or a tab away. */
+export function ContentContext(props: { name: string; content: Region; context: Region; active?: string; onActiveChange?: (id: string) => void; bounds?: [RegionBounds, RegionBounds] }) {
+  return <Regions name={props.name} layout="content-context" regions={[props.content, props.context]} active={props.active} onActiveChange={props.onActiveChange} bounds={props.bounds ?? [RECORD, CONTEXT]} />;
 }
 
-/** Two pieces of work side by side (desk) or a tab apart (narrow). */
-export function ParallelWorkspace(props: { name: string; regions: [Region, Region]; active?: string; onActiveChange?: (id: string) => void; minWidths?: [number, number] }) {
-  return <Regions name={props.name} layout="parallel" regions={props.regions} active={props.active} onActiveChange={props.onActiveChange} minWidths={props.minWidths} />;
+/** Two pieces of work side by side, or a tab apart. */
+export function ParallelWorkspace(props: { name: string; regions: [Region, Region]; active?: string; onActiveChange?: (id: string) => void; bounds?: [RegionBounds, RegionBounds] }) {
+  return <Regions name={props.name} layout="parallel" regions={props.regions} active={props.active} onActiveChange={props.onActiveChange} bounds={props.bounds ?? [EDIT, PREVIEW]} />;
 }

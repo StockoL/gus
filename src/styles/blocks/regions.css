@@ -1,5 +1,7 @@
 /* BLOCK: REGIONS (src/ui/compositions/Compositions.tsx)
-   The focused composition, and the regions of the three multi-region compositions. */
+   The focused composition, and the regions of the three multi-region compositions.
+   How much room each region needs is stated once, in src/ui/compositions/bounds.ts;
+   the composition passes it here as custom properties (GUS_DESIGN §7). */
 
 .composition-focused {
   max-inline-size: var(--measure);
@@ -7,12 +9,20 @@
 
 .regions {
   display: grid;
-  gap: var(--space-s);
+  /* bounds.ts budgets 1.75 rem for this (REGION_GAP): --space-m is at most 1.69 rem. */
+  gap: var(--space-m);
   min-inline-size: 0;
 }
 
+/* Each region is a container, so what's inside it answers to the room it has, not the screen's. */
 .regions__region {
+  container: region / inline-size;
   min-inline-size: 0;
+}
+
+/* One at a time: a region alone grows only as far as it's useful (bounds.ts, `alone`). */
+.regions[data-wide='false'] > .regions__region {
+  max-inline-size: var(--region-alone, none);
 }
 
 .regions__region[hidden] {
@@ -42,22 +52,15 @@
   margin-inline-start: calc(-1 * var(--space-2xs));
 }
 
-/* Desk: side by side. */
+/* Side by side: each region from its comfortable width, then the extra space in proportion
+   to their maximums, which both reach together; past that, the space is left as margin. */
 .regions[data-wide='true'] {
-  grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr);
+  grid-template-columns: var(--regions-columns);
+  max-inline-size: var(--regions-max);
   align-items: start;
-  gap: var(--space-l);
 }
 
-.regions[data-wide='true'][data-layout='content-context'] {
-  grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
-}
-
-.regions[data-wide='true'][data-layout='parallel'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-/* Desk regions scroll on their own, so one stays put while the other moves. */
+/* Side by side, regions scroll on their own, so one stays put while the other moves. */
 .regions[data-wide='true'] > .regions__region {
   position: sticky;
   inset-block-start: var(--space-s);

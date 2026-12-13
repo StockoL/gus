@@ -1,6 +1,14 @@
 /* BLOCK: SHELL (src/ui/shell/AppShell.tsx)
-   Mobile: header with Settings, content, bottom navigation with Capture in the middle.
-   Desk (56.25em, 900 px at the default size): sidebar navigation, Settings at its foot.
+   The navigation takes only the room its purpose needs, chosen with the working
+   composition beside it in mind (GUS_DESIGN §7, W7a):
+   - below 56.25em (900 px at the default size): a bottom bar, in reach of the thumb;
+     the main area is too narrow for a second region, so a rail would only take from it;
+   - from 56.25em: a rail of icons with short labels, 5 rem;
+   - from 92em (1472 px): a sidebar with full labels, as wide as its labels need. It
+     appears only where the main area beside it still gives the Library list and record
+     their comfortable widths side by side (bounds.ts: 18 + 1.75 + 51.25 = 71 rem, plus
+     the main area's padding, 4.5 rem, plus the sidebar, about 10.4 rem, at 17 px a rem),
+     so widening the window never takes a composition apart.
    The shell is the height of the screen and only <main> scrolls, so the navigation never
    covers content or a focused control (WCAG 2.4.11), at any scroll position.
 
@@ -99,6 +107,11 @@
 
 .shell__main {
   grid-area: main;
+  /* Screens answer to the room the main area gives them (container queries), not the window's size. */
+  container: main / inline-size;
+  /* The scroll bar's room is kept whether or not the page scrolls, so a composition that
+     changes how it scrolls (one scroller or one per region) doesn't change its own width. */
+  scrollbar-gutter: stable;
   padding: var(--space-m) max(var(--space-s), var(--safe-right)) var(--space-xl) max(var(--space-s), var(--safe-left));
   min-inline-size: 0;
   min-block-size: 0;
@@ -233,10 +246,11 @@
   }
 }
 
-/* Desk: a sidebar. */
+/* From 56.25em: navigation beside the content (a rail, then a sidebar from 92em). */
 @media (min-width: 56.25em) {
   .shell {
-    grid-template-columns: 14rem minmax(0, 1fr);
+    /* As wide as its labels need, never more than 14 rem. */
+    grid-template-columns: fit-content(14rem) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
       'nav notice'
@@ -309,9 +323,9 @@
   }
 }
 
-/* Compact landscape (900-1200 px at the default text size): the sidebar becomes an icon rail
-   with short labels, so the working content gets the width (D124). */
-@media (min-width: 56.25em) and (max-width: 74.9999em) {
+/* 56.25em to 92em (900-1472 px at the default text size): an icon rail with short labels,
+   so the working composition gets the width (D124, W7a). */
+@media (min-width: 56.25em) and (max-width: 91.9999em) {
   .shell {
     grid-template-columns: 5rem minmax(0, 1fr);
   }

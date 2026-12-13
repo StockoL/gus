@@ -144,7 +144,7 @@ test.describe('Windows desk windows, with native scrollbars', () => {
       const room = await page.evaluate(() => {
         const record = document.querySelector<HTMLElement>('.record')!;
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-        return { content: record.clientWidth - parseFloat(getComputedStyle(record).paddingLeft) - parseFloat(getComputedStyle(record).paddingRight), needed: 34 * rem };
+        return { content: record.clientWidth - parseFloat(getComputedStyle(record).paddingLeft) - parseFloat(getComputedStyle(record).paddingRight), needed: 40.75 * rem }; // bounds.ts: RECIPE_SIDE_BY_SIDE
       });
       expect(await sideBySide(page), `${width} px: record ${Math.round(room.content)} px, needs ${room.needed} px`).toBe(room.content >= room.needed);
       await expectNoHorizontalOverflow(page, `${width} px`);
@@ -173,12 +173,16 @@ test.describe('compact tablets (D124; emulated, not device evidence)', () => {
     await expect.poll(() => sideBySide(page)).toBe(true);
     await expect(page.getByRole('button', { name: 'Back to library' })).toBeVisible();
 
-    // 1133×744 and the desk: list and record together, the recipe side by side.
-    for (const size of [{ width: 1133, height: 744 }, { width: 1400, height: 900 }]) {
-      await page.setViewportSize(size);
-      await expect(page.locator('.regions')).toHaveAttribute('data-wide', 'true');
-      await expect.poll(() => sideBySide(page), { message: `${size.width}×${size.height}` }).toBe(true);
-    }
+    // 1133×744: still a focused record rather than a list beside a cramped one (W7a: side by side
+    // needs both comfortable widths, 71 rem); the recipe side by side in the record.
+    await page.setViewportSize({ width: 1133, height: 744 });
+    await expect(page.locator('.regions')).toHaveAttribute('data-wide', 'false');
+    await expect.poll(() => sideBySide(page), { message: '1133×744' }).toBe(true);
+
+    // The desk: list and record together, the recipe side by side.
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await expect(page.locator('.regions')).toHaveAttribute('data-wide', 'true');
+    await expect.poll(() => sideBySide(page), { message: '1400×900' }).toBe(true);
 
     // Larger text folds and stacks sooner: at 960×600 and 150 % text the recipe stacks, with nothing cut off.
     await page.setViewportSize({ width: 960, height: 600 });

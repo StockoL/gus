@@ -53,8 +53,8 @@
   margin: 0;
 }
 
-/* At 320 px or large text, the list stacks. */
-@media (max-width: 24em) {
+/* In narrow space (a 320 px screen, or large text), the list stacks. */
+@container (max-width: 21rem) {
   .details-list {
     grid-template-columns: minmax(0, 1fr);
   }

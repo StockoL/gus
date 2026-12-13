@@ -1,0 +1,6 @@
+{
+  "derivedFrom": "mep-v14-showcase-synthetic.zip",
+  "madeBy": "tests/mep-fixtures/make-composition-fixture.ts",
+  "purpose": "W7a composition sweep: long culinary names, substantial methods, a list that scrolls",
+  "synthetic": true
+}

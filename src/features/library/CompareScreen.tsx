@@ -21,7 +21,8 @@ import { amountText, compare, type ComparedLine, type ComparisonBasis } from '..
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Icon } from '../../ui/primitives/Icon';
 import { Notice, PageHeading } from '../../ui/primitives/Page';
-import { useWide } from '../../ui/hooks/useWide';
+import { useRoomFor } from '../../ui/compositions/Compositions';
+import { RECIPE, REGION_GAP } from '../../ui/compositions/bounds';
 import { CUE_TEXT } from './words';
 
 const PROBLEM_TEXT: Record<string, string> = {
@@ -60,7 +61,9 @@ export function CompareScreen() {
   const location = useLocation();
   const q = location.query;
   const data = useLiveQuery(() => comparisonData(notebook, q.a ?? null, q.b ?? null), [q.a, q.b]);
-  const wide = useWide();
+  // Both methods side by side when each has a method's minimum line length (bounds.ts), measured on the space they share.
+  const [stepsEl, setStepsEl] = useState<HTMLDivElement | null>(null);
+  const wide = useRoomFor({ current: stepsEl }, stepsEl ? 2 * RECIPE.methodMin + REGION_GAP : null);
   const [method, setMethod] = useState<'a' | 'b'>('a');
   const go = (params: Record<string, string | null>) => {
     const next = { a: q.a ?? null, b: q.b ?? null, basis: q.basis ?? null, amount: q.amount ?? null, unit: q.unit ?? null, anchor: q.anchor ?? null, ...params };
@@ -207,7 +210,7 @@ export function CompareScreen() {
                 </button>
               </div>
             )}
-            <div class="compare-steps" data-wide={wide ? 'true' : 'false'}>
+            <div class="compare-steps" ref={setStepsEl} data-wide={wide ? 'true' : 'false'}>
               {(['a', 'b'] as const)
                 .filter((side) => wide || side === method)
                 .map((side) => (

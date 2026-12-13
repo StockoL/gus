@@ -353,7 +353,6 @@ function Editor({ view }: { view: EditorView }) {
         name="develop"
         active={active}
         onActiveChange={setActive}
-        minWidths={[30, 24]}
         regions={[
           { id: 'edit', label: 'Edit', content: editor },
           { id: 'preview', label: 'How it reads', content: preview },

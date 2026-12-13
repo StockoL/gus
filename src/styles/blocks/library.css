@@ -112,12 +112,6 @@
   opacity: 1;
 }
 
-/* Side by side (when the space allows both, Compositions.tsx): the list a little narrower. */
-.regions[data-wide='true'][data-layout='collection-detail'] {
-  grid-template-columns: minmax(15rem, 0.85fr) minmax(0, 2fr);
-  gap: var(--space-m);
-}
-
 /* ---------- The record ---------- */
 
 .record {
@@ -355,11 +349,16 @@
   gap: var(--space-l);
 }
 
-/* Ingredients and method side by side where the record is wide enough: 34 rem of the
-   record's own width, so larger text stacks them sooner (GUS_DESIGN §7). */
-@container record (min-width: 34rem) {
+/* Ingredients and method side by side where the record holds both at their minimum
+   (bounds.ts, RECIPE: ingredients 15 rem + gap 1.75 rem + method 24 rem = 40.75 rem of
+   the record's own width), so larger text stacks them sooner (GUS_DESIGN §7). Past the
+   minimums the method takes most of the extra space (18 : 45, the two maximums), so its
+   lines lengthen towards a comfortable measure while the ingredients stay close to
+   their quantities. */
+@container record (min-width: 40.75rem) {
   .recipe__body {
-    grid-template-columns: minmax(16rem, 6fr) minmax(0, 7fr);
+    grid-template-columns: minmax(15rem, 18fr) minmax(24rem, 45fr);
+    column-gap: var(--space-m);
     align-items: start;
   }
 
@@ -523,8 +522,8 @@
   border-block-end: 1px solid var(--color-border);
 }
 
-/* At 320 px or large text, quantities sit above their ingredient. */
-@media (max-width: 22em) {
+/* In a narrow record (a 320 px screen, or large text), quantities sit above their ingredient. */
+@container record (max-width: 19rem) {
   .recipe-line {
     grid-template-columns: minmax(0, 1fr);
   }
