@@ -230,6 +230,12 @@ pub(crate) fn kill_point(point: &str) {
 /// Test builds only: this process's peak working set in bytes (0 where not measured).
 #[cfg(feature = "test-hooks")]
 pub fn peak_memory() -> u64 {
+    memory_counters().0
+}
+
+/// Test builds only: (peak working set, private bytes now, peak private bytes), in bytes.
+#[cfg(feature = "test-hooks")]
+pub fn memory_counters() -> (u64, u64, u64) {
     #[cfg(windows)]
     {
         #[repr(C)]
@@ -252,10 +258,10 @@ pub fn peak_memory() -> u64 {
         }
         let mut c = Counters { cb: std::mem::size_of::<Counters>() as u32, ..Default::default() };
         unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
-        c.peak_working_set_size as u64
+        (c.peak_working_set_size as u64, c.pagefile_usage as u64, c.peak_pagefile_usage as u64)
     }
     #[cfg(not(windows))]
-    0
+    (0, 0, 0)
 }
 
 /// Ends this process at once: no destructors, no flushing, no clean-up. On

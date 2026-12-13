@@ -128,6 +128,10 @@ export class CliEngine implements Engine {
   async settleImport(): Promise<void> {
     await this.call('settleImport', {});
   }
+  /** Test builds only: the core's private bytes now and at their peak (0 where not measured). */
+  testPrivateMemory(): Promise<{ privateBytes: number; peakPrivateBytes: number }> {
+    return this.call('testPeakMemory', {});
+  }
   /** Test builds only: the core process's peak working set so far, in bytes (0 where not measured). */
   async testPeakMemory(): Promise<number> {
     return (await this.call<{ peakBytes: number }>('testPeakMemory', {})).peakBytes;

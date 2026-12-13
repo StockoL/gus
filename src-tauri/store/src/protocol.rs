@@ -165,7 +165,10 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
             Value::Null
         }
         #[cfg(feature = "test-hooks")]
-        Msg::TestPeakMemory => json!({ "peakBytes": crate::peak_memory() }),
+        Msg::TestPeakMemory => {
+            let (peak, private, peak_private) = crate::memory_counters();
+            json!({ "peakBytes": peak, "privateBytes": private, "peakPrivateBytes": peak_private })
+        }
         Msg::Installation => serde_json::to_value(store.installation()?).map_err(|e| StoreError::new("bad-data", e.to_string()))?,
     })
 }

@@ -14,7 +14,8 @@
  *   node scripts/mep-fixture-large.mjs F:\…\mep-structured.zip --structured
  *   $env:GUS_SCALE_FIXTURE='F:\…\mep-structured.zip'; $env:GUS_SCALE_REPORT='F:\…\scale.json'; npx vitest run tests/scale
  */
-import { statSync, writeFileSync } from 'node:fs';
+import { readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { importMepBackup } from '../../src/app/migration/importMepBackup';
 import { engine, setEngine, type Engine } from '../../src/data/store/engine';
@@ -32,6 +33,22 @@ describe.skipIf(!fixture)('the Mep import at scale (synthetic, on request)', () 
     const core = engine();
     const ops: Record<string, { calls: number; ms: number; sentKb: number; receivedKb: number }> = {};
     const stages: { state: string; at: number }[] = [];
+    /** Which operation raised the core's peak private bytes, and by how much (the core's own memory, by cause). */
+    const corePeakRise: Record<string, number> = {};
+    let corePeakSoFar = 0;
+    /** The core's private bytes straight after each operation, at their highest. */
+    const corePrivateAfter: Record<string, number> = {};
+    /** When the core's private bytes or the candidate's write-ahead log moved by 2 MB or more: after which operation, in which stage. */
+    const timeline: { s: number; stage: string; op: string; corePrivateMb: number; stagingWalMb: number }[] = [];
+    const stagingWal = () => {
+      const dir = (core as unknown as CliEngine).dir;
+      try {
+        const f = readdirSync(dir).find((n) => /^gus-staging-import-.*\.sqlite-wal$/.test(n));
+        return f ? MB(statSync(join(dir, f)).size) : 0;
+      } catch {
+        return 0;
+      }
+    };
     const size = (v: unknown) => {
       try {
         return JSON.stringify(v, (_k, x) => (x instanceof Uint8Array ? `[${x.length} bytes]` : x))?.length ?? 0;
@@ -55,6 +72,20 @@ describe.skipIf(!fixture)('the Mep import at scale (synthetic, on request)', () 
             entry.ms += performance.now() - t;
             entry.sentKb += size(args) / 1000;
             entry.receivedKb += size(result) / 1000;
+            if (prop !== 'testPeakMemory' && prop !== 'testPrivateMemory') {
+              const mem = await (target as unknown as CliEngine).testPrivateMemory();
+              corePrivateAfter[String(prop)] = Math.max(corePrivateAfter[String(prop)] ?? 0, mem.privateBytes);
+              const last = timeline[timeline.length - 1];
+              const wal = stagingWal();
+              if (!last || Math.abs(MB(mem.privateBytes) - last.corePrivateMb) >= 2 || Math.abs(wal - last.stagingWalMb) >= 2) {
+                timeline.push({ s: Math.round((performance.now() - started) / 100) / 10, stage: stages[stages.length - 1]?.state ?? 'reading', op: String(prop), corePrivateMb: MB(mem.privateBytes), stagingWalMb: wal });
+              }
+              const now = mem.peakPrivateBytes;
+              if (now > corePeakSoFar) {
+                if (corePeakSoFar) corePeakRise[String(prop)] = (corePeakRise[String(prop)] ?? 0) + now - corePeakSoFar;
+                corePeakSoFar = now;
+              }
+            }
             return result;
           };
         },
@@ -96,6 +127,9 @@ describe.skipIf(!fixture)('the Mep import at scale (synthetic, on request)', () 
           .sort(([, a], [, b]) => b.ms - a.ms)
           .map(([op, o]) => [op, { calls: o.calls, seconds: Math.round(o.ms / 100) / 10, sentMb: round(o.sentKb / 100) / 10, receivedMb: round(o.receivedKb / 100) / 10 }]),
       ),
+      timeline,
+      corePrivateAfterMbByOperation: Object.fromEntries(Object.entries(corePrivateAfter).sort(([, a], [, b]) => b - a).map(([op, b]) => [op, MB(b)])),
+      corePeakPrivateRiseMbByOperation: Object.fromEntries(Object.entries(corePeakRise).sort(([, a], [, b]) => b - a).map(([op, b]) => [op, Math.round(b / 100_000) / 10])),
       byStage: stages.map((x, i) => ({ until: x.state, seconds: Math.round((x.at - (i ? stages[i - 1]!.at : started)) / 100) / 10 })),
     };
     const report = {
@@ -113,6 +147,7 @@ describe.skipIf(!fixture)('the Mep import at scale (synthetic, on request)', () 
         peakArrayBuffersMb: MB(peak.arrayBuffers),
       },
       corePeakWorkingSetMb: MB(corePeak),
+      corePeakPrivateMb: MB((await (engine() as CliEngine).testPrivateMemory()).peakPrivateBytes),
       created: outcome.report.created,
       counts,
       temporaryLegacy: outcome.report.temporaryLegacy,
