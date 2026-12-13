@@ -793,6 +793,10 @@ impl Store {
         self.check_gate(name, c.writes.iter().map(|w| match w {
             WriteOp::Put { table, .. } | WriteOp::Delete { table, .. } | WriteOp::Clear { table } => table.as_str(),
         }))?;
+        if c.set_version.is_some() {
+            // Changing the storage version changes the notebook as the seal sees it: refused too.
+            self.check_gate(name, [""])?;
+        }
         let db = self.dbs.get_mut(name).ok_or_else(|| StoreError::new("not-open", format!("database \"{name}\" isn't open")))?;
         // A notebook waiting for its upgrade takes only the upgrading commit.
         match c.set_version {

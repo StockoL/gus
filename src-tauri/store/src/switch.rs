@@ -108,6 +108,8 @@ impl Store {
         if reason != "restore" {
             return Err(StoreError::new("bad-name", "unknown reason for replacing the notebook"));
         }
+        // Nothing replaces a notebook still waiting to be checked after an import (seal.rs).
+        self.check_gate(NOTEBOOK, [""])?;
         if !self.path(from).exists() {
             return Err(StoreError::new("not-found", format!("no staging database \"{from}\"")));
         }

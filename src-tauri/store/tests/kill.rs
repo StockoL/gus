@@ -497,6 +497,21 @@ fn after_a_sealed_switch_only_run_records_are_written_until_the_import_is_settle
     assert_eq!(err_code(&r[3]), "none", "the import's own run record is written");
     assert_eq!(r[4]["ok"]["seal"], seal, "a run record doesn't change the seal");
     assert_eq!(meta(&dir, "which").unwrap(), json!("imported"));
+    // Nor any exceptional operation that would change the notebook or its recovery information.
+    let copy = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).find(|n| n.starts_with("gus.before-import-") && n.ends_with(".sqlite")).unwrap();
+    let (r, _) = run(&dir, None, &[
+        open(),
+        json!({ "op": "commit", "name": "gus", "commit": { "setVersion": 2, "writes": [] } }),
+        json!({ "op": "open", "name": "gus-staging-restore", "decl": decl() }),
+        json!({ "op": "adopt", "from": "gus-staging-restore" }),
+        json!({ "op": "removeRecoveryCopy", "file": copy }),
+        json!({ "op": "seal", "name": "gus" }),
+    ]);
+    assert_eq!(err_code(&r[1]), "verifying", "a storage-version change");
+    assert_eq!(err_code(&r[3]), "verifying", "a restore switched in");
+    assert_eq!(err_code(&r[4]), "verifying", "the recovery copy removed");
+    assert!(dir.join(&copy).exists());
+    assert_eq!(r[5]["ok"]["seal"], seal, "the notebook in place is still the sealed candidate");
     let (r, _) = run(&dir, None, &[open(), json!({ "op": "settleImport" }), put_meta("which", json!("written after")), json!({ "op": "verifying" })]);
     assert_eq!(err_code(&r[2]), "none");
     assert_eq!(r[3]["ok"], json!(false));
