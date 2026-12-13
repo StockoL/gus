@@ -162,6 +162,12 @@ export interface Engine {
   mepKeepWhole(request: KeepWholeRequest): Promise<KeepWholePart>;
   /** Writes import-map records into staging from compact entries, ids made as uuidv5.ts makes them (F2-6 Option A). */
   mepImportMap(request: ImportMapRequest): Promise<{ written: number }>;
+  /**
+   * Up to `limit` rows of one table of a Mep scratch database after row `after`,
+   * each cut down to `fields` (a field the row lacks is left out; `len:<f>` is the
+   * length of the list in `f`, or null). Mechanical only (F2 W4 review B2).
+   */
+  mepProject(scratch: string, table: string, fields: readonly string[], after: number | null, limit: number): Promise<{ rows: { s: number; v: Record<string, unknown> }[] }>;
   /** Streams a file the chef chose into the content store; answers its hash and size (F2 W2.7). */
   addFile(path: string): Promise<{ hash: string; size: number }>;
   /** Bytes free on the notebook's disk, or null where the system doesn't say (F2 W2.6). */
@@ -279,6 +285,8 @@ export interface ReadMepExportRequest {
   mediaTable: string;
   mediaFileField: string;
   maxSchema: number;
+  /** Per table, the field each row must hold as text; the summary marks tables with a row that doesn't (`keyless`). */
+  keyFields?: Record<string, string>;
 }
 
 export interface MepExportSummary {
@@ -287,8 +295,12 @@ export interface MepExportSummary {
   schemaVersion: number;
   exportedAt: string | null;
   logicalHash: string;
-  /** Every table in the export, in file order: its row count, or -1 for a value that isn't a list. */
-  tables: { name: string; count: number }[];
+  /**
+   * Every table in the export, in file order: its row count, or -1 for a value
+   * that isn't a list; `keyless` when a row isn't an object with its key field
+   * (`keyFields`) as text.
+   */
+  tables: { name: string; count: number; keyless?: boolean }[];
   media: number;
   mediaBytes: number;
   dataBytes: number;

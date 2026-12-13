@@ -32,7 +32,7 @@ use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read};
@@ -70,6 +70,11 @@ pub struct MepReadRequest {
     pub media_file_field: String,
     /// The newest Mep schema this Gus reads.
     pub max_schema: u64,
+    /// Per table TypeScript checks, the field every row must hold as text (the
+    /// reference reader's key check, F2 W4 review B2). The core only says which
+    /// tables have a row without it; TypeScript refuses, in its own order and words.
+    #[serde(default)]
+    pub key_fields: HashMap<String, String>,
 }
 
 /// Rows written per SQLite transaction while streaming.
@@ -80,6 +85,9 @@ const BATCH: usize = 2_000;
 struct Sink<'a> {
     conn: &'a rusqlite::Connection,
     group_by: &'a HashMap<String, String>,
+    key_fields: &'a HashMap<String, String>,
+    /// Tables with a row that isn't an object holding its key field as text.
+    keyless: HashSet<String>,
     pending: usize,
     /// Per table: rows (or -1 for a whole value), in the order met.
     tables: Vec<(String, i64)>,
@@ -95,6 +103,13 @@ impl Sink<'_> {
     }
 
     fn put(&mut self, table: &str, seq: i64, row: Value) -> Result<()> {
+        if seq >= 0 {
+            if let Some(field) = self.key_fields.get(table) {
+                if row.as_object().and_then(|o| o.get(field)).and_then(Value::as_str).is_none() {
+                    self.keyless.insert(table.to_string());
+                }
+            }
+        }
         let group = self.group_by.get(table).and_then(|field| row.get(field)).and_then(Value::as_str).map(|v| format!("{table}:{v}"));
         let key = format!("{table}/{seq:010}");
         let entry = json!({ "k": key, "t": table, "s": seq, "g": group, "row": row });
@@ -474,9 +489,9 @@ impl Store {
         // 1. data.json, streamed row by row into the scratch database.
         let start = data_start(&mut f, data, len)?;
         let mut fields = BTreeMap::new();
-        let (tables, tables_object, data_bytes) = {
+        let (tables, tables_object, data_bytes, keyless) = {
             let conn = &db.conn;
-            let mut sink = Sink { conn, group_by: &req.group_by, pending: 0, tables: vec![], tables_object: false, error: None };
+            let mut sink = Sink { conn, group_by: &req.group_by, key_fields: &req.key_fields, keyless: HashSet::new(), pending: 0, tables: vec![], tables_object: false, error: None };
             sink.begin()?;
             let reader = Counting { inner: BufReader::with_capacity(256 * 1024, entry_reader(&mut f, data, start).map_err(|_| damaged_data())?), read: 0 };
             let mut de = serde_json::Deserializer::from_reader(reader);
@@ -502,7 +517,7 @@ impl Store {
                 return Err(if e.is_io() { problem("damaged", "The backup's data.json is damaged and can't be read.") } else { damaged_data() });
             }
             conn.execute_batch("commit")?;
-            (sink.tables, sink.tables_object, data.size)
+            (sink.tables, sink.tables_object, data.size, sink.keyless)
         };
         kill_point("mep:rows-written");
 
@@ -587,11 +602,49 @@ impl Store {
             "schemaVersion": fields.get("schemaVersion"),
             "exportedAt": fields.get("exportedAt").cloned().unwrap_or(Value::Null),
             "logicalHash": logical,
-            "tables": tables.iter().map(|(t, n)| json!({ "name": t, "count": n })).collect::<Vec<_>>(),
+            "tables": tables.iter().map(|(t, n)| if keyless.contains(t) { json!({ "name": t, "count": n, "keyless": true }) } else { json!({ "name": t, "count": n }) }).collect::<Vec<_>>(),
             "media": media_rows.len(),
             "mediaBytes": media_bytes,
             "dataBytes": data_bytes,
         }))
+    }
+
+    /// Up to `limit` rows of one table of a scratch database, after row `after`
+    /// (its place in the file), each cut down to the named fields: a field the
+    /// row lacks is left out (so "absent" and "null" stay apart), and `len:<f>`
+    /// gives the length of the list in `f`, or null if it isn't one. Mechanical
+    /// only: TypeScript asks for this only for tables no frozen row fix changes
+    /// for this export, and applies its own rules to what comes back (F2 W4 review B2).
+    pub fn mep_project(&self, scratch: &str, table: &str, fields: &[String], after: Option<i64>, limit: u32) -> Result<Vec<Value>> {
+        let db = self.db(scratch)?;
+        Self::table(db, ROWS)?;
+        let from = match after {
+            Some(s) => format!("{table}/{s:010}"),
+            None => format!("{table}/"),
+        };
+        let to = format!("{table}0");
+        let mut stmt = db.conn.prepare_cached(&format!("select json from \"t_{ROWS}\" where k > ?1 and k < ?2 order by k limit ?3"))?;
+        let rows = stmt.query_map(rusqlite::params![from, to, limit], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for text in rows {
+            let entry: Value = serde_json::from_str(&text?).map_err(|_| damaged_data())?;
+            let seq = entry.get("s").and_then(Value::as_i64).unwrap_or(-1);
+            if seq < 0 {
+                continue; // a table that isn't a list has no rows to project
+            }
+            let row = entry.get("row").and_then(Value::as_object);
+            let mut picked = serde_json::Map::new();
+            for f in fields {
+                if let Some(list) = f.strip_prefix("len:") {
+                    let n = row.and_then(|o| o.get(list)).and_then(Value::as_array).map(|a| json!(a.len())).unwrap_or(Value::Null);
+                    picked.insert(f.clone(), n);
+                } else if let Some(v) = row.and_then(|o| o.get(f)) {
+                    picked.insert(f.clone(), v.clone());
+                }
+            }
+            out.push(json!({ "s": seq, "v": picked }));
+        }
+        Ok(out)
     }
 
     fn mep_logical_hash(&self, into: &str, tables: &[(String, i64)], media: &mut [String]) -> Result<String> {

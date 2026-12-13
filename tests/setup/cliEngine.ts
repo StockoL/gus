@@ -156,6 +156,9 @@ export class CliEngine implements Engine {
   mepImportMap(request: ImportMapRequest): Promise<{ written: number }> {
     return this.call('mepImportMap', { request });
   }
+  mepProject(scratch: string, table: string, fields: readonly string[], after: number | null, limit: number): Promise<{ rows: { s: number; v: Record<string, unknown> }[] }> {
+    return this.call('mepProject', { scratch, table, fields, after, limit });
+  }
   addFile(path: string): Promise<{ hash: string; size: number }> {
     return this.call('addFile', { path });
   }

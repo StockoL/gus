@@ -57,6 +57,8 @@ pub enum Msg {
     RemoveRecoveryCopy { file: String },
     /// A Mep export, read into a scratch database (mep.rs, F2 W2).
     ReadMepExport { request: crate::mep::MepReadRequest },
+    /// Rows of one table of a Mep scratch database, cut down to the named fields (mep.rs, F2 W4 review B2).
+    MepProject { scratch: String, table: String, fields: Vec<String>, after: Option<i64>, limit: u32 },
     /// Keeps a piece of one Mep table whole as legacy records, with their import-map entries (mep_legacy.rs, F2-6).
     MepKeepWhole { request: crate::mep_legacy::KeepWholeRequest },
     /// Import-map records from compact entries (mep_legacy.rs, F2-6).
@@ -146,6 +148,7 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
             Value::Null
         }
         Msg::ReadMepExport { request } => store.read_mep_export(request)?,
+        Msg::MepProject { scratch, table, fields, after, limit } => json!({ "rows": store.mep_project(&scratch, &table, &fields, after, limit)? }),
         Msg::MepKeepWhole { request } => to_json(store.mep_keep_whole(request)?)?,
         Msg::MepImportMap { request } => json!({ "written": store.mep_import_map(request)? }),
         Msg::AddFile { path } => {
