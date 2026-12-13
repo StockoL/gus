@@ -120,7 +120,7 @@ Unchanged and still open at their agreed stages: install and isolation journeys 
 - **Rust**: 39 passed, 2 ignored (3 new kill tests; the put-back test now switches its import in with a seal).
 - **End-to-end** (the `3423c2e` test build, every project): 147 passed, 105 skipped (other platforms and measurements on request), **6 refused by design** (install and isolation: the kept session folder exists), **0 failed**. No worker terminated in this run; that doesn't resolve the earlier termination.
 
-Logs: `b1b2egression\` (`vitest.log`, `typecheck.log`, `rust.log`, `e2e-full-3423c2e.log`, `e2e-summary-3423c2e.json`).
+Logs: `b1b2\regression\` (`vitest.log`, `typecheck.log`, `rust.log`, `e2e-full-3423c2e.log`, `e2e-summary-3423c2e.json`).
 
 ## 8. Commits (since `04e1e15`)
 
