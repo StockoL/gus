@@ -314,3 +314,8 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **B1, verified once and bound**: the import seals its candidate (a digest of every stored row but the run records) before and after the one deep verification; the core seals it again at the switch and refuses a candidate that changed; a durable gate refuses ordinary writes to the switched-in notebook until the run ends, across restarts; after the switch the notebook must have the run's seal and its media are re-hashed, or it is put back. Start-up recovers imports before anything else writes. Runs without a seal get the full verification as before.
 - **B2**: the core checks every exported row's key while reading the file and cuts rows down to the fields the cross-table rules read, where no frozen row fix changes the table. Refusals, their order and words, row fixes and rules stay in TypeScript.
 - **F2-6**: structured import without instrumentation 461 → 444 MB peak (limit 426), 197 s; the 1 GB media journeys 264 and 269. The remaining excess is the core's per-piece buffer for tables kept whole; options in `reports/F2-CHECKPOINT-W4-SUPPLEMENT-2.md`. No new dependency.
+
+## F2 W4 supplementary review 2: kept-whole rows one at a time (13 Dec 2026)
+
+- **Option 2**: the core writes each kept-whole row's legacy and import-map records straight into the piece's single transaction as it reads the row, instead of holding the piece; still one synced commit a piece, all or nothing, same records and ids. The core's highest memory while keeping tables whole 43 → 21 MB.
+- **F2-6 met, narrowly**: structured import without instrumentation 425, 420, 420 MB in three runs (limit 426), 196 to 204 s; 1 GB media journeys 263 and 270. Report: `reports/F2-CHECKPOINT-W4-SUPPLEMENT-3.md`. No new dependency.
