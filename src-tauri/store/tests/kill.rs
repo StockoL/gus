@@ -531,3 +531,83 @@ fn a_sealed_switch_killed_at_any_point_leaves_one_notebook_whole_and_the_gate_st
         assert_eq!(integrity(&dir, "gus"), "ok", "{point}");
     }
 }
+
+// ─── Kept-whole rows written one at a time (F2 W4 review 2, option 2) ───
+
+fn keep_whole_setup(dir: &Path) -> Vec<Value> {
+    let scratch_decl = json!({ "version": 1, "tables": [ { "name": "mepRows", "key": "k" } ] });
+    let staging_decl = json!({ "version": 1, "tables": [ { "name": "meta", "key": "key" }, { "name": "legacyRecords", "key": "id", "record": true }, { "name": "importMap", "key": "id", "record": true } ] });
+    // Rows with awkward content: nested lists and objects, non-ASCII text, numbers, nulls, a large field.
+    let rows: Vec<Value> = (0..7)
+        .map(|i| json!({ "id": format!("n{i}"), "text": format!("prép {i} ✓ \"quoted\"\n{}", "x".repeat(i * 3000)), "workplace": i % 2 == 0, "nested": { "a": [1, 2.5, { "b": null }], "c": "é" }, "kitchenId": "k1" }))
+        .collect();
+    let mut messages = vec![json!({ "op": "open", "name": "gus-staging-mep-k", "decl": scratch_decl }), json!({ "op": "open", "name": "gus-staging-import-k", "decl": staging_decl })];
+    for (i, r) in rows.iter().enumerate() {
+        messages.push(json!({ "op": "commit", "name": "gus-staging-mep-k", "commit": { "writes": [ { "op": "put", "table": "mepRows", "json": { "k": format!("notes/{i:010}"), "t": "notes", "s": i, "g": null, "row": r } } ] } }));
+    }
+    messages.push(json!({ "op": "commit", "name": "gus-staging-import-k", "commit": { "writes": [
+        { "op": "put", "table": "meta", "json": { "key": "device", "value": { "deviceId": "d1", "counter": 10 } } },
+        { "op": "put", "table": "meta", "json": { "key": "notebook", "value": { "notebookId": "nb", "epoch": "e1" } } },
+    ] } }));
+    let (_, killed) = run(dir, None, &messages);
+    assert!(!killed);
+    rows
+}
+
+fn keep_whole_messages() -> Vec<Value> {
+    vec![
+        json!({ "op": "open", "name": "gus-staging-mep-k", "decl": { "version": 1, "tables": [ { "name": "mepRows", "key": "k" } ] } }),
+        json!({ "op": "open", "name": "gus-staging-import-k", "decl": { "version": 1, "tables": [ { "name": "meta", "key": "key" }, { "name": "legacyRecords", "key": "id", "record": true }, { "name": "importMap", "key": "id", "record": true } ] } }),
+        json!({ "op": "mepKeepWhole", "request": {
+            "scratch": "gus-staging-mep-k", "staging": "gus-staging-import-k", "runId": "run-1",
+            "namespace": "c6f4e2a8-3b1d-4c55-9f0e-7a2d8b6e1c94", "mappedKind": { "kitchens": "kitchens" }, "noKitchen": "none",
+            "table": { "table": "notes", "reason": "no-equivalent", "plannedFor": { "otherwise": "F3" },
+                       "mark": { "field": "workplace", "whenTrue": "workplace", "whenFalse": "personal", "otherwise": "unknown", "whenAbsent": "unknown" },
+                       "links": [ { "field": "kitchenId", "target": "kitchens" } ] },
+            "limit": 2000 } }),
+    ]
+}
+
+fn staging_state(dir: &Path) -> (Vec<Value>, i64, u64) {
+    let mut s = Store::new(dir).unwrap();
+    s.open("gus-staging-import-k", serde_json::from_value(json!({ "version": 1, "tables": [ { "name": "meta", "key": "key" }, { "name": "legacyRecords", "key": "id", "record": true }, { "name": "importMap", "key": "id", "record": true } ] })).unwrap()).unwrap();
+    let legacy = s.all("gus-staging-import-k", "legacyRecords").unwrap().rows.into_iter().map(|r| r.json).collect();
+    let (maps, _) = s.count("gus-staging-import-k", "importMap").unwrap();
+    let counter = s.get("gus-staging-import-k", "meta", "device").unwrap().unwrap().json["value"]["counter"].as_u64().unwrap();
+    (legacy, maps, counter)
+}
+
+#[test]
+fn kept_whole_rows_written_one_at_a_time_are_one_transaction_a_piece_and_preserved_exactly() {
+    // Ended part-way through a piece's rows, or after them and before the commit: none of the piece is there.
+    for (point, count) in [("keep-whole:row", "3"), ("commit:written", "1")] {
+        let dir = temp("keep-whole-kill");
+        keep_whole_setup(&dir);
+        let (_, killed) = run_with(&dir, &[("GUS_KILL_AT", point), ("GUS_KILL_COUNT", count)], &keep_whole_messages());
+        assert!(killed, "{point}");
+        let (legacy, maps, counter) = staging_state(&dir);
+        assert_eq!((legacy.len(), maps, counter), (0, 0, 10), "{point}: nothing of the piece, the device as it was");
+        assert_eq!(integrity(&dir, "gus-staging-import-k"), "ok", "{point}");
+    }
+    // Uninterrupted: every row kept exactly as it was in the file, with its map entry and a dot each.
+    let dir = temp("keep-whole");
+    let rows = keep_whole_setup(&dir);
+    let (replies, killed) = run(&dir, None, &keep_whole_messages());
+    assert!(!killed);
+    assert_eq!(replies[2]["ok"]["rows"], json!(7));
+    assert_eq!(replies[2]["ok"]["next"], Value::Null);
+    let (legacy, maps, counter) = staging_state(&dir);
+    assert_eq!((legacy.len(), maps, counter), (7, 7, 24), "two dots a row");
+    for r in &rows {
+        let kept = legacy.iter().find(|l| l["sourceId"] == r["id"]).unwrap();
+        assert_eq!(&kept["data"], r, "the row exactly as it was");
+        assert_eq!(kept["links"][0]["resolution"], json!("not in the backup"));
+    }
+    // Deterministic: the same piece again gives the same ids.
+    let ids: Vec<Value> = legacy.iter().map(|l| l["id"].clone()).collect();
+    let dir2 = temp("keep-whole-again");
+    keep_whole_setup(&dir2);
+    run(&dir2, None, &keep_whole_messages());
+    let (again, _, _) = staging_state(&dir2);
+    assert_eq!(again.iter().map(|l| l["id"].clone()).collect::<Vec<_>>(), ids);
+}

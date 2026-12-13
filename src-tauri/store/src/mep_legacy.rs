@@ -18,7 +18,9 @@
 //! counter moves on in the same commit), `createdAt`/`updatedAt` now. Each
 //! batch is one commit, with the device row's revision as its precondition.
 //! Work comes in bounded pieces (`limit` rows a call), so no call holds a
-//! table and none runs for long.
+//! table and none runs for long. A kept-whole piece is written row by row into
+//! its one transaction (`Store::begin_streamed`), so not even the piece is held
+//! (F2 W4 review 2): still one synced commit a piece, all or nothing.
 
 use crate::{Commit, Result, Store, StoreError, WriteOp};
 use serde::{Deserialize, Serialize};
@@ -315,27 +317,22 @@ impl Store {
     /// Keeps up to `limit` rows of one table whole as legacy records, with their import-map entries (F2-6 Option A).
     pub fn mep_keep_whole(&mut self, req: KeepWholeRequest) -> Result<Part> {
         let plan = &req.table;
-        let prefix = format!("{}/", plan.table);
-        let page = self.page(&req.scratch, "mepRows", Some(req.after.as_deref().unwrap_or(&prefix)), req.limit.clamp(1, 5000))?;
-        let rows: Vec<(String, Value)> = page.rows.into_iter().take_while(|r| r.key.starts_with(&prefix)).map(|r| (r.key, r.json.get("row").cloned().unwrap_or(Value::Null))).collect();
-        let mut part = Part { next: if rows.len() as u32 == req.limit.clamp(1, 5000) { rows.last().map(|(k, _)| k.clone()) } else { None }, ..Default::default() };
+        let limit = req.limit.clamp(1, 5000);
+        let mut part = Part::default();
 
         // The referenced tables' ids, to resolve each reference as map.ts → resolve does.
         let mut targets: Vec<String> = plan.links.iter().map(|l| l.target.clone()).collect();
         if let Some(list) = &plan.list_links {
             targets.extend(list.kinds.values().cloned());
         }
-        let mut known: HashMap<String, HashSet<String>> = HashMap::new();
-        for t in targets {
-            if !known.contains_key(&t) {
-                let ids = self.mep_ids_of(&req.scratch, &t)?.clone();
-                known.insert(t, ids);
-            }
+        for t in &targets {
+            self.mep_ids_of(&req.scratch, t)?;
         }
+        let known = |t: &str| self.mep_ids.get(&(req.scratch.clone(), t.to_string()));
         let resolve = |field: &str, mep_table: &str, mep_id: &str| -> Result<Value> {
             let (to, resolution) = if mep_table == "kitchens" && mep_id == req.no_kitchen {
                 (Value::Null, "no kitchen")
-            } else if !known.get(mep_table).is_some_and(|ids| ids.contains(mep_id)) {
+            } else if !known(mep_table).is_some_and(|ids| ids.contains(mep_id)) {
                 (Value::Null, "not in the backup")
             } else if let Some(kind) = req.mapped_kind.get(mep_table) {
                 (json!({ "kind": kind, "id": mep_id }), "record")
@@ -345,11 +342,30 @@ impl Store {
             Ok(json!({ "field": field, "mepTable": mep_table, "mepId": mep_id, "to": to, "resolution": resolution }))
         };
 
+        // F2 W4 review 2, option 2: each row is read from the scratch database,
+        // made into its legacy and import-map records and written into the open
+        // staging transaction, one at a time; nothing holds the piece. The piece
+        // is still one transaction and one synced commit, as before.
         let mut stamper = Stamper::read(self, &req.staging)?;
-        let mut writes = Vec::with_capacity(rows.len() * 2);
+        let Some(mut out) = self.begin_streamed(&req.staging, &[("meta".into(), "device".into(), stamper.device_rev)])? else {
+            return Err(StoreError::new("stale", "staging's device identity changed while the import was writing"));
+        };
+        let scratch = self.db(&req.scratch)?;
+        Self::table(scratch, "mepRows")?;
+        let from = req.after.clone().unwrap_or_else(|| format!("{}/", plan.table));
+        let mut read = scratch.conn.prepare_cached("select k, json from \"t_mepRows\" where k > ?1 and k < ?2 order by k limit ?3")?;
+        let mut cursor = read.query(rusqlite::params![from, format!("{}0", plan.table), limit])?;
+        let mut last: Option<String> = None;
         let mut marks: BTreeMap<(String, String), MarkCount> = BTreeMap::new();
         let mut media: BTreeMap<(String, String, String), Value> = BTreeMap::new();
-        for (_, row) in rows {
+        while let Some(r) = cursor.next()? {
+            let key: String = r.get(0)?;
+            let text: String = r.get(1)?;
+            let mut entry: Value = serde_json::from_str(&text).map_err(|e| StoreError::new("damaged", format!("row {key}: {e}")))?;
+            drop(text);
+            let row = entry.get_mut("row").map(Value::take).unwrap_or(Value::Null);
+            drop(entry);
+            last = Some(key);
             let obj = row.as_object().ok_or_else(|| StoreError::new("bad-data", format!("a {} row isn't an object", plan.table)))?;
             let source_id = obj.get("id").and_then(Value::as_str).ok_or_else(|| StoreError::new("bad-data", format!("a {} row has no text id", plan.table)))?.to_string();
             for name in obj.keys() {
@@ -424,13 +440,23 @@ impl Store {
             o.insert("state".into(), json!("unreviewed"));
             o.insert("resolution".into(), json!(""));
             o.insert("importRunId".into(), json!(req.run_id));
-            o.insert("data".into(), row.clone());
-            writes.push(WriteOp::Put { table: "legacyRecords".into(), json: stamper.stamp(o) });
+            o.insert("data".into(), row); // the row exactly as in the file, moved, not copied
+            out.put("legacyRecords", &stamper.stamp(o))?;
             let entry: MapEntry = (plan.table.clone(), source_id, "legacyRecords".into(), legacy_id, None);
-            writes.push(WriteOp::Put { table: "importMap".into(), json: map_row(&mut stamper, &req.namespace, &req.run_id, &entry)? });
+            out.put("importMap", &map_row(&mut stamper, &req.namespace, &req.run_id, &entry)?)?;
             part.rows += 1;
+            crate::kill_point("keep-whole:row");
         }
-        stamper.commit(self, &req.staging, writes)?;
+        drop(cursor);
+        drop(read);
+        if part.rows > 0 {
+            // The device's counter moves on in the same transaction, as Stamper::commit does.
+            let mut device = stamper.device.clone();
+            device["counter"] = json!(stamper.counter);
+            out.put("meta", &json!({ "key": "device", "value": device }))?;
+            stamper.device_rev = out.finish()?;
+        }
+        part.next = if part.rows == u64::from(limit) { last } else { None };
         part.marks = marks.into_values().collect();
         part.media = media.into_iter().map(|((media_id, _, gus), mep)| MediaMark { media_id, mep, gus }).collect();
         Ok(part)

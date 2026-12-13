@@ -148,6 +148,41 @@ pub enum WriteOp {
     Clear { table: String },
 }
 
+/// A commit written row by row (`Store::begin_streamed`).
+pub(crate) struct StreamedCommit<'a> {
+    db: &'a Db,
+    tx: rusqlite::Transaction<'a>,
+    seq: i64,
+    touched: Vec<String>,
+}
+
+impl StreamedCommit<'_> {
+    /// Checks one row as `commit` does and writes it into the open transaction.
+    pub(crate) fn put(&mut self, table: &str, json: &Value) -> Result<()> {
+        let t = Store::table(self.db, table)?;
+        let key = Store::check_row(t, json)?;
+        self.tx.prepare_cached(&format!("insert into \"t_{table}\"(k, rev, json) values(?1, ?2, ?3) on conflict(k) do update set rev = ?2, json = ?3"))?.execute(params![key, self.seq, json.to_string()])?;
+        if !self.touched.iter().any(|x| x == table) {
+            self.touched.push(table.to_string());
+        }
+        Ok(())
+    }
+
+    /// Records the revisions and the sequence and commits: the batch becomes durable at once. Answers the sequence.
+    pub(crate) fn finish(self) -> Result<i64> {
+        if !self.touched.is_empty() {
+            for t in &self.touched {
+                self.tx.execute("insert into _revs(tbl, rev) values(?1, ?2) on conflict(tbl) do update set rev = ?2", params![t, self.seq])?;
+            }
+            self.tx.execute("update _gus set v = ?1 where k = 'seq'", [self.seq])?;
+        }
+        kill_point("commit:written");
+        self.tx.commit()?;
+        kill_point("commit:committed");
+        Ok(self.seq)
+    }
+}
+
 /// A batch of writes and the assumptions behind it (qualification 1).
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct Commit {
@@ -845,6 +880,33 @@ impl Store {
             db.on_disk = v;
         }
         Ok(CommitResult::Ok { seq, tables: touched })
+    }
+
+    /// A commit whose rows are written as they are made, for a large batch
+    /// the core builds itself (mep_legacy.rs → mep_keep_whole), so the batch
+    /// is never held whole. Otherwise exactly `commit`: one IMMEDIATE
+    /// transaction (one synced write, as before), the same gate, upgrade and
+    /// row checks, the same preconditions, revisions and sequence; any error,
+    /// or dropping it unfinished, rolls the whole batch back. `None`: a
+    /// precondition no longer holds and nothing was written.
+    pub(crate) fn begin_streamed<'a>(&'a self, name: &str, expect_rows: &[(String, String, i64)]) -> Result<Option<StreamedCommit<'a>>> {
+        let db = self.db(name)?;
+        self.check_gate(name, [""])?; // as for any write; only the notebook can be gated
+        if db.on_disk < db.decl.version {
+            return Err(StoreError::new("upgrade-pending", "The notebook must be upgraded before anything else is written."));
+        }
+        let tx = rusqlite::Transaction::new_unchecked(&db.conn, TransactionBehavior::Immediate)?;
+        for (table, key, rev) in expect_rows {
+            if !db.tables.contains_key(table) {
+                return Err(StoreError::new("no-table", format!("no table \"{table}\"")));
+            }
+            let now: i64 = tx.query_row(&format!("select rev from \"t_{table}\" where k = ?1"), [key], |r| r.get(0)).optional()?.unwrap_or(0);
+            if now != *rev {
+                return Ok(None);
+            }
+        }
+        let seq: i64 = tx.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?;
+        Ok(Some(StreamedCommit { db, tx, seq: seq + 1, touched: vec![] }))
     }
 
     // ─── Upgrades (qualification 5) ─────────────────────────────────────
