@@ -104,6 +104,22 @@ pub struct TableDecl {
     /// Rows are records (RecordBase): the identity fields are checked on every write.
     #[serde(default)]
     pub record: bool,
+    /// Text fields kept in a full-text index beside the table (W6): each a
+    /// top-level string field, written as words separated by spaces. The index
+    /// is kept in step with the rows in every commit and is never authoritative:
+    /// it is rebuilt from the rows whenever it doesn't match them. What the
+    /// words are, and what a match means, is decided by the caller.
+    #[serde(default)]
+    pub text: Vec<String>,
+}
+
+/// Rows found by `text_search`, best first, with how many match in all.
+#[derive(Debug, Clone, Serialize)]
+pub struct TextHits {
+    pub rows: Vec<Row>,
+    pub total: i64,
+    /// The table's revision when read.
+    pub rev: i64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -401,6 +417,111 @@ impl Store {
         db.tables.get(table).ok_or_else(|| StoreError::new("no-table", format!("no table \"{table}\"")))
     }
 
+    // ─── Full-text indexes (W6) ─────────────────────────────────────────
+    //
+    // `x_<table>` is an FTS5 index holding only the words (contentless), one
+    // entry per row; `xk_<table>` maps each row's key to its entry. Both are
+    // derived from the rows: written in the same transaction as them, never
+    // backed up, and rebuilt from them on opening whenever they don't match.
+
+    /// The words of a row's text fields: a string as it is, a list of strings joined, anything else none.
+    fn text_values(t: &TableDecl, json: &Value) -> Vec<String> {
+        t.text
+            .iter()
+            .map(|f| match json.get(f) {
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "),
+                _ => String::new(),
+            })
+            .collect()
+    }
+
+    fn open_text_index(conn: &Connection, t: &TableDecl) -> Result<()> {
+        let name = &t.name;
+        // A build that declares other text fields than the index has: made again.
+        let cols: Vec<String> = {
+            let mut st = conn.prepare(&format!("select name from pragma_table_info('x_{name}')"))?;
+            let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        if !cols.is_empty() && cols != t.text {
+            conn.execute_batch(&format!("drop table \"x_{name}\"; drop table if exists \"xk_{name}\";"))?;
+        }
+        conn.execute_batch(&format!(
+            "create virtual table if not exists \"x_{name}\" using fts5({}, content='', contentless_delete=1, prefix='1 2 3', tokenize='unicode61');
+             create table if not exists \"xk_{name}\"(k text primary key, r integer not null) without rowid;",
+            t.text.join(", ")
+        ))?;
+        let rows: i64 = conn.query_row(&format!("select count(*) from \"t_{name}\""), [], |r| r.get(0))?;
+        let entries: i64 = conn.query_row(&format!("select count(*) from \"xk_{name}\""), [], |r| r.get(0))?;
+        let missing: i64 = conn.query_row(&format!("select count(*) from \"t_{name}\" t where not exists (select 1 from \"xk_{name}\" m where m.k = t.k)"), [], |r| r.get(0))?;
+        if rows != entries || missing > 0 {
+            let tx = conn.unchecked_transaction()?;
+            tx.execute(&format!("insert into \"x_{name}\"(\"x_{name}\") values('delete-all')"), [])?;
+            tx.execute(&format!("delete from \"xk_{name}\""), [])?;
+            let mut st = tx.prepare(&format!("select k, json from \"t_{name}\" order by k"))?;
+            let all = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
+            drop(st);
+            for (k, text) in all {
+                let json: Value = serde_json::from_str(&text).map_err(|e| StoreError::new("damaged", format!("row {k}: {e}")))?;
+                Self::text_put(&tx, t, &k, &Self::text_values(t, &json))?;
+            }
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
+    fn text_delete(conn: &Connection, table: &str, key: &str) -> Result<()> {
+        let r: Option<i64> = conn.query_row(&format!("select r from \"xk_{table}\" where k = ?1"), [key], |r| r.get(0)).optional()?;
+        if let Some(r) = r {
+            conn.execute(&format!("delete from \"x_{table}\" where rowid = ?1"), [r])?;
+            conn.execute(&format!("delete from \"xk_{table}\" where k = ?1"), [key])?;
+        }
+        Ok(())
+    }
+
+    fn text_put(conn: &Connection, t: &TableDecl, key: &str, values: &[String]) -> Result<()> {
+        Self::text_delete(conn, &t.name, key)?;
+        let marks = vec!["?"; values.len()].join(", ");
+        conn.execute(&format!("insert into \"x_{}\"({}) values({marks})", t.name, t.text.join(", ")), params_from_iter(values.iter()))?;
+        let r = conn.last_insert_rowid();
+        conn.execute(&format!("insert into \"xk_{}\"(k, r) values(?1, ?2)", t.name), params![key, r])?;
+        Ok(())
+    }
+
+    /// The rows whose text fields match `query` (FTS5's query syntax, made by
+    /// the caller), best first by BM25 with one weight per text field (or
+    /// equal weights), then in index order; at most `limit`, with the number
+    /// that match in all.
+    pub fn text_search(&self, name: &str, table: &str, query: &str, weights: &[f64], limit: u32) -> Result<TextHits> {
+        let db = self.db(name)?;
+        let t = Self::table(db, table)?;
+        if t.text.is_empty() {
+            return Err(StoreError::new("bad-request", format!("\"{table}\" has no text index")));
+        }
+        if query.trim().is_empty() {
+            return Err(StoreError::new("bad-request", "text_search needs something to look for"));
+        }
+        if !(weights.is_empty() || weights.len() == t.text.len()) || weights.iter().any(|w| !w.is_finite()) {
+            return Err(StoreError::new("bad-request", "one finite weight per text field"));
+        }
+        let rank = if weights.is_empty() { String::new() } else { format!(", {}", weights.iter().map(|w| format!("{w:?}")).collect::<Vec<_>>().join(", ")) };
+        let bad = |e: rusqlite::Error| StoreError::new("bad-query", e.to_string());
+        let tx = db.conn.unchecked_transaction()?;
+        let total: i64 = tx.query_row(&format!("select count(*) from \"x_{table}\" where \"x_{table}\" match ?1"), [query], |r| r.get(0)).map_err(bad)?;
+        let rows = Self::rows(
+            &tx,
+            &format!(
+                "select t.k, t.rev, t.json from (select rowid as r, bm25(\"x_{table}\"{rank}) as score from \"x_{table}\" where \"x_{table}\" match ?1 order by score, rowid limit ?2) h
+                 join \"xk_{table}\" m on m.r = h.r join \"t_{table}\" t on t.k = m.k order by h.score, h.r"
+            ),
+            vec![SqlValue::Text(query.to_string()), SqlValue::Integer(limit.clamp(1, 10_000) as i64)],
+        )?;
+        let rev = Self::table_rev(&tx, table)?;
+        tx.commit()?;
+        Ok(TextHits { rows, total, rev })
+    }
+
     /// Opens (or creates) a database for the declared schema. A database written
     /// by a newer schema is refused here, having read only its version (D136).
     pub fn open(&mut self, name: &str, decl: Decl) -> Result<OpenInfo> {
@@ -411,6 +532,9 @@ impl Store {
             }
             for i in &t.indexes {
                 index_fields(i)?;
+            }
+            if !t.text.iter().all(|f| valid_ident(f)) {
+                return Err(StoreError::new("bad-table", format!("text fields of \"{}\"", t.name)));
             }
         }
         self.dbs.remove(name);
@@ -439,6 +563,9 @@ impl Store {
                 let iname = format!("i_{}_{}", t.name, fields.join("_"));
                 let cols: Vec<String> = fields.iter().map(|f| extract(f)).collect();
                 conn.execute_batch(&format!("create index if not exists \"{iname}\" on \"t_{}\"({});", t.name, cols.join(", ")))?;
+            }
+            if !t.text.is_empty() {
+                Self::open_text_index(&conn, t)?;
             }
         }
         let on_disk = if found == 0 {
@@ -803,15 +930,16 @@ impl Store {
                 WriteOp::Put { table, json } => {
                     let t = Self::table(db, table)?;
                     let key = Self::check_row(t, json)?;
-                    prepared.push((table.clone(), Some((key, json.to_string())), false));
+                    let text = if t.text.is_empty() { None } else { Some(Self::text_values(t, json)) };
+                    prepared.push((table.clone(), Some((key, json.to_string())), false, text));
                 }
                 WriteOp::Delete { table, key } => {
                     Self::table(db, table)?;
-                    prepared.push((table.clone(), Some((key.clone(), String::new())), true));
+                    prepared.push((table.clone(), Some((key.clone(), String::new())), true, None));
                 }
                 WriteOp::Clear { table } => {
                     Self::table(db, table)?;
-                    prepared.push((table.clone(), None, true));
+                    prepared.push((table.clone(), None, true, None));
                 }
                 WriteOp::Drop { table } => {
                     if c.set_version.is_none() {
@@ -846,16 +974,27 @@ impl Store {
         let seq: i64 = tx.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?;
         let seq = seq + 1;
         let mut touched: Vec<String> = vec![];
-        for (table, item, delete) in &prepared {
+        for (table, item, delete, words) in &prepared {
+            let indexed = db.tables.get(table).filter(|t| !t.text.is_empty());
             match (item, delete) {
                 (Some((key, text)), false) => {
                     tx.execute(&format!("insert into \"t_{table}\"(k, rev, json) values(?1, ?2, ?3) on conflict(k) do update set rev = ?2, json = ?3"), params![key, seq, text])?;
+                    if let (Some(t), Some(words)) = (indexed, words) {
+                        Self::text_put(&tx, t, key, words)?;
+                    }
                 }
                 (Some((key, _)), true) => {
                     tx.execute(&format!("delete from \"t_{table}\" where k = ?1"), [key])?;
+                    if indexed.is_some() {
+                        Self::text_delete(&tx, table, key)?;
+                    }
                 }
                 (None, _) => {
                     tx.execute(&format!("delete from \"t_{table}\""), [])?;
+                    if indexed.is_some() {
+                        tx.execute(&format!("insert into \"x_{table}\"(\"x_{table}\") values('delete-all')"), [])?;
+                        tx.execute(&format!("delete from \"xk_{table}\""), [])?;
+                    }
                 }
             }
             if !touched.contains(table) {
@@ -865,6 +1004,8 @@ impl Store {
         // Retired tables go in the same transaction as the upgrade that retires them.
         for table in &retired {
             tx.execute(&format!("drop table if exists \"t_{table}\""), [])?;
+            tx.execute(&format!("drop table if exists \"x_{table}\""), [])?;
+            tx.execute(&format!("drop table if exists \"xk_{table}\""), [])?;
             tx.execute("delete from _revs where tbl = ?1", [table])?;
         }
         if !touched.is_empty() || c.set_version.is_some() {

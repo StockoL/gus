@@ -295,3 +295,58 @@ fn page_fields_keeps_absent_fields_absent_and_nulls_null() {
     assert_eq!(s.page_fields("gus-t", "meta", &fields, Some("a"), 10).unwrap().rows.len(), 1, "after a key");
     assert!(s.page_fields("gus-t", "meta", &["a\"b".to_string()], None, 10).is_err(), "plain field names only");
 }
+
+fn text_decl(text: &[&str]) -> Decl {
+    serde_json::from_value(json!({ "version": 1, "tables": [{ "name": "entries", "key": "id", "text": text }] })).unwrap()
+}
+
+#[test]
+fn a_text_index_follows_every_commit_and_finds_rows_best_first() {
+    let dir = temp();
+    let mut s = Store::new(&dir).unwrap();
+    s.open("gus-t", text_decl(&["names", "content"])).unwrap();
+    s.commit("gus-t", commit(vec![
+        put("entries", json!({ "id": "a", "names": "shallot", "content": "sweat the onion" })),
+        put("entries", json!({ "id": "b", "names": "onion", "content": "slice the shallot shallot" })),
+        put("entries", json!({ "id": "c", "names": "garlic", "content": ["crush", "the", "clove"] })),
+    ])).unwrap();
+    let keys = |h: TextHits| h.rows.into_iter().map(|x| x.key).collect::<Vec<_>>();
+    let hits = s.text_search("gus-t", "entries", "shallot", &[10.0, 1.0], 10).unwrap();
+    assert_eq!(hits.total, 2);
+    assert_eq!(keys(hits), ["a", "b"], "the weighted field first");
+    assert_eq!(keys(s.text_search("gus-t", "entries", "{content} : shallot", &[], 10).unwrap()), ["b"], "a column filter");
+    assert_eq!(keys(s.text_search("gus-t", "entries", "\"sh\"*", &[], 10).unwrap()).len(), 2, "a prefix");
+    assert_eq!(keys(s.text_search("gus-t", "entries", "clove", &[], 10).unwrap()), ["c"], "a list of strings");
+    let one = s.text_search("gus-t", "entries", "shallot", &[], 1).unwrap();
+    assert_eq!((one.rows.len(), one.total), (1, 2), "at most the limit, with the total");
+
+    // Changed, deleted, cleared: the index says what the rows say.
+    s.commit("gus-t", commit(vec![put("entries", json!({ "id": "a", "names": "leek", "content": "" }))])).unwrap();
+    assert_eq!(keys(s.text_search("gus-t", "entries", "shallot", &[], 10).unwrap()), ["b"]);
+    assert_eq!(keys(s.text_search("gus-t", "entries", "leek", &[], 10).unwrap()), ["a"]);
+    s.commit("gus-t", commit(vec![WriteOp::Delete { table: "entries".into(), key: "b".into() }])).unwrap();
+    assert!(keys(s.text_search("gus-t", "entries", "shallot", &[], 10).unwrap()).is_empty());
+
+    // Opened by a build with other text fields: made again from the rows.
+    s.close("gus-t");
+    s.open("gus-t", text_decl(&["names", "content", "state"])).unwrap();
+    assert_eq!(keys(s.text_search("gus-t", "entries", "crush", &[], 10).unwrap()), ["c"]);
+    s.commit("gus-t", commit(vec![WriteOp::Clear { table: "entries".into() }])).unwrap();
+    assert_eq!(s.text_search("gus-t", "entries", "crush", &[], 10).unwrap().total, 0);
+
+    assert!(s.text_search("gus-t", "entries", "", &[], 10).is_err(), "something to look for");
+    assert!(s.text_search("gus-t", "entries", "\"unclosed", &[], 10).is_err(), "a query FTS5 can't read");
+    assert!(s.text_search("gus-t", "entries", "x", &[1.0], 10).is_err(), "one weight per field");
+}
+
+#[test]
+fn a_text_index_missing_rows_is_rebuilt_on_opening() {
+    let dir = temp();
+    let mut s = Store::new(&dir).unwrap();
+    // Rows written by a build with no text index on the table.
+    s.open("gus-t", serde_json::from_value(json!({ "version": 1, "tables": [{ "name": "entries", "key": "id" }] })).unwrap()).unwrap();
+    s.commit("gus-t", commit(vec![put("entries", json!({ "id": "a", "names": "romesco" }))])).unwrap();
+    s.close("gus-t");
+    s.open("gus-t", text_decl(&["names"])).unwrap();
+    assert_eq!(s.text_search("gus-t", "entries", "romesco", &[], 10).unwrap().total, 1);
+}
