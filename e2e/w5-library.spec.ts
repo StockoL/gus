@@ -218,7 +218,8 @@ test.describe('W5: the editable Library', () => {
     await ad.getByRole('button', { name: 'Archive' }).click();
     await expect(page.getByText(/archived\. Its revisions and history are kept/)).toBeVisible();
     // Kept in force while archived, and the summary says so: archived, not retired (W7b §10).
-    await expect(page.locator('.record__summary')).toContainText(/In force in Example Kitchen.*\(archived\)/);
+    await expect(page.locator('.record__summary')).toContainText(/In force in Example Kitchen.*\(archived, still in use\)/);
+    await expect(page.locator('.formulation-card__badge')).toHaveText(/In force in Example Kitchen · archived, still in use/);
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByRole('button', { name: 'Archive this formulation…' })).toBeVisible();
   });

@@ -167,8 +167,9 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
   };
   const yieldText = view.revision?.yield ? displayQuantity({ name: '', state: null, basis: null, quantity: view.revision.yield.quantity, reference: null, uncertainties: [] }) : null;
   const several = view.formulations.length > 1;
-  // An archived formulation kept in force says so here too: archived, not retired (W7b §10).
-  const archivedInForce = inForce?.formulation.archivedAt ? ' (archived)' : '';
+  // An archived formulation kept in force says so here too: archived, not retired (W7b §10), and,
+  // after review, in words that say it's still in use rather than relying on the archive mark.
+  const archivedInForce = inForce?.formulation.archivedAt ? ' (archived, still in use)' : '';
   const summary = [
     yieldText ? `Makes ${yieldText}` : null,
     kitchenName
@@ -253,7 +254,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
                     <span class="formulation-card__badge">
                       <Icon name="check" />
                       In force in {kitchenName}
-                      {s.formulation.archivedAt ? ' · archived' : ''}
+                      {s.formulation.archivedAt ? ' · archived, still in use' : ''}
                     </span>
                   )}
                 </a>
