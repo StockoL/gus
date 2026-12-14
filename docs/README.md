@@ -77,5 +77,5 @@ Mep's last version is tagged `mep-final`. Gus doesn't import Mep (D168).
 | [gus/c2.1/](gus/c2.1/) | The technology reassessment that selected Tauri (D157) |
 | [gus/F1_PLAN.md](gus/F1_PLAN.md) | F1, the native foundations (accepted, D165) |
 | [gus/feasibility/](gus/feasibility/) | S0 investigations: continuity, literature, backup streaming |
-| [gus/reports/](gus/reports/) | Completion reports for each slice and checkpoint. The latest: [H-CONSOLIDATION.md](gus/reports/H-CONSOLIDATION.md) and [H-DISPOSITION.md](gus/reports/H-DISPOSITION.md) (schema v7, unfinished imports, notebook size) |
+| [gus/reports/](gus/reports/) | Completion reports for each slice and checkpoint. The latest: [H-CONSOLIDATION.md](gus/reports/H-CONSOLIDATION.md) and [H-DISPOSITION.md](gus/reports/H-DISPOSITION.md) (schema v7, unfinished imports, notebook size) and [H-CLOSURE.md](gus/reports/H-CLOSURE.md) (the v7 exceptions, bounded backup, recovery copies, Cloudflare, the transition) |
 | [gus/s1-final/](gus/s1-final/), [gus/s1.1-review/](gus/s1.1-review/), [gus/s2.1-review/](gus/s2.1-review/), [gus/w7a-review/](gus/w7a-review/), [gus/w7a-corrections-review/](gus/w7a-corrections-review/) | Review screenshots and evidence (synthetic) |

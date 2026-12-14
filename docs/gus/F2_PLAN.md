@@ -35,6 +35,7 @@ Read this section first. Where it differs from §1 to §11, it wins.
 | W7a Fluid foundations | **Done** (D167) | |
 | Schema v7 | **Done** (D169) | Mep tables and fields removed by a versioned upgrade; `reports/H-DISPOSITION.md` |
 | Notebook-size performance | **Corrected** (14 Dec) | §0.3 |
+| Backup memory (Option A, D170) | **Corrected** (14 Dec) | §0.3; restore still to be bounded, before adoption |
 | W5 Library completeness, menus | **Outstanding**, not authorised | §3 W5, read with §0.2 |
 | W6 Search | **Outstanding**, not authorised | §3 W6, read with §0.2 and §0.3 |
 | W7b Refinement and verification | **Outstanding**, not authorised | §3 W7b |
@@ -58,6 +59,7 @@ The large structured notebook (`largeSpec(5000)`: 5,000 preparations of 8 lines 
 - **Correction**: reading a preparation, adopting, the dish page and the formulation editor's preview read only what the recipe or dish reaches (`culinary.ts → loadCulinaryDataFor`), with the same preconditions, expressed as table watches and per-row checks. At 5,000, reading a preparation takes about 5 ms and adopting about 15 ms, the same at every size measured; `culinaryScope.test.ts` shows the scoped reading gives the same results as reading everything.
 - **Fixture**: `tests/fixtures/notebooks/bulk.ts` generates the notebook in about a minute (the first preparation through the real operations, the rest cloned and deep-checked). `profile.test.ts` measures ordinary operations at sizes from 100 to 5,000 (`GUS_PROFILE`).
 - **Still proportional to the notebook**, for W5 and W6 to settle, each to be profiled at 5,000 when its screen is built or changed: the Library collection list (`libraryIndex`, about 1.2 s at 5,000; listing everything is inherent, but W5 can page or index it); the ingredient page (`ingredientView` reads formulations, preparations and dishes whole for names); history and comparison (`development.ts`); matching a new ingredient by name (`createIngredient` reads every ingredient). Rebuilding indexes, the integrity check and upgrades read everything by nature. W6's search index must not read whole tables per keystroke.
+- **Backup** (D170, `reports/H-CLOSURE.md` §4): the core held the whole notebook several times over while backing up (2.3 GB at 5,000). It now streams `data.json` from rows as stored: about 4 MB at 1,000, 2,000 and 5,000 preparations, and quicker (1.2 s against 5.4 s at 5,000). **Restore is still proportional** (the core peaks at about 1.3 GB at 5,000, because the whole data is parsed and passed to the page to be planned and written). That is what F2-6's replacement measures, so it must be bounded **before adoption**; it isn't needed for W5 or W6.
 
 ### 0.4 Estimate
 
