@@ -1,5 +1,5 @@
 // Backups through the storage core: Zip64 records, many entries, the read-back
-// before a backup is kept, and the refusals (F1 correction, §4 of the review).
+// before a backup is kept, and the refusals (F1 correction, Â§4 of the review).
 #![cfg(feature = "test-hooks")]
 
 use gus_store::backup::{read_backup, write_backup, ReadRequest, WriteRequest};
@@ -68,6 +68,48 @@ fn an_ordinary_backup_has_no_zip64_records_and_restores() {
     let r = read(&root.join("c"), &zip).unwrap();
     assert_eq!(r["mediaRestored"], 3);
     assert_eq!(r["manifest"].get("readBack"), None, "the read-back mark isn't written into the file");
+}
+
+/// H closure: `data.json` is streamed from the stored rows, not rebuilt from a
+/// whole copy. Every record comes back exactly: nested values, text in any
+/// script, fractional quantities, tombstones, in key order.
+#[test]
+fn every_record_comes_back_exactly_as_stored_from_the_streamed_records() {
+    let root = temp("streamed");
+    let mut s = notebook(&root.join("a"), 2);
+    let extra = vec![
+        json!({ "id": "m-a", "blobHash": null, "note": "crÃ¨me brÃ»lÃ©e, èƒ¡éº», \"quoted\"
+line", "quantity": { "value": 0.1, "range": [1.5, 2.25] }, "deletedAt": null }),
+        json!({ "id": "m-b", "blobHash": null, "deletedAt": "2026-12-14T00:00:00Z", "vv": { "d1": 3 }, "dot": ["d1", 3] }),
+    ];
+    s.commit("gus", Commit { writes: extra.iter().map(|j| WriteOp::Put { table: "mediaRecords".into(), json: j.clone() }).collect(), ..Default::default() }).unwrap();
+    let zip = root.join("b.zip");
+    let m = write(&s, &zip, false, false).unwrap();
+    assert_eq!(m["counts"]["mediaRecords"], 4);
+    let r = read(&root.join("c"), &zip).unwrap();
+    let rows = r["data"]["tables"]["mediaRecords"].as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    for x in &extra {
+        assert!(rows.contains(x), "{x} came back exactly");
+    }
+    let ids: Vec<&str> = rows.iter().map(|x| x["id"].as_str().unwrap()).collect();
+    let mut sorted = ids.clone();
+    sorted.sort();
+    assert_eq!(ids, sorted, "in key order");
+    assert_eq!(r["data"]["notebook"]["notebookId"], "n1");
+    // The manifest's hash is the hash of the data.json actually written.
+    let data_entry = zip_entry(&zip, "data.json");
+    assert_eq!(m["data"]["sha256"], hex(&Sha256::digest(&data_entry)));
+    assert_eq!(m["data"]["size"], data_entry.len());
+}
+
+/// The bytes of one entry of a backup (a test helper: deflate or stored).
+fn zip_entry(zip: &Path, name: &str) -> Vec<u8> {
+    use std::io::Read;
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(zip).unwrap()).unwrap();
+    let mut out = Vec::new();
+    archive.by_name(name).unwrap().read_to_end(&mut out).unwrap();
+    out
 }
 
 #[test]

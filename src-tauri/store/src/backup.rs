@@ -129,48 +129,64 @@ fn zip_error(e: zip::result::ZipError) -> StoreError {
 }
 
 /// Writes a complete backup. Answers its manifest.
+///
+/// Bounded (H closure, §4): `data.json` is never held whole. Every table is
+/// read in one read transaction, so the backup is one coherent snapshot, and
+/// streamed row by row as stored: once to learn its hash, size and counts for
+/// the manifest (which comes first in the zip), then again into the zip, in
+/// the same transaction, checked to be byte for byte what the first pass saw.
+/// Memory doesn't grow with the notebook: only the identity, the media list
+/// and one row at a time are held.
 pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
-    // One consistent snapshot: every table, the blob descriptions and the identity, read together.
-    let mut wanted = req.tables.clone();
-    for t in [&req.blobs_table, &req.meta_table] {
-        if !wanted.contains(t) {
-            wanted.push(t.clone());
-        }
+    let db = store.db(&req.name)?;
+    for t in req.tables.iter().chain([&req.blobs_table, &req.meta_table]) {
+        Store::table(db, t)?;
     }
-    let snapshot = store.snapshot(&req.name, &wanted)?;
-    let rows = |t: &str| snapshot.iter().find(|(n, _)| n == t).map(|(_, r)| r.as_slice()).unwrap_or(&[]);
+    // One consistent snapshot: every table, the blob descriptions and the identity, read in this transaction.
+    let tx = db.conn.unchecked_transaction()?;
 
-    let notebook = rows(&req.meta_table)
-        .iter()
-        .find(|r| r.get("key").and_then(Value::as_str) == Some("notebook"))
-        .and_then(|r| r.get("value").cloned())
-        .ok_or_else(|| problem("no-notebook", "the notebook has no identity yet"))?;
-
-    let mut tables = Map::new();
-    let mut counts = Map::new();
-    for t in &req.tables {
-        let r = rows(t);
-        counts.insert(t.clone(), json!(r.len()));
-        tables.insert(t.clone(), Value::Array(r.to_vec()));
-    }
-    let data = serde_json::to_vec(&json!({ "notebook": notebook, "tables": tables })).map_err(|e| problem("io", e.to_string()))?;
+    let notebook = each_row(&tx, &req.meta_table, |text| {
+        let row: Value = serde_json::from_str(text).map_err(|e| problem("damaged", e.to_string()))?;
+        Ok((row.get("key").and_then(Value::as_str) == Some("notebook")).then(|| row.get("value").cloned()).flatten())
+    })?
+    .into_iter()
+    .flatten()
+    .next()
+    .ok_or_else(|| problem("no-notebook", "the notebook has no identity yet"))?;
+    let notebook_text = serde_json::to_string(&notebook).map_err(|e| problem("io", e.to_string()))?;
 
     // Every blob a record refers to, tombstoned records too (their history travels with them).
-    let mut hashes: Vec<String> = rows(&req.media_table).iter().filter_map(|r| r.get(&req.media_field).and_then(Value::as_str).map(String::from)).collect();
+    let mut hashes: Vec<String> = each_row(&tx, &req.media_table, |text| {
+        let row: Value = serde_json::from_str(text).map_err(|e| problem("damaged", e.to_string()))?;
+        Ok(row.get(&req.media_field).and_then(Value::as_str).map(String::from))
+    })?
+    .into_iter()
+    .flatten()
+    .collect();
     hashes.sort();
     hashes.dedup();
-    let described: std::collections::HashMap<&str, &Value> = rows(&req.blobs_table).iter().filter_map(|r| Some((r.get("hash")?.as_str()?, r))).collect();
+    let wanted: HashSet<&str> = hashes.iter().map(String::as_str).collect();
+    let described: HashMap<String, (Value, Value)> = each_row(&tx, &req.blobs_table, |text| {
+        let row: Value = serde_json::from_str(text).map_err(|e| problem("damaged", e.to_string()))?;
+        let hash = row.get("hash").and_then(Value::as_str).filter(|h| wanted.contains(h)).map(String::from);
+        Ok(hash.map(|h| (h, (row.get("size").cloned().unwrap_or(json!(0)), row.get("type").cloned().unwrap_or(json!(""))))))
+    })?
+    .into_iter()
+    .flatten()
+    .collect();
     let mut media = Vec::new();
     for h in &hashes {
-        let row = described
-            .get(h.as_str())
-            .copied()
-            .ok_or_else(|| problem("media-missing", format!("blob {h} is missing: run the integrity check before backing up")))?;
+        let (size, kind) = described.get(h).ok_or_else(|| problem("media-missing", format!("blob {h} is missing: run the integrity check before backing up")))?;
         if !is_hash(h) {
             return Err(problem("bad-hash", h.clone()));
         }
-        media.push(json!({ "hash": h, "size": row.get("size").cloned().unwrap_or(json!(0)), "type": row.get("type").cloned().unwrap_or(json!("")) }));
+        media.push(json!({ "hash": h, "size": size, "type": kind }));
     }
+
+    // First pass: hash, size and counts, writing nothing.
+    let mut measured = HashCount::new(io::sink());
+    let counts = write_data(&tx, &notebook_text, &req.tables, &mut measured, true)?;
+    let (data_hash, data_size) = measured.finish();
 
     let manifest = json!({
         "format": FORMAT,
@@ -182,7 +198,7 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
         "notebookId": notebook.get("notebookId").cloned().unwrap_or(Value::Null),
         "epoch": notebook.get("epoch").cloned().unwrap_or(Value::Null),
         "counts": counts,
-        "data": { "file": DATA, "sha256": hex(&Sha256::digest(&data)), "size": data.len() },
+        "data": { "file": DATA, "sha256": data_hash, "size": data_size },
         "media": media,
         "omitted": [],
     });
@@ -198,7 +214,12 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
         zip.start_file(MANIFEST, deflated).map_err(zip_error)?;
         zip.write_all(serde_json::to_string_pretty(&manifest).map_err(|e| problem("io", e.to_string()))?.as_bytes())?;
         zip.start_file(DATA, deflated).map_err(zip_error)?;
-        zip.write_all(&data)?;
+        // Second pass, same transaction: the same bytes, checked against the manifest.
+        let mut written = HashCount::new(&mut zip);
+        write_data(&tx, &notebook_text, &req.tables, &mut written, false)?;
+        if written.finish() != (data_hash.clone(), data_size) {
+            return Err(problem("io", "the records changed while the backup was written"));
+        }
         for h in &hashes {
             // Photos and recordings are already compressed: stored as they are, checked as they go.
             let size = fs::metadata(store.blob_path(h)).map_err(|_| problem("media-missing", format!("no file for blob {h}")))?.len();
@@ -224,6 +245,8 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
         })?;
         Ok(())
     })();
+    // A read transaction: ending it changes nothing.
+    drop(tx);
     if let Err(e) = result {
         let _ = fs::remove_file(&partial);
         return Err(e);
@@ -233,6 +256,83 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
     // Not part of the file: tells the caller what was checked before success was reported.
     manifest["readBack"] = json!("structural");
     Ok(manifest)
+}
+
+/// Calls `each` with every row of `table`, as stored, one at a time, in key order.
+fn each_row<T>(tx: &rusqlite::Transaction, table: &str, mut each: impl FnMut(&str) -> Result<T>) -> Result<Vec<T>> {
+    let mut st = tx.prepare(&format!("select json from \"t_{table}\" order by k"))?;
+    let mut rows = st.query([])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        out.push(each(row.get_ref(0)?.as_str().map_err(|e| problem("damaged", e.to_string()))?)?);
+    }
+    Ok(out)
+}
+
+/// Writes `data.json` (`{"notebook": …, "tables": {"<table>": [rows…], …}}`)
+/// from the transaction, one row at a time, as stored. Answers the counts.
+/// `check`: confirm each row is JSON (the first pass), so a damaged row
+/// stops the backup with the same error a whole read gave.
+fn write_data(tx: &rusqlite::Transaction, notebook: &str, tables: &[String], out: &mut impl Write, check: bool) -> Result<Map<String, Value>> {
+    let json_err = |e: serde_json::Error| problem("io", e.to_string());
+    out.write_all(b"{\"notebook\":")?;
+    out.write_all(notebook.as_bytes())?;
+    out.write_all(b",\"tables\":{")?;
+    let mut counts = Map::new();
+    for (i, t) in tables.iter().enumerate() {
+        if i > 0 {
+            out.write_all(b",")?;
+        }
+        serde_json::to_writer(&mut *out, t).map_err(json_err)?;
+        out.write_all(b":[")?;
+        let mut st = tx.prepare(&format!("select k, json from \"t_{t}\" order by k"))?;
+        let mut rows = st.query([])?;
+        let mut n = 0u64;
+        while let Some(row) = rows.next()? {
+            let text = row.get_ref(1)?.as_str().map_err(|e| problem("damaged", e.to_string()))?;
+            if check {
+                serde_json::from_str::<serde::de::IgnoredAny>(text).map_err(|e| problem("damaged", format!("row {}: {e}", row.get_ref(0).ok().and_then(|k| k.as_str().ok()).unwrap_or("?"))))?;
+            }
+            if n > 0 {
+                out.write_all(b",")?;
+            }
+            out.write_all(text.as_bytes())?;
+            n += 1;
+        }
+        out.write_all(b"]")?;
+        counts.insert(t.clone(), json!(n));
+    }
+    out.write_all(b"}}")?;
+    Ok(counts)
+}
+
+/// A writer that hashes and counts what passes through it.
+struct HashCount<W: Write> {
+    inner: W,
+    hasher: Sha256,
+    written: u64,
+}
+
+impl<W: Write> HashCount<W> {
+    fn new(inner: W) -> Self {
+        HashCount { inner, hasher: Sha256::new(), written: 0 }
+    }
+    /// The SHA-256 (hex) and the number of bytes.
+    fn finish(self) -> (String, u64) {
+        (hex(&self.hasher.finalize()), self.written)
+    }
+}
+
+impl<W: Write> Write for HashCount<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        self.hasher.update(&buf[..n]);
+        self.written += n as u64;
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
 }
 
 /// Test builds only: flips one byte of the zip's index, as a bad disk might.
@@ -536,6 +636,7 @@ fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String]
 
     let mut manifest: Option<Value> = None;
     let mut data: Option<Value> = None;
+    let mut data_seen = false;
     // The manifest's media by hash, and those met so far: maps, so 100,000 entries stay quick.
     let mut listed: HashMap<String, Option<u64>> = HashMap::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -580,6 +681,11 @@ fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String]
                 }
                 manifest = Some(m);
             }
+            Some(m) if e.name == DATA && store.is_none() => {
+                // Reading a backup back after writing it: checked as it streams, never held whole.
+                check_data_streaming(f, e, start, m, known_tables)?;
+                data_seen = true;
+            }
             Some(m) if e.name == DATA => {
                 let bytes = read_small(f, e, start)?;
                 let claimed = &m["data"];
@@ -602,6 +708,7 @@ fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String]
                     }
                 }
                 data = Some(d);
+                data_seen = true;
             }
             Some(_) if e.name.starts_with(MEDIA) => {
                 let hash = &e.name[MEDIA.len()..];
@@ -627,13 +734,130 @@ fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String]
         return Err(damaged(None));
     }
     let manifest = manifest.ok_or_else(|| problem("missing-manifest", "This file isn't a Gus backup."))?;
-    let data = data.ok_or_else(|| problem("missing-data", "The backup has no records."))?;
+    if !data_seen {
+        return Err(problem("missing-data", "The backup has no records."));
+    }
+    // Null when only checked (a read-back); a restore has the records.
+    let data = data.unwrap_or(Value::Null);
     let missing = listed.keys().filter(|h| !seen.contains(*h)).count();
     if missing > 0 {
         return Err(problem("media-missing", format!("{missing} photo or recording file(s) are missing from the backup.")));
     }
     let restored = seen.len();
     Ok((manifest, data, restored))
+}
+
+/// The same checks a restore makes of `data.json` (its hash and size against
+/// the manifest, the notebook's identity, only known tables, each table's
+/// count), made while it streams: one record at a time is read and dropped.
+fn check_data_streaming(f: &mut File, e: &Entry, start: u64, m: &Value, known_tables: &[String]) -> Result<()> {
+    let mut reader = BufReader::new(Hashing::new(entry_reader(f, e, start)?));
+    let shape = {
+        let mut de = serde_json::Deserializer::from_reader(&mut reader);
+        let shape = DataShape::deserialize(&mut de).map_err(|_| problem("malformed-data", "Part of the backup isn't readable."))?;
+        de.end().map_err(|_| problem("malformed-data", "Part of the backup isn't readable."))?;
+        shape
+    };
+    // Whatever the parser didn't need (trailing space) still counts for the size and hash, and the CRC.
+    io::copy(&mut reader, &mut io::sink()).map_err(|_| damaged(Some(&e.name)))?;
+    let hashing = reader.into_inner();
+    let read = hashing.read;
+    let claimed = &m["data"];
+    if read != e.size || claimed["sha256"].as_str() != Some(&hashing.finish()) || claimed["size"].as_u64() != Some(read) {
+        return Err(problem("data-hash-mismatch", "The backup's records don't match its manifest: it may be damaged."));
+    }
+    let Some(tables) = shape.tables.filter(|_| shape.has_notebook_id) else {
+        return Err(problem("malformed-data", "The backup's records are incomplete."));
+    };
+    let unknown: Vec<&String> = tables.iter().map(|(t, _)| t).filter(|t| !known_tables.contains(t)).collect();
+    if !unknown.is_empty() {
+        return Err(problem("malformed-data", format!("The backup holds tables this Gus doesn't know ({}).", unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))));
+    }
+    for (table, count) in m["counts"].as_object().into_iter().flatten() {
+        if tables.iter().find(|(t, _)| t == table).map(|(_, n)| *n) != count.as_u64() {
+            return Err(problem("count-mismatch", format!("The backup's {table} don't match its manifest.")));
+        }
+    }
+    Ok(())
+}
+
+/// What `check_data_streaming` keeps of `data.json`: whether the notebook has
+/// an id, and each table's name and number of records.
+struct DataShape {
+    has_notebook_id: bool,
+    tables: Option<Vec<(String, u64)>>,
+}
+
+impl<'de> Deserialize<'de> for DataShape {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        struct Top;
+        impl<'de> serde::de::Visitor<'de> for Top {
+            type Value = DataShape;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a backup's records")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> std::result::Result<DataShape, A::Error> {
+                let mut shape = DataShape { has_notebook_id: false, tables: None };
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "notebook" => shape.has_notebook_id = map.next_value::<Value>()?.get("notebookId").and_then(Value::as_str).is_some(),
+                        "tables" => shape.tables = Some(map.next_value::<TableCounts>()?.0),
+                        _ => {
+                            map.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(shape)
+            }
+        }
+        d.deserialize_map(Top)
+    }
+}
+
+/// Each table's name and how many records its array holds, the records dropped as they're read.
+struct TableCounts(Vec<(String, u64)>);
+
+impl<'de> Deserialize<'de> for TableCounts {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        struct Tables;
+        impl<'de> serde::de::Visitor<'de> for Tables {
+            type Value = TableCounts;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("tables of records")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> std::result::Result<TableCounts, A::Error> {
+                let mut out = Vec::new();
+                while let Some(table) = map.next_key::<String>()? {
+                    out.push((table, map.next_value::<Count>()?.0));
+                }
+                Ok(TableCounts(out))
+            }
+        }
+        d.deserialize_map(Tables)
+    }
+}
+
+/// The length of an array of records, without keeping them.
+struct Count(u64);
+
+impl<'de> Deserialize<'de> for Count {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        struct Records;
+        impl<'de> serde::de::Visitor<'de> for Records {
+            type Value = Count;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an array of records")
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Count, A::Error> {
+                let mut n = 0;
+                while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                    n += 1;
+                }
+                Ok(Count(n))
+            }
+        }
+        d.deserialize_seq(Records)
+    }
 }
 
 /// The manifest and data.json are read whole (they're text, and checked as a whole).
@@ -668,22 +892,6 @@ fn check_manifest(m: Value, max_schema: u64) -> Result<Value> {
 }
 
 impl Store {
-    /// Every row of these tables, read in one transaction.
-    pub(crate) fn snapshot(&self, name: &str, tables: &[String]) -> Result<Vec<(String, Vec<Value>)>> {
-        let db = self.db(name)?;
-        for t in tables {
-            Self::table(db, t)?;
-        }
-        let tx = db.conn.unchecked_transaction()?;
-        let mut out = Vec::new();
-        for t in tables {
-            let rows = Self::rows(&tx, &format!("select k, rev, json from \"t_{t}\" order by k"), vec![])?;
-            out.push((t.clone(), rows.into_iter().map(|r| r.json).collect()));
-        }
-        tx.commit()?;
-        Ok(out)
-    }
-
     /// Streams bytes into the content store under a temporary name and keeps
     /// them only if they hash to `hash` and are `size` long. Never holds the
     /// whole file in memory.
