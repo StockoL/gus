@@ -679,13 +679,17 @@ salt and white pepper, to taste
 
 **Build**: the recorded W8 test build `1aa90ac` (installer `Gus-Test_0.1.5_x64-setup-1aa90ac.exe`, SHA-256 `cee891d34fc854dc5dfaf90877cf4a4e895e9cedf456e13835aeaee25bdce8de`; its program `.builds\src-1aa90ac-20261214231936\target\release\gus.exe`, SHA-256 `2b3588d0f127007f7bcd1cd068d512e429b39cc66c471d3befc212bc5b7bd6df`), run straight from that folder, **not installed**. Its notebook is a session folder of its own, `F:\gus-w8-session\notebook`, prepared beforehand with the synthetic library fixture; the Gus Test installation and its notebook (which hold the retained F1 session notebook) are not used or touched. Open it with `F:\gus-w8-session\open-gus.cmd` (it sets `GUS_DATA_DIR` and the WebView2 folder to the session folder, then starts the build).
 
+**Before the session** (done 14 Dec, nothing changed): the original settings are recorded in `F:\gus-w8-session\original-settings` (the keyboard list, exported as `language-list.xml`; Narrator's and accessibility's user settings as `.reg` exports). The keyboard list was *English (United Kingdom)* with **United Kingdom** and **United Kingdom Extended** already installed. The session notebook was prepared hidden: the recorded build reported `F:/gus-w8-session/notebook` as its data folder (test build, `io.github.stockol.notebook.test` identifier, test hooks), with the synthetic library fixture restored and Example Kitchen chosen; no Gus process was left running.
+
 **Temporary settings**, added at the start and removed at the end:
-- Two keyboards: *English (United Kingdom) → United Kingdom Extended*, and *Japanese → Microsoft IME* (Settings → Time and language → Language and region; for Japanese, untick the optional extras: only the keyboard is needed). Switch with **Windows + Space**.
+- One keyboard: *Japanese → Microsoft IME* (Settings → Time and language → Language and region → Add a language; untick the optional extras: only the keyboard is needed). UK Extended is already there. Switch with **Windows + Space**.
 - Narrator, for part B only: **Windows + Ctrl + Enter** on and off. No Narrator setting is changed.
+
+**Running order**: settings recorded (done) → open `open-gus.cmd` → part A (about 20 min) → part B with Narrator (about 15 min) → Narrator off, Gus closed → `F:\gus-w8-session\restore-settings.ps1` puts the keyboard list back exactly as recorded (checked by a dry run against the recording) → the notebook copied as evidence → comparison and report. Stop at any point if asked; no live debugging during the session: anything unexpected is noted and the session moves on.
 
 **Evidence kept**: the session notebook (`F:\gus-w8-session\notebook`, outside Git), copied as it was at the end before anything else opens it, and Louis's result for each step. Afterwards I read the saved notebook and compare it with what is reported (the exact characters typed, pasted and corrected). No screen recording. **If the window flickers or stops responding**: §14's instructions apply (note the time and what the title bar says, wait a minute, don't reopen until the folder has been copied).
 
-**Restoring**: close Gus; Narrator off; remove the two keyboards (Settings → Time and language → Language and region → … → Remove), leaving your own as it was; the session folder stays as evidence until the review, then is removed with your OK. Nothing is installed or uninstalled.
+**Restoring**: close Gus; Narrator off; run `restore-settings.ps1` (or remove Japanese in Settings → Time and language → Language and region), leaving the list as recorded; the session folder stays as evidence until the review, then is removed with your OK. Nothing is installed or uninstalled.
 
 ### A. Typing, pasting and windows (no Narrator), about 20 minutes
 
