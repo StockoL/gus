@@ -25,23 +25,23 @@ async function resize(page: Page, width: number) {
 }
 
 const wide = (page: Page) => page.locator('.regions').first().getAttribute('data-wide');
-/** The method step at the top of what's in view (the reading position), and where it is on screen. */
-const readingAt = (page: Page) =>
-  page.evaluate(() => {
+/**
+ * Where the reading position is: the method step `at` (or, without it, the first step that
+ * starts in view), and how far below the top of the area the record scrolls in it is (its own
+ * region side by side, else the main area).
+ */
+const reading = (page: Page, at?: number) =>
+  page.evaluate((at) => {
     const record = document.querySelector<HTMLElement>('[data-region="detail"]')!;
-    const scroller = record.scrollHeight > record.clientHeight + 1 && getComputedStyle(record).overflowY !== 'visible' ? record : document.getElementById('main')!;
-    const top = Math.max(scroller.getBoundingClientRect().top, record.getBoundingClientRect().top);
+    const own = getComputedStyle(record).overflowY !== 'visible' && record.scrollHeight > record.clientHeight + 1;
+    const viewTop = (own ? record : document.getElementById('main')!).getBoundingClientRect().top;
+    const top = Math.max(viewTop, record.getBoundingClientRect().top);
     const steps = [...document.querySelectorAll('.record .method-steps > li')];
-    // More than a sliver showing (as Compositions.tsx judges it).
-    const index = steps.findIndex((li) => {
-      const b = li.getBoundingClientRect();
-      return b.bottom > top + Math.min(24, b.height / 2);
-    });
-    return { index, y: Math.round(steps[index]!.getBoundingClientRect().top) };
-  });
-
-/** Where a method step is on screen now. */
-const stepY = (page: Page, index: number) => page.locator('.record .method-steps > li').nth(index).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const index = at ?? steps.findIndex((li) => li.getBoundingClientRect().top >= top - 1);
+    return { index, y: Math.round(steps[index]!.getBoundingClientRect().top - viewTop) };
+  }, at);
+const readingAt = (page: Page) => reading(page);
+const stepY = async (page: Page, index: number) => (await reading(page, index)).y;
 
 test.describe('resizing keeps the working context (W7a, F2-14)', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'sets its own viewports');
@@ -73,7 +73,7 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
       expect(page.url()).toBe(url);
       await expect(page.locator('.record__name')).toBeVisible();
       await expect(listRegion).toBeHidden();
-      // The step reading had got to is where it was on screen (the main area's top may move, as the heading steps back).
+      // The step reading had got to is where it was in the view (the view itself moves: the heading steps back, a header appears).
       expect(Math.abs((await stepY(page, before.index)) - before.y), `step ${before.index + 1} on screen at ${width} px`).toBeLessThan(40);
     }
     await expect(page.getByRole('button', { name: 'Back to library' })).toBeVisible();

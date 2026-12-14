@@ -24,7 +24,7 @@
  * remounts nothing. The reading position is kept through any change of width, with
  * or without a change of composition: what the chef was looking at when they last
  * scrolled (the element at the top of the region, or the field being typed in) goes
- * back where it was on screen, whichever element scrolls it now. A region that holds
+ * back to the same place in the area that scrolls it, whichever element that is now. A region that holds
  * the keyboard focus stays shown when the composition folds, so typing, an IME
  * composition, the caret and the selection are never interrupted.
  */
@@ -116,7 +116,8 @@ interface RegionsProps {
 interface Kept {
   /** The region with the keyboard focus. */
   focus: string | null;
-  /** Per region shown: an element near the top of what's in view (or the field being typed in), where it was on screen, and the region's own scroll. */
+  /** Per region shown: an element near the top of what's in view (or the field being typed in), how far below the top of
+   *  the area scrolling it (`y`, px), and the region's own scroll. */
   anchors: Map<string, { el: Element; y: number; ownScroll: number }>;
 }
 
@@ -151,16 +152,18 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   // What the chef was looking at in each region shown, noted when the page was last scrolled or
   // composed: by the time a resize is noticed the shell may already have changed around it.
   const looking = useRef(new Map<string, { el: Element; y: number }>());
+  /** The top of the area a region scrolls in, on screen: the region itself side by side, else the main area. */
+  const viewTop = (section: HTMLElement) => (wideNow.current ? section : scrollContainer()).getBoundingClientRect().top;
   const noteLooking = () => {
     const root = container.current;
     if (!root) return;
     const focused = document.activeElement;
     for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
       if (section.hidden) continue;
-      const scroller = wideNow.current ? section : scrollContainer();
+      const top = viewTop(section);
       // The field being typed in, else what's at the top of the view.
-      const el = focused && section.contains(focused) && focused.matches(TEXT_ENTRY) ? focused : anchorIn(section, Math.max(section.getBoundingClientRect().top, scroller.getBoundingClientRect().top));
-      if (el) looking.current.set(section.dataset.region!, { el, y: el.getBoundingClientRect().top });
+      const el = focused && section.contains(focused) && focused.matches(TEXT_ENTRY) ? focused : anchorIn(section, Math.max(section.getBoundingClientRect().top, top));
+      if (el) looking.current.set(section.dataset.region!, { el, y: el.getBoundingClientRect().top - top });
     }
   };
   // After a resize that keeps the composition (text reflowing, the navigation changing around it):
@@ -172,7 +175,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       const seen = looking.current.get(section.dataset.region!);
       if (section.hidden || !seen || !seen.el.isConnected || !section.contains(seen.el)) continue;
       const scroller = wideNow.current ? section : scrollContainer();
-      const delta = seen.el.getBoundingClientRect().top - seen.y;
+      const delta = seen.el.getBoundingClientRect().top - viewTop(section) - seen.y;
       if (Math.abs(delta) >= 1) scroller.scrollTop += delta;
     }
   };
@@ -186,13 +189,13 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       const id = section.dataset.region!;
       if (focused && section.contains(focused)) focus = id;
       if (section.hidden) continue;
-      const scroller = wideNow.current ? section : scrollContainer();
+      const top = viewTop(section);
       const seen = looking.current.get(id);
-      if (focused && section.contains(focused) && focused.matches(TEXT_ENTRY)) anchors.set(id, { el: focused, y: focused.getBoundingClientRect().top, ownScroll: section.scrollTop });
+      if (focused && section.contains(focused) && focused.matches(TEXT_ENTRY)) anchors.set(id, { el: focused, y: focused.getBoundingClientRect().top - top, ownScroll: section.scrollTop });
       else if (seen && seen.el.isConnected && section.contains(seen.el)) anchors.set(id, { ...seen, ownScroll: section.scrollTop });
       else {
-        const el = anchorIn(section, Math.max(section.getBoundingClientRect().top, scroller.getBoundingClientRect().top));
-        if (el) anchors.set(id, { el, y: el.getBoundingClientRect().top, ownScroll: section.scrollTop });
+        const el = anchorIn(section, Math.max(section.getBoundingClientRect().top, top));
+        if (el) anchors.set(id, { el, y: el.getBoundingClientRect().top - top, ownScroll: section.scrollTop });
       }
     }
     kept.current = { focus, anchors };
@@ -289,11 +292,11 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
         hiddenAnchors.current.delete(id);
         if (!wide) continue;
         section.scrollTop = was ? was.ownScroll : Math.max(0, (scrollPositions.current.get(id) ?? 0) - regionsTop);
-        if (was?.el.isConnected) section.scrollTop += was.el.getBoundingClientRect().top - was.y;
+        if (was?.el.isConnected) section.scrollTop += was.el.getBoundingClientRect().top - viewTop(section) - was.y;
         continue;
       }
       if (!anchor.el.isConnected) continue;
-      scroller.scrollTop += anchor.el.getBoundingClientRect().top - anchor.y;
+      scroller.scrollTop += anchor.el.getBoundingClientRect().top - viewTop(section) - anchor.y;
     }
     if (k.focus && document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
       // The caret stays in view; nothing else about the field changes.
