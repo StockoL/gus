@@ -1,72 +1,152 @@
 # Repository transition: `main` becomes Gus
 
-*H6, 14 December 2026. Prepared for review; **nothing here has been done remotely**.* No push, rename, default-branch change, remote deletion or hosting change is authorised until this procedure is reviewed and explicitly authorised (directive H6). Local, non-destructive preparation only: the local branch `mep`, the local tags, and Gus's checks set to run on `main` (b323b1e).
+*H6, 14 December 2026; revised in the H disposition the same day. **Nothing here has been done remotely.*** The transition is agreed in principle. **Remote execution is not authorised** until the final technical and README review, and **it is blocked by the disclosure finding in §3** until Louis decides it. Only local, non-destructive preparation has been done so far: the local branch `mep`, the local tags, and Gus's checks set to run on `main` (b323b1e).
 
-## 1. Target
+## 1. Target (agreed in principle)
 
-- `main` holds Gus.
-- Mep is preserved: the tag `mep-final` and the branch `mep`, both at `a99a7c5`.
-- Every existing reference is kept: `mep-baseline-2026-12`, `gus-s1-accepted`, `gus-s2-accepted`, `gus-web-final`, `gus-w7a-accepted`, `gus-mep-migration-final`, and the branch `gus`.
-- The migration implementation stays reachable at `gus-mep-migration-final` (084078b).
-- The repository is renamed `gus`, subject to §4.
-- The two development lines are **not merged**: `main` is moved forward to Gus, which already contains Mep's history.
+- The repository is renamed **`gus`**. Its default branch stays **`main`**, which holds Gus.
+- Mep is preserved: the tag `mep-final` and the branch `mep`, both at `a99a7c5`. Every existing tag is kept:
+  - `mep-baseline-2026-12`;
+  - `gus-s1-accepted` and `gus-s2-accepted`;
+  - `gus-web-final`;
+  - `gus-w7a-accepted`;
+  - `gus-mep-migration-final` (084078b), where the migration implementation stays reachable.
+- The branch `gus` is kept **for now**. It is removed only by a later decision, once `main` is established.
+- **Mep's GitHub Pages deployment is retired explicitly, before the rename.** This is Option B of the earlier §4; the other options are no longer open.
+- The description and topics are applied (step 9). **No licence change and no release.**
+- The two development lines are **not merged**. `main` is moved forward to Gus, which already contains Mep's history: a fast-forward, with no force.
+- Locally, the **Gus worktree becomes the `main` worktree** and the Mep worktree moves to the `mep` branch (§5, steps L1 to L3).
 
-## 2. State reviewed (read-only, 14 Dec 2026)
+## 2. State reviewed (14 Dec 2026)
+
+Read-only. "Unauthenticated" means read through GitHub's public API without credentials; anything that can't show needs an authenticated read (step 0).
 
 | Item | State |
 | --- | --- |
-| Remote | `origin` = `github.com/StockoL/mep-chef-notebook`, **public**. No description, no topics, no licence |
+| Remote | `origin` = `github.com/StockoL/mep-chef-notebook`, **public**. No description, no topics, no licence (unauthenticated) |
 | Default branch | `main` |
-| Remote branches | `main` at `a99a7c5` (Mep's final commit); `gus` at `a2b5859` (the local `gus` is well ahead and has never been pushed since) |
-| Remote tags | `mep-baseline-2026-12`, `gus-s1-accepted`, `gus-s2-accepted` |
-| Local-only tags | `mep-final`, `gus-web-final`, `gus-w7a-accepted`, `gus-mep-migration-final` |
-| Local-only branch | `mep` at `a99a7c5` (made in H6) |
-| Ancestry | `main` is an ancestor of `gus` (`gus` is 255+ commits ahead, 0 behind): **`main` can be fast-forwarded to Gus without a merge or a force push** |
-| Worktrees | `F:\Working Vault\vscode-projects\mep-chef-notebook` on `main`; `F:\Working Vault\vscode-projects\mep-chef-notebook-gus` on `gus` |
-| Workflows on `main` | `deploy.yml`: on push to `main`, tests, builds and publishes Mep to GitHub Pages (`stockol.github.io/mep-chef-notebook/`) |
-| Workflows on `gus` | `gus-ci.yml` only: checks, never deploys (D160). It now runs on `main` too. `deploy.yml` isn't in Gus's tree |
-| GitHub Pages | Enabled (`has_pages: true`), serving Mep's last deployment from Actions. Its settings need an authenticated read to confirm the source |
-| Package metadata | `package.json` name `gus`, no `repository` field; the Rust crates are `gus` and `gus-store`. Nothing names the repository |
-| Installation identity | `io.github.stockol.notebook` (with `.test` and `.dev`), data in `%LOCALAPPDATA%\<identifier>`. **Independent of the repository's name**, so a rename changes nothing for installed apps or their data |
-| Signing | Android's permanent key is held outside Git (D160 L-4); nothing in the repository depends on its name |
-| Docs naming the repository | `docs/GUS.md` §1 (historical brief; GitHub redirects it), `docs/gus/BUILDING.md` §2 (`git clone --branch gus`; to change to `main` after step 3) |
+| Remote refs (`git ls-remote`) | `main` and `HEAD` at `a99a7c5`; `gus` at `a2b5859`; tags `mep-baseline-2026-12` (→ `a99a7c5`), `gus-s1-accepted` (→ `8958d11`), `gus-s2-accepted` (→ `e84e318`) |
+| Local-only | Branch `mep` at `a99a7c5`; tags `mep-final`, `gus-web-final`, `gus-w7a-accepted`, `gus-mep-migration-final`; the local `gus`, far ahead of the remote's |
+| Ancestry | `main` is an ancestor of `gus`, so **`main` can be fast-forwarded to Gus without a merge or a force push** |
+| Name `gus` | `StockoL/gus` returns *Not found* unauthenticated. That rules out a public repository but **not a private one**; confirm with an authenticated read (step 0) |
+| GitHub Pages | `has_pages: true`. The Pages settings return *Not found* unauthenticated, so the **source and build type need an authenticated read** (step 0). Pages serves Mep's last deployment at `stockol.github.io/mep-chef-notebook/` |
+| Registered workflows | `deploy.yml` (Mep: Pages), `gus-ci.yml` (checks), `gus-deploy.yml` and `gus-secrets-check.yml`, all *active* |
+| Worktrees | See the two rows below |
+| Mep worktree | `F:\Working Vault\vscode-projects\mep-chef-notebook`, on `main`. It holds the repository's `.git` directory. Ignored or untracked local files: `CLAUDE.md`, `AGENTS.md`, `docs/LEARNING.md`, `docs/PHASE0_KICKOFF.md`, `dist/`, `node_modules/` |
+| Gus worktree | `F:\Working Vault\vscode-projects\mep-chef-notebook-gus`, on `gus`. Ignored: `CLAUDE.md`, `docs/LEARNING.md`, `.builds/`, `dist/`, Android and Rust build output |
+| Package and installation identity | `package.json` name `gus`, no `repository` field. Identifiers `io.github.stockol.notebook` (`.test`, `.dev`). **Independent of the repository's name**: renaming changes nothing for installed apps or their data |
+| Signing | Android's permanent key is held outside Git (D160 L-4) |
+| Docs naming the repository | `docs/GUS.md` §1 (historical brief; GitHub redirects it). `docs/gus/BUILDING.md` §2 (`git clone --branch gus`, to become `main`) |
 
-## 3. What each step does to Mep's deployment
+### Deployment triggers
 
-- **Moving `main` to Gus** runs the workflows in Gus's tree, which has no `deploy.yml`, so **Pages isn't redeployed and keeps serving Mep's last build**. Mep's site and its installed copies are unaffected.
-- **Renaming the repository** moves a project Pages site to the new name's path (`stockol.github.io/gus/`), and GitHub doesn't redirect the old Pages path (to be confirmed against GitHub's documentation at the time). Mep's address would stop serving. An installed Mep keeps its offline copy and its data (stored per origin, `stockol.github.io`), but can't update, and opening the old address fails once its cache is gone. Since there's no valuable Mep notebook (D168), that amounts to **retiring Mep's deployment**, which needs its own explicit decision (§4).
-- A **new repository later named `mep-chef-notebook`** would take over the old name and break GitHub's redirects to `gus`. Avoid reusing the name.
+GitHub decides which workflows run from the files **in the commit pushed**, on the branch pushed.
 
-## 4. Decision needed before the rename: Mep's deployment
+| Push | Workflows in that commit | Deploys? |
+| --- | --- | --- |
+| `gus` (to the current Gus) | `gus-ci.yml` only. `gus-deploy.yml` and `gus-secrets-check.yml` were removed in Gus's history | **No**: checks only |
+| `gus:main` | `gus-ci.yml` only; `deploy.yml` isn't in Gus's tree | **No**: checks only. Pages keeps serving Mep's last build until it is retired |
+| `mep` | `deploy.yml`, which runs only on pushes to `main` and on manual dispatch | **No** on push. A manual dispatch from `mep` would redeploy Mep while Pages is enabled |
+| Manual dispatch of `gus-deploy.yml` | Exists only in the remote `gus` at `a2b5859` and earlier | Would deploy an old Gus web build to the Cloudflare testing host, **if** the repository's Cloudflare secrets still exist. Once `gus` moves forward, no branch tip carries it |
+
+**Outside this repository's procedure, for Louis to decide**:
+- The Cloudflare Pages testing project (`gus-test`) that `gus-deploy.yml` used still serves whatever it last received.
+- The repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` may still exist.
+
+Gus no longer deploys to the web (D160), so both are candidates for removal. The transition needs neither.
+
+## 3. Disclosure review of the public-bound history (14 Dec 2026)
+
+What would become public:
+- every commit on the local `gus` that isn't yet on `origin` (126 since `a2b5859` at this review);
+- the four local tags;
+- the branch `mep`, which is already public as `main`.
+
+| Check | Result |
+| --- | --- |
+| Credentials | None found in the unpublished commits: no tokens, keys, private keys, passwords or `.env` files (pattern search over the diff from `a2b5859`) |
+| Private notebook data | None. Fixtures, screenshots and reports use synthetic notebooks ("Example Kitchen"). The retired real-backup rehearsal never held data and is deleted |
+| Local evidence | Reports name local folders (`F:\gus-06b\…`, the Downloads folder, `F:\gus-f1-14`), with no user name. Minor: no data is published with them |
+| Commit metadata | Author name and email on every commit, as on the history that is already public |
+| **Restricted workplace material** | **Material concern**; details below the table |
+
+**The restricted workplace material.**
+- The tree carries a seed file of **real workplace menus** in `seed/`, added on 24 Nov 2026.
+- 24 files in the Gus tree (59 on `origin/main`) name that workplace or its dishes: Mep's documents, some Mep-era core tests and the step-parser test set.
+- **It is already public** on `origin/main`, since 24 Nov, so the transition wouldn't disclose it for the first time.
+- But moving `main` to Gus and renaming would keep publishing it under the new name. Gus's own rules say it shouldn't be published (D97, D112; CLAUDE.md: never send workplace material outside the device).
+
+As the directive requires, **nothing has been rewritten or pushed**. Options for Louis:
 
 | Option | What happens | Consequence |
 | --- | --- | --- |
-| **A. Retire it with the rename** (recommended, given D168) | Rename; Pages moves with the repository. Then unpublish Pages, since Gus doesn't deploy to the web | Mep's address stops serving. Its code stays at `mep-final` and `mep` |
-| B. Retire it first, explicitly | Unpublish Pages before renaming | The same, with the retirement as a separate, visible step |
-| C. Keep Mep at its address | Move Mep's deployment to a separate repository called `mep-chef-notebook` before or instead of renaming | Mep stays reachable, but the old name is taken again and GitHub's redirects to `gus` stop. A hosting change, not authorised here |
-| D. Don't rename | Steps 1–4 only | Nothing about Mep changes; the repository keeps Mep's name |
+| a. Accept as already public | Proceed as planned | The material stays in the tree and the history, under the new name |
+| b. Remove it from the tree going forward | Before step 2, a commit on `gus` removes or replaces the seed file and the passages that name the workplace (synthetic names instead) | Future checkouts are clean. The history and `mep-final` still contain it |
+| c. Rewrite history | Remove it from every commit (a filter-repo pass), then force-push every branch and tag | Needs explicit authorisation. Changes every commit id and tag. Copies already fetched, caches and any forks keep the old history; GitHub may also keep unreachable commits for a time |
+
+A combination is possible: b now, c later. The decision should also say whether to ask the workplace, since the material is theirs.
+
+## 4. What retiring Mep's deployment means
+
+- Pages is **unpublished before the rename** (step 5), as its own visible step. Mep's address stops serving.
+- An installed Mep keeps its offline copy and data, which are stored per origin. It can't update, and it fails to open once its cache is gone. There's no valuable Mep notebook (D168).
+- Mep's code stays at `mep-final` and on the branch `mep`. Its deployment could be recreated from `mep` (enable Pages, dispatch `deploy.yml`) if it is ever needed.
+- After the rename there's no Pages site, so nothing moves to `stockol.github.io/gus/`.
+- **Don't create a new repository named `mep-chef-notebook`** later: it would break GitHub's redirects to `gus`.
 
 ## 5. Procedure
 
-Each step is run only after the previous one is verified. Remote steps need the authorisation above.
+Each step runs only after the previous one is verified. Steps 1 to 9 are remote and need explicit authorisation. Steps L1 to L3 are local: they can be done at any time after step 0, because they don't depend on the remote.
+
+**Step 0, preconditions and pre-publication checks.** Nothing here changes anything, so there's nothing to undo. Record every result in the evidence folder.
+- (a) Both worktrees are clean, and the commit to publish has passed typecheck, Vitest, Rust and the journeys. Record `git rev-parse gus main mep mep-final^{}` and run `git fsck`.
+- (b) **Remote state**: `git ls-remote origin` matches §2 (`main` at `a99a7c5`, `gus` at `a2b5859`). Stop if anything else has changed.
+- (c) **Name**: signed in, confirm the account has no repository named `gus`, including private and archived ones.
+- (d) **Pages**: signed in, read Settings → Pages and record the source (branch or Actions), any custom domain and the `github-pages` environment.
+- (e) **Triggers**: under Settings → Actions and Secrets, record the workflows and secrets listed in §2.
+- (f) The §3 decision is recorded.
 
 | # | Step | Command or action | Verify | Recovery |
 | --- | --- | --- | --- | --- |
-| 0 | Preconditions | Both worktrees clean; the commit to publish has passed typecheck, Vitest, Rust and the journeys; record `git rev-parse gus main mep-final` | Recorded SHAs; `git fsck` clean | Nothing to undo |
-| 1 | Publish the preservation references | `git push origin mep refs/tags/mep-final refs/tags/gus-w7a-accepted refs/tags/gus-mep-migration-final` (and `refs/tags/gus-web-final` if it should be public; it has been local by choice) | `git ls-remote origin` shows each at the recorded SHA | A wrongly pushed tag: `git push origin :refs/tags/<tag>`, only with approval |
-| 2 | Publish Gus on its own branch | `git push origin gus` (fast-forward from `a2b5859`) | `ls-remote` shows `gus` at the recorded SHA; Gus checks run in Actions and pass | `gus` can't be wrongly rewound by a fast-forward; a bad commit is fixed by a new commit |
-| 3 | Move `main` to Gus | `git push origin gus:main` (a fast-forward: **no force**) | `ls-remote` shows `main` = `gus`; Actions shows Gus checks on `main` and **no Pages deployment**; Mep's address still serves Mep | `git push --force-with-lease=main:<gus sha> origin mep-final:main` puts Mep back (force, with approval). That runs `deploy.yml` again, which redeploys the same Mep |
-| 4 | Default branch | No change: it stays `main` | Repository settings show `main` | — |
-| 5 | Mep's deployment | As decided in §4 | Pages settings and the address behave as decided | Re-enable Pages from `mep` (Actions, `deploy.yml`) if needed |
-| 6 | Rename to `gus` | Repository settings → rename | The old URL redirects; `git ls-remote https://github.com/StockoL/gus.git` works | Rename back; GitHub's redirects follow |
-| 7 | Local remote | `git remote set-url origin https://github.com/StockoL/gus.git` in either worktree (they share one repository) | `git fetch` works; `git remote -v` | Set it back |
-| 8 | Description and topics | Settings: description *"A local-first culinary notebook and working environment for cooks and chefs, connecting culinary knowledge, practical experience and professional development."*; topics such as `culinary`, `chef`, `recipes`, `notebook`, `local-first`, `tauri`, `rust`, `sqlite`, `typescript`, `preact` | Shown on the repository page | Edit |
-| 9 | Documents | `BUILDING.md` §2: clone `main`; check the README's links on GitHub | Links resolve | New commit |
-| 10 | Local worktrees | Leave both. The Mep worktree on `main` updates only when someone runs `git pull` there; it holds ignored and untracked local files (`CLAUDE.md`, `LEARNING.md`, `AGENTS.md`), so switch it with care or check out `mep` there instead | `git worktree list` | `git checkout mep` in that worktree |
+| 1 | Publish the preservation references | `git push origin mep refs/tags/mep-final refs/tags/gus-w7a-accepted refs/tags/gus-mep-migration-final`. Add `refs/tags/gus-web-final` only if it should be public; it has been local by choice | `git ls-remote origin` shows each at the recorded SHA | A wrongly pushed tag: `git push origin :refs/tags/<tag>`, only with approval |
+| 2 | Publish Gus on its own branch | `git push origin gus` (a fast-forward from `a2b5859`) | `ls-remote` shows `gus` at the recorded SHA; the Gus checks run and pass; **no deployment runs** | A bad commit is fixed by a new commit |
+| 3 | Move `main` to Gus | `git push origin gus:main` (a fast-forward: **no force**) | `ls-remote` shows `main` = `gus`; Actions shows Gus checks on `main` and **no Pages deployment**; Mep's address still serves Mep | `git push --force-with-lease=main:<gus sha> origin mep-final:main` puts Mep back (a force push, only with approval) |
+| 4 | Default branch | No change: it stays `main` | Settings show `main` | — |
+| 5 | **Retire Mep's Pages** | Settings → Pages → unpublish (or `gh api -X DELETE repos/StockoL/mep-chef-notebook/pages`) | The Mep address returns 404; Settings → Pages shows it disabled; the deployment list shows no new deployment | Re-enable Pages with the source recorded in 0(d), and dispatch `deploy.yml` from `mep` |
+| 6 | Rename to `gus` | Settings → rename | The old URL redirects; `git ls-remote https://github.com/StockoL/gus.git` works | Rename back; GitHub's redirects follow |
+| 7 | Local remote | `git remote set-url origin https://github.com/StockoL/gus.git`, once (both worktrees share one repository) | `git fetch` works; check `git remote -v` | Set it back |
+| 8 | Documents | `BUILDING.md` §2: clone `main`. A new commit, pushed as a fast-forward of `main` and `gus` | Links resolve on GitHub | A new commit |
+| 9 | Description and topics | See below the table | Shown on the repository page | Edit them |
 
-**Not part of the procedure**: deleting the remote `gus` branch (keep it until `main` is established, then decide), any change to installed apps, signing or identifiers, and any production deployment.
+For step 9:
+- Description: *"A local-first culinary notebook and working environment for cooks and chefs, connecting culinary knowledge, practical experience and professional development."*
+- Topics: `culinary`, `chef`, `recipes`, `notebook`, `local-first`, `tauri`, `rust`, `sqlite`, `typescript`, `preact`.
+
+### Local worktrees
+
+Neither worktree is removed, moved or cleaned. None of `git worktree remove`, `git clean`, `git reset --hard` or `git checkout -- .` is used. Ignored and untracked files stay where they are: switching to a branch at the **same commit** doesn't touch the working files, which is why the steps are in this order.
+
+| # | Step | Command | Verify | Recovery |
+| --- | --- | --- | --- | --- |
+| L1 | Mep worktree to `mep` | In `F:\Working Vault\vscode-projects\mep-chef-notebook`: `git switch mep`. `mep` and `main` are both `a99a7c5`, so no files change | `git status --short --ignored` lists the same local files as before; `git worktree list` shows it on `mep` | `git switch main` |
+| L2 | Move the local `main` to Gus | From either worktree: `git fetch . gus:main`, which refuses anything but a fast-forward | `git rev-parse main gus` gives the same commit twice | `git update-ref refs/heads/main a99a7c5 <gus sha>` |
+| L3 | Gus worktree to `main` | In `F:\Working Vault\vscode-projects\mep-chef-notebook-gus`: `git switch main` (the same commit as `gus`, so no files change). Once step 3 is done, `git branch -u origin/main` | `git status --short --ignored` is unchanged; `git worktree list` shows it on `main` | `git switch gus` |
+
+Notes:
+- The repository's `.git` directory stays in the **Mep folder**, `F:\Working Vault\vscode-projects\mep-chef-notebook`. Git's primary worktree can't change without moving that directory, and that isn't needed. **Don't delete or move the Mep folder** while the Gus worktree depends on it.
+- Renaming the folders, if wanted, is a separate step (`git worktree move` for the Gus one), not part of this procedure.
+- After L3, new Gus commits go on `main`. `gus` stops moving and is kept until its removal is decided.
+
+**Not part of the procedure**:
+- deleting the remote or the local `gus` branch;
+- any history rewrite, unless option c is authorised;
+- a licence or a release;
+- any change to installed apps, signing or identifiers;
+- any production deployment.
 
 ## 6. Outstanding before the rename
 
-- Trademark and domain clearance for "Gus" (O-1; D74's checks) are outstanding. The name is provisional, and renaming the repository doesn't settle it.
-- A licence hasn't been chosen. The repository is public with no licence file, so all rights are reserved; nothing here changes that.
+- **The §3 disclosure decision.**
+- The final technical and README review, and the authorisation for steps 1 to 9.
+- Trademark and domain clearance for "Gus" (O-1; D74's checks). The name is provisional; renaming the repository doesn't settle it.
+- No licence has been chosen. The repository is public with no licence file, so all rights are reserved; nothing here changes that.

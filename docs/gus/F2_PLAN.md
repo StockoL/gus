@@ -1,13 +1,12 @@
 # F2 plan: Library and migration
 
-**Status**: **amended after independent review, 12 Dec 2026, for approval** (D165; review of the proposed plan, 12 Dec 2026). Direction and scope accepted; none of the scope reductions taken. Decisions F2-Q1 to F2-Q9 as the review proposed them, **subject to Louis's confirmation** (§6). Nothing in F2 has been started. No remote push, production launch, real Mep migration, real-data rehearsal or permanent adoption is authorised.
-
-> **Amended by D168 (14 Dec 2026)**: Mep compatibility is retired. W2's import and W4 are complete and now historical; the criteria and estimate are reclassified in §11. Everything above §11 is kept as written.
+**Status, 14 Dec 2026**: W0, W1, W2 (native intake), W3, W4 and W7a are **done**; the Mep work is **retired** (D168, D169); W5, W6, W7b, W8 and the final verification are **outstanding and not yet authorised**. **§0 is the current guidance and overrides anything later in this plan.** Sections 1 to 10 are the plan as approved on 12 Dec 2026 (D165, D166); the parts that only served Mep are marked *Historical* where they appear and must not be followed. No remote push, production launch, real-data rehearsal or permanent adoption is authorised.
 
 Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migration with the legacy area; menus; search*, for the **Notebook release** (D150). It follows F1 (accepted, D165) and precedes F3 (capture) and F9 (checked transfer).
 
 ## Contents
 
+0. Where F2 stands (current guidance)
 1. Purpose and boundaries
 2. Where F2 starts (surveyed)
 3. Work, in order
@@ -18,8 +17,66 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 8. Risks
 9. Notebook release reconciliation (F3, F9)
 10. What F2 leaves for later
+11. Amendment after D168 (historical record of the reclassification)
+
+## 0. Where F2 stands (current guidance)
+
+Read this section first. Where it differs from §1 to §11, it wins.
+
+### 0.1 Work
+
+| Work | State | Notes |
+| --- | --- | --- |
+| W0 Obligations, F9 note, reconciliation | **Done** | `feasibility/F9_AUTHORITY_TRANSFER.md`; `reports/F2-NOTEBOOK-RECONCILIATION.md` |
+| W1 Preconditions | **Done** | Retained infrastructure |
+| W2 Native bounded import and intake | **Done; Mep part retired** | Native file intake (`addFile`, the core streams the file) is kept. The Mep reader, import, space check and staging pipeline are removed |
+| W3 Recovery-copy retention | **Done** | Retained |
+| W4 Migration completeness | **Done; retired** | Closed (`reports/F2-W4-CLOSURE.md`); its register and accounting are historical results |
+| W7a Fluid foundations | **Done** (D167) | |
+| Schema v7 | **Done** (D169) | Mep tables and fields removed by a versioned upgrade; `reports/H-DISPOSITION.md` |
+| Notebook-size performance | **Corrected** (14 Dec) | §0.3 |
+| W5 Library completeness, menus | **Outstanding**, not authorised | §3 W5, read with §0.2 |
+| W6 Search | **Outstanding**, not authorised | §3 W6, read with §0.2 and §0.3 |
+| W7b Refinement and verification | **Outstanding**, not authorised | §3 W7b |
+| W8 Desktop input and accessibility | **Outstanding**, not authorised | §3 W8 |
+| Final verification and report | **Outstanding** | §3, end |
+| Real-backup rehearsal (F2-Q7) | **Cancelled** | Never authorised or run |
+
+### 0.2 Retired: don't build or verify these
+
+- Anything that reads, imports, maps, shows or searches Mep material: the import, the From Mep area, legacy records, the import map, Mep's suggestions and in-force rule, `Formulation.legacy`. None of them exist from schema v7.
+- The migration register, accounting test and Mep schema fixtures (F2-1, F2-2, F2-4), the native space check before import (F2-7), the structured-data fixture's 50,000 legacy rows, and interrupted-import kill points.
+- In W5: deletion conditions about import-map entries and legacy records. In W6: indexing legacy text, "legacy" as a match reason, freshness after import.
+
+What replaces them, where something does, is in §11.2 (F2-3, F2-5, F2-6, F2-12): restriction, interruption and boundedness are verified on **restore**, file intake and ordinary writes. Records imported from Mep before v7 keep their provenance as a Source titled "An earlier notebook (Mep)"; they're ordinary records now.
+
+### 0.3 Notebook size and the performance correction
+
+The large structured notebook (`largeSpec(5000)`: 5,000 preparations of 8 lines and 5 steps over 300 ingredients, every tenth nesting an earlier one) stays the target for W5 and W6, and F2-12's latency is measured at that size. It has one revision per preparation and no dishes or menus yet: **W5 adds dishes, menus and revision histories to it** as their editing is built (the retired Mep fixture's 2,000 dishes and 200 menus are the order of magnitude), so that W6's latency is measured over every kind it searches.
+
+- **Finding** (`reports/H-DISPOSITION.md` §4): reading a preparation and adopting a revision loaded every culinary table whole, so each cost grew with the notebook (6.3 s and 7.3 s at 5,000; about 43 and 50 MB through the bridge), and building a notebook by adopting every preparation was quadratic.
+- **Correction**: reading a preparation, adopting, the dish page and the formulation editor's preview read only what the recipe or dish reaches (`culinary.ts → loadCulinaryDataFor`), with the same preconditions, expressed as table watches and per-row checks. At 5,000, reading a preparation takes about 5 ms and adopting about 15 ms, the same at every size measured; `culinaryScope.test.ts` shows the scoped reading gives the same results as reading everything.
+- **Fixture**: `tests/fixtures/notebooks/bulk.ts` generates the notebook in about a minute (the first preparation through the real operations, the rest cloned and deep-checked). `profile.test.ts` measures ordinary operations at sizes from 100 to 5,000 (`GUS_PROFILE`).
+- **Still proportional to the notebook**, for W5 and W6 to settle, each to be profiled at 5,000 when its screen is built or changed: the Library collection list (`libraryIndex`, about 1.2 s at 5,000; listing everything is inherent, but W5 can page or index it); the ingredient page (`ingredientView` reads formulations, preparations and dishes whole for names); history and comparison (`development.ts`); matching a new ingredient by name (`createIngredient` reads every ingredient). Rebuilding indexes, the integrity check and upgrades read everything by nature. W6's search index must not read whole tables per keystroke.
+
+### 0.4 Estimate
+
+Provisional planning ranges (±50 %), units of `FPU_RECONCILIATION.md` §8.
+
+| Work | Units | Change from §11.3 |
+| --- | --- | --- |
+| W5 Library completeness | 0.8–1.2 | None. Scoped reads for dish pages, where W5 needs them, fit inside it |
+| W6 Search | 0.35–0.5 | None. The latency target was at risk on the old whole-table paths; the correction and the profile remove most of that risk, and the profile is the measurement method |
+| W7b | 0.2–0.3 | None |
+| W8 | 0.15–0.25 | None |
+| Verification | 0.5–0.75 | None |
+| **F2 remaining** | **about 2.0–3.0** | None |
+
+The performance correction and schema v7 were done inside the H disposition. **The Notebook release stays about 12–15 units in all**, the elapsed estimate unchanged. Louis: about 3.5–5.5 hours (confirmation, checkpoint and completion reviews, the foreground session).
 
 ## 1. Purpose and boundaries
+
+*§1 to §10 are the plan as approved; §0 overrides them.*
 
 **Purpose**: make the Library complete and usable enough to be the chef's permanent notebook, and make migration from Mep accountable, bounded and recoverable, so that the Notebook release can follow F3 and F9 without returning to either. The aim is the **earliest responsible permanent adoption** of Gus as a complete and usable culinary notebook, not feature growth for its own sake (§10).
 
@@ -31,7 +88,7 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 
 ## 2. Where F2 starts (surveyed)
 
-Surveyed on `2c2dc28` (12 Dec 2026). Facts, not plans.
+Surveyed on `2c2dc28` (12 Dec 2026). Facts, not plans. *Historical: the Mep import row describes code since removed.*
 
 | Area | Now | Gap for the Notebook release |
 | --- | --- | --- |
@@ -51,7 +108,7 @@ Surveyed on `2c2dc28` (12 Dec 2026). Facts, not plans.
 
 ## 3. Work, in order
 
-**W0 → W1 → W2 → W3 → W4 → checkpoint → W7a → W5 → W6 → W7b → W8 → verification.**
+**W0 → W1 → W2 → W3 → W4 → checkpoint → W7a → W5 → W6 → W7b → W8 → verification.** (W0 to W7a done; §0.1.)
 
 After approval, implementation runs through **W0 to W4 and stops at the migration checkpoint** for review before the rest. Otherwise it continues through, stopping only for a decision §6 doesn't settle. W7 is split so that the new Library interfaces are built on the fluid foundations rather than on layout assumptions that would be replaced (a sequencing change, not more scope).
 
@@ -69,6 +126,8 @@ After approval, implementation runs through **W0 to W4 and stops at the migratio
 `adopt.ts`, `create.ts`, `culinary.ts`, `drafts.ts`, `indexes.ts` and the Mep commit move their checks from inside transactions to the core's preconditions, the pattern F1 proved on one adoption (F1-17). Behaviour unchanged; their existing tests unchanged and passing; new tests for interleaved writers on each.
 
 ### W2. Native, bounded import and file intake (obligation 2; D163)
+
+> *Historical (done; Mep part retired, §0.2). Only the native file intake (items 1 and 7) remains in the code. Don't follow this section for new work.*
 
 **Bounded throughout the pipeline**, not only in transfer between core and page: reading, parsing, transformation, relationship resolution, staging, media intake and semantic verification each work on bounded pieces.
 
@@ -89,6 +148,8 @@ After approval, implementation runs through **W0 to W4 and stops at the migratio
 
 ### W4. Migration completeness (D152; `GUS_MIGRATION.md`), then the checkpoint
 
+> *Historical (done and closed; retired, §0.2). Don't follow this section for new work.*
+
 1. **The register** (`GUS_MIGRATION.md` gains §7.1): every one of Mep v14's 43 tables, **every field** of each, and every settings key, with exactly one category at the Notebook release (fully mapped, mapped with uncertainty, legacy with the release that will map it, intentionally omitted with a reason, blocking) and the uncertainty it creates. The 13 + 1 + 29 split above is reconciled in it table by table.
 2. **New mappings in F2**: menus, menu dishes and section assignments (with W5); plating and label photos linked to their records; settings already planned (§4.7).
 3. **Deferred records keep what future native mapping needs**, not only a readable summary: the complete structured row as Mep held it, its Mep id and Gus import identity, **relationships resolved to Gus ids where the target was mapped** (and kept as Mep ids where not), provenance, restriction, and any original material (media) stored and linked. A later release maps them from this without re-importing Mep (D152, S-15).
@@ -101,7 +162,7 @@ After approval, implementation runs through **W0 to W4 and stops at the migratio
 
 ### W7a. Fluid layout principles and foundations (session finding)
 
-Before the new Library interfaces are built.
+*Done (D167).* Before the new Library interfaces are built.
 
 1. **Inventory** of every width-dependent change (10 media queries, composition `minWidths`, 3 container queries), each classified as a **structural transition** (the composition must change: shell bar, rail, sidebar; collection and detail side by side or folded; recipe columns side by side or stacked) or **continuous adaptation** (should be fluid).
 2. **Principles** written into `GUS_DESIGN.md` §7: structural transitions few and deliberate, each with a reason and a threshold in content terms (rem); continuous adaptation through content-driven sizing (intrinsic widths, `minmax`, `clamp`, flex-basis), flexible proportions instead of fixed splits, meaningful minimum and maximum widths for reading measure and controls, container queries where a component decides for itself; **no breakpoint added to compensate** for rigidity.
@@ -120,23 +181,23 @@ The record kinds the Notebook release names, editable, on the W7a foundations, w
 5. **Dishes and dish lines**: create, edit and remove lines through one rules module (the five dish-line rules; rule 4 with menus); restriction per dish; plating photo shown.
 6. **Menus** (F2-Q1): naming, courses, dish membership and ordering, restriction, days and services, editable. Section assignments kept by `dishLineId`, **shown read-only until F5**. Prices and GP targets kept, **not shown** (D152; Mep DECISION 54).
 7. **Archive semantics, per record kind** (F2-Q6):
-   - **Common**: archiving is reversible; it hides the record from lists, search (unless archived results are asked for) and pickers for new references. It **preserves existing references, historical revisions, provenance and evidence**; a referenced archived record **stays resolvable and is shown as archived** wherever it appears (a nested preparation, a dish line, a menu, a comparison, an import report).
+   - **Common**: archiving is reversible; it hides the record from lists, search (unless archived results are asked for) and pickers for new references. It **preserves existing references, historical revisions, provenance and evidence**; a referenced archived record **stays resolvable and is shown as archived** wherever it appears (a nested preparation, a dish line, a menu, a comparison).
    - **Formulation**: archiving the formulation in force **never silently selects another**: the chef is told which kitchens and references it serves and chooses (keep it in force while archived, choose another explicitly, or leave the choice unresolved, which is then shown). Its revisions and drafts are kept; an open draft or alternative is named before archiving.
    - **Preparation**: archives its formulations with it only if the chef confirms; references to it stay resolvable.
    - **Ingredient, product, supplier**: lines and links that name them keep resolving and show "archived".
    - **Dish, menu**: archived menus keep their dishes; archived dishes stay on historical menus, marked.
-8. **Destructive deletion** (tombstoned, permanent): offered only when **no relationship of any kind** remains: no active, historical or archived reference; no revision, draft or alternative; no provenance or import-map entry that names it; no legacy record related to it; no evidence or media association. Imported records always have provenance, so in practice they are archived, not deleted. **Acknowledging legacy links doesn't make deletion safe.** Confirmation and undo as everywhere. Deletion's behaviour across transfer follows the F9 note.
+8. **Destructive deletion** (tombstoned, permanent): offered only when **no relationship of any kind** remains: no active, historical or archived reference; no revision, draft or alternative; no provenance that names it; no evidence or media association. Records with provenance (a Source, including "An earlier notebook (Mep)") are in practice archived, not deleted. Confirmation and undo as everywhere. Deletion's behaviour across transfer follows the F9 note.
 9. Every flow states its tap count, keeps 48 px targets, and confirms itself (visible feedback).
 10. **F9 constraints carried in (W4 review; `feasibility/F9_AUTHORITY_TRANSFER.md` §4)**: aggregate membership stays stable (a record never moves between aggregates; menus, menu dishes and assignments keep the menu's `aggregateId`) (C1); destructive deletion is a tombstone, never an unrecorded removal (C3); archiving is a recorded field change through `updateRecord`, never a removal or a move to another table (C3); device-local preferences (the current kitchen among them) stay outside the notebook's record tables (C6).
 
 ### W6. Search (S4's search part)
 
-1. **One full-content search** across preparations, formulations, ingredients, products, suppliers, dishes and menus, and the **readable text of legacy records** (marked as legacy) (F2-Q4): names and aliases, then contents (ingredient lines as written, method text, notes, guidance).
-2. **Understandable ranking and reasons**: each result says why it matched (name, alias, ingredient, method, legacy text). Exact name beats alias beats contents; accents and plurals folded with the existing name rules. **Grouping by kind never hides a highly relevant result**: the best matches lead, whatever their kind, before the grouped remainder. Restriction marks shown; archived results only when asked.
-3. **Index**: derived and rebuildable, never authoritative; in the core or a derived table; updated on each commit, rebuilt after import and restore and on demand.
-4. **Freshness verified** after creation, editing, renaming, archiving, restoring, importing, and changes made in another window.
-5. **Latency measured from input to visible results** (keystroke to rendered list), at the structured-data fixture's size: under 150 ms at the 95th percentile on the desk; measured on the emulator (not device evidence); whole-table reads replaced where they don't scale (`library.ts → toArray()`).
-6. **F9 constraint carried in (W4 review, C5)**: the search index is derived and rebuildable, never the only copy of anything, never transferred; after an import, a restore or (later) a received package it is rebuilt or updated from records.
+1. **One full-content search** across preparations, formulations, ingredients, products, suppliers, dishes and menus (F2-Q4): names and aliases, then contents (ingredient lines as written, method text, notes, guidance).
+2. **Understandable ranking and reasons**: each result says why it matched (name, alias, ingredient, method, notes). Exact name beats alias beats contents; accents and plurals folded with the existing name rules. **Grouping by kind never hides a highly relevant result**: the best matches lead, whatever their kind, before the grouped remainder. Restriction marks shown; archived results only when asked.
+3. **Index**: derived and rebuildable, never authoritative; in the core or a derived table; updated on each commit, rebuilt after restore and on demand.
+4. **Freshness verified** after creation, editing, renaming, archiving, restoring, and changes made in another window.
+5. **Latency measured from input to visible results** (keystroke to rendered list), at the large structured notebook's size (`largeSpec(5000)`, built with `bulk.ts`; §0.3): under 150 ms at the 95th percentile on the desk; measured on the emulator (not device evidence); whole-table reads replaced where they don't scale (§0.3 lists those left), measured with `profile.test.ts`.
+6. **F9 constraint carried in (W4 review, C5)**: the search index is derived and rebuildable, never the only copy of anything, never transferred; after a restore or (later) a received package it is rebuilt or updated from records.
 
 ### W7b. Refinement and verification of the completed compositions
 
@@ -154,26 +215,26 @@ Automated where valid, then one focused foreground session (F2-Q8):
 
 ### Verification and report
 
-Full automated run (Vitest, Rust, e2e with axe, memory journeys), the accounting test, interrupted-import runs, search freshness and latency, layout invariants and resize journeys, and the foreground session; a completion report with evidence retained (obligation 7 applies from the first real-data step onwards).
+Full automated run (Vitest, Rust, e2e with axe, memory journeys), interrupted-restore runs, the large structured notebook backed up and restored, search freshness and latency, layout invariants and resize journeys, and the foreground session; a completion report with evidence retained (obligation 7 applies from the first real-data step onwards).
 
 ## 4. Acceptance criteria
 
-All 21 criteria, with the review's clarifications. Each is met only with its evidence; deferred items are never recorded as passed (D162). F1's qualifications and every adoption and professional-use gate stand.
+All 21 criteria, with the review's clarifications. *F2-1, F2-2, F2-4 and F2-7 are retired and F2-3, F2-5, F2-6 and F2-12 replaced: §11.2 says by what, and it applies over this table.* Each is met only with its evidence; deferred items are never recorded as passed (D162). F1's qualifications and every adoption and professional-use gate stand.
 
 | # | Criterion | Evidence |
 | --- | --- | --- |
-| F2-1 | **Every Mep table (43), field and settings key** is in the register with one category; the import's accounting matches it exactly for all 14 schema fixtures, the menu-rich fixture and the structured-data fixture; an unaccounted table, field or key fails a test | `GUS_MIGRATION.md` §7.1; accounting test |
-| F2-2 | Menus, menu dishes and section assignments **imported** with restriction, days, services and dish lines kept; orphans legacy with reason | Fixtures; semantic checks |
-| F2-3 | **Restriction never loosened** and provenance kept for every output, new mappings and legacy included; a loosening blocks | Restriction tests over all fixtures |
-| F2-4 | Temporary and permanent **legacy** distinguished; deferred records keep their structured row, ids, relationships (Gus ids where mapped), provenance, restriction and original material; readable in From Mep; in backups; mapped later without re-import (S-15 with a representative test feature) | Tests; S-15 run |
-| F2-5 | **Interrupted import** at each kill point, and malformed, newer, oversized or damaged input, leave the authoritative notebook **unchanged and uncorrupted**; isolated staging writes are discarded or resumed on restart; nothing partially replaces the notebook (S-14 a) | Kill tests; refusal tests |
-| F2-6 | **Bounded throughout the pipeline**: importing the 1 GB media fixture and the structured-data fixture, and adding 1 GB of files, keep whole-tree peak memory within 1.5× the F1 correction's backup peak; no export, JSON text, parsed export or media held whole in the page at any stage | Memory journeys; page-side checks |
-| F2-7 | Disk space checked natively before writing, counting staging, temporary files, imported media and the required recovery copy; refusal says how much is needed | Tests |
+| F2-1 | *Retired (§11.2).* **Every Mep table (43), field and settings key** is in the register with one category; the import's accounting matches it exactly for all 14 schema fixtures, the menu-rich fixture and the structured-data fixture; an unaccounted table, field or key fails a test | `GUS_MIGRATION.md` §7.1; accounting test |
+| F2-2 | *Retired (§11.2).* Menus, menu dishes and section assignments **imported** with restriction, days, services and dish lines kept; orphans legacy with reason | Fixtures; semantic checks |
+| F2-3 | *Replaced (§11.2).* **Restriction never loosened** and provenance kept for every output, new mappings and legacy included; a loosening blocks | Restriction tests over all fixtures |
+| F2-4 | *Retired (§11.2).* Temporary and permanent **legacy** distinguished; deferred records keep their structured row, ids, relationships (Gus ids where mapped), provenance, restriction and original material; readable in From Mep; in backups; mapped later without re-import (S-15 with a representative test feature) | Tests; S-15 run |
+| F2-5 | *Replaced (§11.2).* **Interrupted import** at each kill point, and malformed, newer, oversized or damaged input, leave the authoritative notebook **unchanged and uncorrupted**; isolated staging writes are discarded or resumed on restart; nothing partially replaces the notebook (S-14 a) | Kill tests; refusal tests |
+| F2-6 | *Replaced (§11.2).* **Bounded throughout the pipeline**: importing the 1 GB media fixture and the structured-data fixture, and adding 1 GB of files, keep whole-tree peak memory within 1.5× the F1 correction's backup peak; no export, JSON text, parsed export or media held whole in the page at any stage | Memory journeys; page-side checks |
+| F2-7 | *Retired (§11.2).* Disk space checked natively before writing, counting staging, temporary files, imported media and the required recovery copy; refusal says how much is needed | Tests |
 | F2-8 | **Recovery copies** listed with reason, date, database size and **actually reclaimable media**; kept indefinitely; removed only by confirmed action; cleanup removes nothing when any reference can't be established | Tests; journey |
 | F2-9 | Preparations, formulations, ingredients, products, suppliers, dishes, dish lines and menus created, edited, **archived and restored with the per-kind semantics of W5.7** (references resolvable and marked archived; archiving a formulation in force never selects another silently); **deletion only when no relationship of any kind remains**, with undo | Journeys; data tests |
-| F2-10 | Dish-line rules 1–5 enforced on every write and on import | Rules tests |
-| F2-11 | **Search**: ranking fixtures pass; reasons shown; the most relevant results lead across kinds; restriction marks; archived on request; **index fresh** after create, edit, rename, archive, restore, import and another window's change; rebuildable | Fixtures; freshness tests; journeys |
-| F2-12 | Search **input-to-visible-results** under 150 ms (95th percentile) at the structured-data fixture's size on the desk; measured on the emulator (not device evidence) | Measurement |
+| F2-10 | Dish-line rules 1–5 enforced on every write and on restore | Rules tests |
+| F2-11 | **Search**: ranking fixtures pass; reasons shown; the most relevant results lead across kinds; restriction marks; archived on request; **index fresh** after create, edit, rename, archive, restore and another window's change; rebuildable | Fixtures; freshness tests; journeys |
+| F2-12 | *Replaced (§11.2).* Search **input-to-visible-results** under 150 ms (95th percentile) at the structured-data fixture's size on the desk; measured on the emulator (not device evidence) | Measurement |
 | F2-13 | **Fluid layout**: every width-dependent change classified; across 320–1600 px in the Library, editor, search and shell there is **no compositional discontinuity except the stated structural transitions**. Natural content reflow (text and control wrapping, intrinsic grid changes) is legitimate. Evidence: a screenshot sweep at 20 px intervals and **measurable invariants** at every width and **immediately either side of each structural threshold**: controls at least 48 px and unclipped; no unintended horizontal overflow or overlapping elements; reading measure within the stated minimum and maximum; space allocated by the stated proportions (no region starved while another has spare room); at narrow widths and at 200 % text too. No new width media query without a recorded reason (guard) | Inventory; sweep; invariant checks; guard |
 | F2-14 | **Resizing keeps working context** across every structural transition: navigation, open record, edit state, **active drafts**, unsaved typing, **text being composed** (IME), focus and scroll position | Resize journeys |
 | F2-15 | All journeys pass with axe at phone and desk widths, light and dark, 200 % text, 48 px targets: **evidence of the tested properties, not a claim of complete accessibility compliance** | e2e |
@@ -189,9 +250,9 @@ All 21 criteria, with the review's clarifications. Each is met only with its evi
 | Dependency | For | State |
 | --- | --- | --- |
 | F1 accepted | All | Done (D165) |
-| Louis's confirmation of F2-Q1 to F2-Q9 | W3–W8 | §6 |
-| Synthetic fixtures: menu-rich, structured-data, 1 GB media | W2, W4, W6 | Generated in F2 (no real data) |
-| A real Mep backup copy, read-only, local | Rehearsal (F2-Q7) | **Not authorised**; requested separately after synthetic migration verification; not needed for acceptance |
+| Louis's confirmation of F2-Q1 to F2-Q9 | W3–W8 | §6 (F2-Q3 and F2-Q7 retired) |
+| Synthetic fixtures: native composition and states, the large structured notebook (`largeSpec`, `bulk.ts`), 1 GB media | W5, W6, W7b | Generated (no real data). *The Mep menu-rich and structured-data fixtures are retired* |
+| ~~A real Mep backup copy~~ | ~~Rehearsal (F2-Q7)~~ | **Cancelled** (§0.1) |
 | Foreground session, about 45 minutes | W8 | Approved in principle; exact procedure and authorisation requested when ready (F2-Q8) |
 | The emulator | Search and memory measurements on Android (not device evidence) | Available |
 | Physical Android, Apple hardware | Nothing in F2 | Deferred (D158, D145) |
@@ -205,19 +266,19 @@ As the review proposed, **subject to Louis's confirmation**.
 | --- | --- |
 | **F2-Q1** Menus | Editable: naming, courses, dish membership and ordering, restrictions, days and services. Section assignments preserved, read-only until F5. Prices and GP targets preserved, not displayed |
 | **F2-Q2** Suppliers | Readable and editable records linked to products; no procurement administration |
-| **F2-Q3** Migration treatment | The proposed destinations approved **in principle, subject to the field-level register and the W4 review**: *mapped in F2*: menus, menuDishes, menuSectionAssignments. *Temporary legacy, mapped in F3*: notes `inbox`, `kitchen`. *In F8*: notes `attempt`, `journal`. *With FPU steps*: techniques, techniqueVariants, methodTemplates, techniqueKitchenNotes; sections, sectionItems, services, shiftPatterns, events, eventServices, equipment, checklists, checklistRuns, houseRules, sheets, sheetItems, timings, partRuns, batches, stockCounts. *After FPU* (D152): orderDrafts, wasteEntries, weeklyGoals. **collections**: temporary legacy until their relationship with future knowledge organisation is established. **wordListEntries**: temporary legacy (below). That is the 29 |
-| **F2-Q4** Search | Unified full-content search, including readable legacy material, restriction marks and optional archived results; understandable ranking and match reasons |
+| **F2-Q3** Migration treatment | *Retired (D168); historical.* The proposed destinations approved **in principle, subject to the field-level register and the W4 review**: *mapped in F2*: menus, menuDishes, menuSectionAssignments. *Temporary legacy, mapped in F3*: notes `inbox`, `kitchen`. *In F8*: notes `attempt`, `journal`. *With FPU steps*: techniques, techniqueVariants, methodTemplates, techniqueKitchenNotes; sections, sectionItems, services, shiftPatterns, events, eventServices, equipment, checklists, checklistRuns, houseRules, sheets, sheetItems, timings, partRuns, batches, stockCounts. *After FPU* (D152): orderDrafts, wasteEntries, weeklyGoals. **collections**: temporary legacy until their relationship with future knowledge organisation is established. **wordListEntries**: temporary legacy (below). That is the 29 |
+| **F2-Q4** Search | Unified full-content search (*readable legacy material lapses, §0.2*), restriction marks and optional archived results; understandable ranking and match reasons |
 | **F2-Q5** Recovery copies | Indefinite retention; explicit confirmed removal; no suggestion to remove by age or count; reason, date, size and retention implications shown |
 | **F2-Q6** Archive and deletion | Reversible archiving with per-kind semantics (W5.7); destructive deletion only when no relationship of any kind remains (W5.8); acknowledging legacy links doesn't make deletion safe |
-| **F2-Q7** Real-backup rehearsal | Accepted in principle, **not authorised**; separate authorisation requested after synthetic migration verification |
+| **F2-Q7** Real-backup rehearsal | *Cancelled (§0.1).* Accepted in principle, **not authorised**; separate authorisation requested after synthetic migration verification |
 | **F2-Q8** Foreground session | One focused session approved in principle; exact procedure and authorisation when ready; one authoritative checklist; corroborating evidence retained |
 | **F2-Q9** LooseLeaf | Local use of reusable principles and primitives; upstream candidates at Louis's discretion; upstream work isn't a Gus dependency |
 
-**wordListEntries, explained**: Mep's word list held the chef's own words for its step reader: a word, the step mode it signals (for example active or hands-off work) and an equipment type from the kitchen's equipment list, so that Mep could read steps written in the chef's vocabulary and time them. Gus's step reader (`domain/parsing/parseStep.ts`) can accept chef words (`options.words`), but **nothing passes them today** (`domain/formulations/reading.ts → readStepParts`), and Gus has no equipment lists yet (equipment is legacy until FPU). Existing reading behaviour therefore doesn't need them: they stay **temporary legacy**, with their structure kept, and are mapped when step timing and equipment arrive (F4), or earlier if the reader starts using chef words.
+*Historical:* **wordListEntries, explained**: Mep's word list held the chef's own words for its step reader: a word, the step mode it signals (for example active or hands-off work) and an equipment type from the kitchen's equipment list, so that Mep could read steps written in the chef's vocabulary and time them. Gus's step reader (`domain/parsing/parseStep.ts`) can accept chef words (`options.words`), but **nothing passes them today** (`domain/formulations/reading.ts → readStepParts`), and Gus has no equipment lists yet (equipment is legacy until FPU). Existing reading behaviour therefore doesn't need them: they stay **temporary legacy**, with their structure kept, and are mapped when step timing and equipment arrive (F4), or earlier if the reader starts using chef words.
 
 ## 7. Estimate
 
-**Provisional planning ranges (±50 %), in the units of `FPU_RECONCILIATION.md` §8** (one unit: S2 and S2.1's implementation, about four days elapsed including reviews).
+*Historical: superseded by §0.4.* **Provisional planning ranges (±50 %), in the units of `FPU_RECONCILIATION.md` §8** (one unit: S2 and S2.1's implementation, about four days elapsed including reviews).
 
 | Work | Proposed | Amended | Why |
 | --- | --- | --- | --- |
@@ -243,15 +304,16 @@ As the review proposed, **subject to Louis's confirmation**.
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
-| Native streaming parse of Mep's `data.json` is harder than expected | W2 slips | The Rust zip and JSON tooling is already used for backups; tables are independent arrays, so per-table streaming is natural; measured early |
-| Bounded transformation conflicts with relationship resolution | Memory regains its peak | Compact id maps; per-variation ancestry; the structured-data fixture catches it |
-| Search latency over Tauri messages (R-4) | Slow Library | Index in the core; measured early in W6 |
+| *Retired:* Native streaming parse of Mep's `data.json` is harder than expected | W2 slips | The Rust zip and JSON tooling is already used for backups; tables are independent arrays, so per-table streaming is natural; measured early |
+| *Retired:* Bounded transformation conflicts with relationship resolution | Memory regains its peak | Compact id maps; per-variation ancestry; the structured-data fixture catches it |
+| Search latency over Tauri messages (R-4) | Slow Library | Index in the core; measured early in W6 with `profile.test.ts` at 5,000 preparations; reading and adoption already scoped (§0.3) |
+| Paths still proportional to the notebook (§0.3) | Slow pages at 5,000 | Profile each W5 and W6 screen at 5,000; scope reads as reading and adoption were |
 | Fluid layout grows into redesign | Delay, unapproved change | Inventory and principles first (W7a); identity unchanged; W7b only refines |
 | Archive semantics touch formulation choice (D100) | Silent behaviour change | Never select silently (W5.7); tests on every reference kind |
 | Menu and section semantics need operations (F5) | Partial menus | Assignments read-only until F5 (Q1) |
 | Precondition port changes behaviour | Regressions | Behaviour tests unchanged and run before and after |
 | Worker termination recurs | Unreliable evidence | Classified and investigated (W0) |
-| A real-data surprise found late | Rework before release | Rehearsal requested after synthetic verification (Q7) |
+| *Retired:* A real-data surprise found late | Rework before release | Rehearsal cancelled with Mep compatibility |
 
 ## 9. Notebook release reconciliation (F3, F9)
 
@@ -294,6 +356,8 @@ Lightweight and implementation-based (review §3), at `2c2dc28`. Categories: **i
 
 ## 11. Amendment after D168: Mep compatibility retired (14 Dec 2026)
 
+*Kept as the record of the reclassification; §0 is current. Since then: the schema-held Mep parts were removed at schema v7 (D169), and the 5,000-preparation notebook is generated and profiled (§0.3).*
+
 Gus is the primary project and Mep its predecessor; there is no valuable Mep notebook, so the Mep import is retired (D168) and its code removed (`reports/H-CONSOLIDATION.md`). This section reclassifies the plan. Nothing above is rewritten: the Mep work was required when it was done, and its results stand as recorded.
 
 ### 11.1 Work
@@ -316,14 +380,14 @@ Categories: **retired** (Mep-only; no longer a requirement), **applicable** (unc
 | F2-1 | Retired; historical | The register and accounting met at the W4 checkpoint; kept as a historical result. No Mep table is read any more |
 | F2-2 | Retired | Menus become editable in W5 (F2-9, F2-Q1); nothing is imported |
 | F2-3 | Replacement | Restriction is never loosened on any write, backup or restore: domain tests and the native fixtures' restriction and provenance (`tests/fixtures/notebooks`) |
-| F2-4 | Retired | Legacy material isn't shown or mapped. Its tables and fields stay in schema v6 until the schema decision (`reports/H-CONSOLIDATION.md` §5) |
+| F2-4 | Retired | Legacy material isn't shown or mapped. Its tables and fields were removed at schema v7 (D169) |
 | F2-5 | Replacement | Interrupted and refused **restores** (malformed, newer, oversized, damaged backups) leave the notebook unchanged: the core's kill tests (`store/tests/kill.rs`) and backup refusal tests (`src/data/backup`) |
 | F2-6 | Retired for Mep; historical; replacement | The Mep result stays as recorded (structured import 425, 420 and 420 MB against 426, with its qualification), and isn't claimed as evidence for anything else. **Replacement**: restoring a large native backup and adding 1 GB of files stay bounded (`e2e/memory.spec.ts`: `backup`, `restore-file`, `add-files`; `tests/fixtures/notebooks/scale.test.ts` for the large structured notebook), before adoption |
 | F2-7 | Retired | The native space check served only the import and is removed. Restore and file intake write to staging and switch atomically, so running out of space leaves the notebook unchanged; a space check before restore is a candidate for later, not a requirement |
 | F2-8 | Applicable | Done in W3 |
 | F2-9, F2-10 | Applicable | "On import" in F2-10 reads "on every write and on restore" |
 | F2-11 | Applicable | Index fresh after create, edit, rename, archive, restore and another window's change ("import" lapses) |
-| F2-12 | Replacement | Measured at the size of the native large structured notebook (`scale.test.ts`; 1,000 preparations verified so far, 5,000 pending the build-time finding in `reports/H-CONSOLIDATION.md` §10) instead of the Mep structured-data fixture |
+| F2-12 | Replacement | Measured at the size of the native large structured notebook (`largeSpec(5000)`, generated by `bulk.ts`; the build-time finding of `reports/H-CONSOLIDATION.md` §10 is diagnosed and corrected, §0.3) instead of the Mep structured-data fixture |
 | F2-13, F2-14, F2-15 | Applicable | W7a's sweep and resize journeys now use the native composition fixture |
 | F2-16 to F2-19 | Applicable | |
 | F2-20 | Applicable | Tests that covered only Mep compatibility are retired, listed in `reports/H-CONSOLIDATION.md` §4 |
