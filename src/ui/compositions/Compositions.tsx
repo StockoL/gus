@@ -374,6 +374,18 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
         ours.current.set(main, { top: main.scrollTop, at: performance.now() });
       }
     }
+    // The regions' own content takes another frame or two to settle into the new composition (a
+    // region that has just begun to scroll on its own reflows inside it): while it does, what's
+    // kept goes back where it was each time that content changes size, as after a change of width.
+    const settling = new ResizeObserver(() => keepLooking());
+    for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region:not([hidden])')) {
+      for (const child of section.children) settling.observe(child);
+    }
+    const done = window.setTimeout(() => settling.disconnect(), 400);
+    return () => {
+      settling.disconnect();
+      clearTimeout(done);
+    };
   }, [wide]);
 
   const onTabKey = (event: KeyboardEvent, index: number) => {
