@@ -783,7 +783,7 @@ function Preview({ view, working, kitchenId }: { view: EditorView; working: Work
           <h3 class="recipe__label">Ingredients</h3>
           {walk && walk.lines.length > 0 ? (
             <ul class="recipe-lines" role="list" aria-label="Ingredients">
-              <LineRows lines={walk.lines} names={view.names} />
+              <LineRows lines={walk.lines} names={Object.fromEntries(Object.entries(view.names).map(([id, n]) => [id, view.archived.includes(id) ? `${n} (archived)` : n]))} />
             </ul>
           ) : (
             <p>No ingredients yet.</p>

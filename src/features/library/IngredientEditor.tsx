@@ -411,6 +411,7 @@ function LineDetails(props: {
           <p class="cluster editor-detail__value">
             <span>
               {t.kind === 'ingredient' ? 'Linked to' : 'Preparation:'} <strong>{targetName(t, view.names)}</strong>
+              {view.archived.includes(t.kind === 'ingredient' ? t.ingredientId : t.preparationId) && <span class="recipe-line__note">archived</span>}
             </span>
             <button type="button" class="button" data-variant="ghost" onClick={() => setChangingLink(true)}>
               Change link

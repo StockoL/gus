@@ -30,7 +30,7 @@ const DESTINATIONS: Destination[] = [
 /** Paths worth reopening at start-up. Dialogs and the camera are never restored. */
 const RESUMABLE = new Set(['/', '/library', '/journal', '/kitchen', '/settings']);
 // The editor is resumable, so unfinished work reopens after a restart (S2).
-const resumable = (path: string) => RESUMABLE.has(path) || /^\/library\/(preparation|dish|ingredient|edit)\/[^/]+$/.test(path);
+const resumable = (path: string) => RESUMABLE.has(path) || /^\/library\/(preparation|dish|ingredient|menu|supplier|edit)\/[^/]+$/.test(path);
 const RESUME_KEY = 'resume';
 
 function Shell() {

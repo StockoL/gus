@@ -15,12 +15,20 @@
  * adopted" notice, restore and compare in the history, new and derived
  * formulations, and editing "About this formulation".
  *
+ * W5: the preparation's details (name, other names, type, tags), archiving
+ * and restoring the preparation and the formulation being read (with the
+ * in-force decision, PreparationDialogs.tsx), and deleting either when nothing
+ * relates to it. Archived ones say so first, and still read in full.
+ *
  * Tap counts: open a preparation from the Library list = 1; scale ×2 = +1;
  * see what's in a nested preparation = +1; choose the formulation in force = +1;
- * "About this formulation" = +1 when wanted; Edit = +1.
+ * "About this formulation" = +1 when wanted; Edit = +1; details = 1 + changes + 1;
+ * archive a formulation = 2 (+1 per kitchen decided otherwise than "keep");
+ * archive the preparation = 2 (3 with its formulations); restore = 1 or 2; delete = 2.
  */
 
 import { useState } from 'preact/hooks';
+import { restorePreparation } from '../../data/archive';
 import { notebook } from '../../app/notebook';
 import { restoreRevision } from '../../app/formulations/adopt';
 import { chooseFormulation, clearFormulationChoice } from '../../data/culinary';
@@ -32,6 +40,8 @@ import { Icon } from '../../ui/primitives/Icon';
 import { Notice } from '../../ui/primitives/Page';
 import { AllergenSummary } from './AllergenSummary';
 import { AboutDialog, NewFormulationDialog } from './FormulationDialogs';
+import { FormulationArchiveDialog, FormulationRestoreDialog, PreparationArchiveDialog, PreparationDetailsDialog } from './PreparationDialogs';
+import { ArchivedNotice, DeleteDialog, leaveMessage, MessageNotice, type Message } from './RecordActions';
 import { GuidanceSections, MethodSteps } from './Reading';
 import type { WalkedLine } from '../../domain/formulations/walk';
 import { CHANGE_KIND_LONG, CHANGE_KIND_TEXT, formatDate, PERSONAL_PRACTICE_TEXT, RESTRICTION_TEXT, SCALE_NOTE_TEXT, UNSCALED_TEXT } from './words';
@@ -125,14 +135,16 @@ function distinguishing(s: FormulationSummary, all: FormulationSummary[]): strin
   if (f.development === 'experimental') parts.push('experimental');
   if (!f.adoptedRevisionId) parts.push('no adopted revision');
   if (f.derivedFrom) parts.push('a copy');
+  if (f.archivedAt) parts.push('archived');
   return parts.join(' · ');
 }
 
 export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: string; kitchenId: string | null; kitchenName: string | null; query: Record<string, string> }) {
   const factor = Number(query.x ?? '1') || 1;
   const view = useLiveQuery(() => preparationView(notebook, id, kitchenId, { formulationId: query.f ?? null, revisionId: query.r ?? null, factor }), [id, kitchenId, query.f, query.r, factor]);
-  const [status, setStatus] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'new' | 'about' | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const setStatus = (text: string) => setMessage({ text });
+  const [dialog, setDialog] = useState<'new' | 'about' | 'details' | 'archive' | 'archive-formulation' | 'restore-formulation' | 'delete' | 'delete-formulation' | null>(null);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This preparation isn’t in the notebook.</Notice>;
 
@@ -165,6 +177,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
       : null,
   ].filter(Boolean);
   const f = reading?.formulation;
+  const formulationNames = Object.fromEntries(view.formulations.map((s) => [s.formulation.id, labelOf(s)]));
   const editHref = (section?: string) => (f ? `/library/edit/${f.id}${section ? `#${section}` : ''}` : '#');
   const chosenHere = view.inForce.status === 'resolved' && view.inForce.via === 'choice' && inForceId === f?.id;
   const restore = async () => {
@@ -181,6 +194,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
           {view.preparation.name}
         </h2>
         {view.preparation.aliases.length > 0 && <p class="text-muted">Also called {view.preparation.aliases.join(', ')}</p>}
+        {view.preparation.tags.length > 0 && <p class="text-muted">Tags: {view.preparation.tags.map((t) => t.value).join(', ')}</p>}
         {summary.length > 0 && <p class="record__summary">{summary.join(' · ')}</p>}
         {f && (
           <p class="record__actions cluster">
@@ -190,6 +204,24 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
           </p>
         )}
       </header>
+      {view.preparation.archivedAt && (
+        <ArchivedNotice
+          what="preparation"
+          archivedAt={view.preparation.archivedAt}
+          onRestore={async () => {
+            const { formulationsRestored } = await restorePreparation(notebook, id);
+            setStatus(`Restored${formulationsRestored ? `, with the ${formulationsRestored === 1 ? 'formulation' : `${formulationsRestored} formulations`} archived with it` : ''}.`);
+          }}
+        />
+      )}
+      {f?.archivedAt && !view.preparation.archivedAt && (
+        <Notice tone="info">
+          <strong>This formulation is archived.</strong> It still reads in full{inForceId === f.id && kitchenName ? `, and stays in force in ${kitchenName} by your choice` : ''}.{' '}
+          <button type="button" class="button" onClick={() => setDialog('restore-formulation')}>
+            Restore…
+          </button>
+        </Notice>
+      )}
       {view.draft && f && (
         <Notice tone="info">
           <strong>Draft not adopted.</strong> Changes saved {formatDate(view.draft.updatedAt)} aren’t part of the recipe yet. <a href={editHref()}>Continue editing</a>
@@ -289,8 +321,18 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
               Edit details…
             </button>
           )}
+          {f && !f.archivedAt && (
+            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('archive-formulation')}>
+              Archive this formulation…
+            </button>
+          )}
+          {f && (
+            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('delete-formulation')}>
+              Delete this formulation…
+            </button>
+          )}
         </p>
-        {status && <Notice tone="success">{status}</Notice>}
+        <MessageNotice message={message} onDone={() => setMessage(null)} />
         {reading && f && (
           <details class="formulation-about">
             <summary>About this formulation</summary>
@@ -446,11 +488,31 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
             {view.usedIn.map((u) => (
               <li key={`${u.kind}-${u.id}`}>
                 <a href={u.kind === 'dish' ? `/library/dish/${u.id}` : `/library/preparation/${u.preparationId}`}>{u.name}</a>
+                {u.archived && <span class="recipe-line__note">archived</span>}
               </li>
             ))}
           </ul>
         </section>
       )}
+
+      <section class="flow" aria-labelledby="this-preparation">
+        <h3 id="this-preparation" class="section-label">
+          This preparation
+        </h3>
+        <p class="cluster">
+          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('details')}>
+            Name, type and tags…
+          </button>
+          {!view.preparation.archivedAt && (
+            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('archive')}>
+              Archive…
+            </button>
+          )}
+          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('delete')}>
+            Delete…
+          </button>
+        </p>
+      </section>
 
       {view.formulations.length > 1 && reading && (
         <p>
@@ -460,6 +522,25 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
 
       <NewFormulationDialog open={dialog === 'new'} onClose={() => setDialog(null)} preparationId={id} preparationName={view.preparation.name} source={f ?? null} kitchenId={kitchenId} kitchenName={kitchenName} />
       {f && <AboutDialog open={dialog === 'about'} onClose={() => setDialog(null)} formulation={f} />}
+      <PreparationDetailsDialog open={dialog === 'details'} onClose={() => setDialog(null)} preparation={view.preparation} onDone={setMessage} />
+      <PreparationArchiveDialog open={dialog === 'archive'} onClose={() => setDialog(null)} preparationId={id} name={view.preparation.name} onDone={setMessage} />
+      <DeleteDialog open={dialog === 'delete'} onClose={() => setDialog(null)} kind="preparations" id={id} name={view.preparation.name} after="/library" onDeleted={leaveMessage} onArchiveInstead={view.preparation.archivedAt ? undefined : () => setDialog('archive')} />
+      {f && reading && (
+        <>
+          <FormulationArchiveDialog open={dialog === 'archive-formulation'} onClose={() => setDialog(null)} formulationId={f.id} label={labelOf(reading)} names={formulationNames} onDone={setMessage} />
+          <FormulationRestoreDialog open={dialog === 'restore-formulation'} onClose={() => setDialog(null)} formulationId={f.id} label={labelOf(reading)} names={formulationNames} onDone={setMessage} />
+          <DeleteDialog
+            open={dialog === 'delete-formulation'}
+            onClose={() => setDialog(null)}
+            kind="formulations"
+            id={f.id}
+            name={labelOf(reading)}
+            after={`/library/preparation/${id}`}
+            onDeleted={setMessage}
+            onArchiveInstead={f.archivedAt ? undefined : () => setDialog('archive-formulation')}
+          />
+        </>
+      )}
 
     </article>
   );

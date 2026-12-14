@@ -62,7 +62,9 @@
 /* The list switch: name with its count beneath, quieter. */
 .library-list__lists {
   grid-auto-flow: row;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Five lists (W5): one row where they fit, otherwise wrapped, every segment still a full tap target. */
+  grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr));
+  max-inline-size: 36rem;
 }
 
 .library-list__lists > .button {
@@ -533,5 +535,64 @@
   .recipe-line__nested,
   .recipe-line__nested > summary {
     margin-inline-start: 0;
+  }
+}
+
+/* ---------- W5: editing the Library ---------- */
+
+/* An archived record in a list: still there, quieter (the word "archived" says it; colour doesn't). */
+.record-row[data-archived='true'] .record-row__name {
+  color: var(--color-text-muted);
+}
+
+/* A line, a product or a menu's dish with its Change button at the end of the row. */
+.recipe-line:has(> .button) {
+  grid-template-columns: var(--quantity-column) minmax(0, 1fr) auto;
+}
+
+li.record-row:has(> .button) {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+/* Dialog fields: a group of related inputs, and short choices (allergens, days, tags) in a grid. */
+.field-group {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.field-group > legend {
+  margin-block-end: var(--space-3xs);
+  font-weight: var(--weight-semibold);
+}
+
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 2px var(--space-2xs);
+}
+
+.record__photo {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 32rem;
+  border-radius: var(--radius-group);
+  box-shadow: var(--elevation-floating);
+}
+
+.pre-line {
+  white-space: pre-line;
+}
+
+/* Narrow record: as above, the quantity on its own row; the Change button stays beside the name. */
+@container record (max-width: 19rem) {
+  .recipe-line:has(> .button) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .recipe-line:has(> .button) > .recipe-line__quantity {
+    grid-column: 1 / -1;
   }
 }

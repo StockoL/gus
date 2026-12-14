@@ -33,10 +33,10 @@ const CLASSIFICATION: [Classification, string, string][] = [
 ];
 
 /** D130's question. "Not sure yet" is chosen until the chef chooses otherwise. */
-function WorkplaceQuestion({ value, onChange, kitchenName }: { value: Classification; onChange: (c: Classification) => void; kitchenName: string | null }) {
+export function WorkplaceQuestion({ value, onChange, kitchenName, what = 'formulation' }: { value: Classification; onChange: (c: Classification) => void; kitchenName: string | null; what?: string }) {
   return (
     <fieldset class="flow adopt-kind">
-      <legend>Does this formulation contain workplace material?</legend>
+      <legend>Does this {what} contain workplace material?</legend>
       {CLASSIFICATION.map(([c, label, hint]) => (
         <label key={c} class="choice">
           <input type="radio" name="classification" checked={value === c} onChange={() => onChange(c)} />

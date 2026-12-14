@@ -1,73 +1,110 @@
 /**
- * The Library (S1): preparations, dishes and ingredients, beside the record
- * being read on the desk, one at a time on a phone (collection and detail).
- * The current kitchen is a device preference (gus.kitchen): it decides which
- * formulation is in force and which products apply.
+ * The Library (S1, W5): preparations, dishes, ingredients, menus and
+ * suppliers, beside the record being read on the desk, one at a time on a
+ * phone (collection and detail). The current kitchen is a device preference
+ * (gus.kitchen): it decides which formulation is in force and which products
+ * apply.
  *
  * S2: "New preparation…" (name, then the one workplace question; D130) opens
  * the editor; drafts not adopted are listed above the lists, so unfinished
- * work is never hidden.
+ * work is never hidden. W5: each list has its own New…; archived records
+ * are listed only with Show archived, marked (W5.7); a deletion's Undo is
+ * offered here, where the chef lands afterwards.
  *
  * Tap counts: Library → a preparation = 2; switch list = +1;
- * new preparation = 1 + name + 1 (or +1 to answer the workplace question).
+ * new preparation = 1 + name + 1 (or +1 to answer the workplace question);
+ * new dish, menu, ingredient or supplier = 1 + name + 1.
  */
 
 import { useLocation, useRoute } from 'preact-iso';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
 import { draftsWaiting } from '../../data/development';
-import { kitchensList, libraryIndex } from '../../data/library';
+import { kitchensList, libraryIndex, type LibraryIndex } from '../../data/library';
 import { CollectionDetail } from '../../ui/compositions/Compositions';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { useStored } from '../../ui/hooks/useStored';
 import { Icon } from '../../ui/primitives/Icon';
 import { EmptyState, PageHeading } from '../../ui/primitives/Page';
+import { NewDishDialog } from './DishDialogs';
 import { NewPreparationDialog } from './FormulationDialogs';
+import { NewIngredientDialog, SupplierDialog } from './IngredientDialogs';
+import { MenuPage, NewMenuDialog, SupplierPage } from './MenuPages';
 import { DishPage, IngredientPage } from './OtherPages';
+import { MessageNotice, takeMessage, type Message } from './RecordActions';
 import { formatDate } from './words';
 import { PreparationPage } from './PreparationPage';
 
-type ListKind = 'preparations' | 'dishes' | 'ingredients';
-const LIST_LABEL: Record<ListKind, string> = { preparations: 'Preparations', dishes: 'Dishes', ingredients: 'Ingredients' };
-const KIND_OF: Record<string, ListKind> = { preparation: 'preparations', dish: 'dishes', ingredient: 'ingredients' };
+type ListKind = keyof LibraryIndex;
+type RecordKind = 'preparation' | 'dish' | 'ingredient' | 'menu' | 'supplier';
+type Item = LibraryIndex[ListKind][number];
+const LIST_LABEL: Record<ListKind, string> = { preparations: 'Preparations', dishes: 'Dishes', ingredients: 'Ingredients', menus: 'Menus', suppliers: 'Suppliers' };
+const KIND_OF: Record<RecordKind, ListKind> = { preparation: 'preparations', dish: 'dishes', ingredient: 'ingredients', menu: 'menus', supplier: 'suppliers' };
+const RECORD_OF: Record<ListKind, RecordKind> = { preparations: 'preparation', dishes: 'dish', ingredients: 'ingredient', menus: 'menu', suppliers: 'supplier' };
+const NEW_LABEL: Record<ListKind, string> = { preparations: 'New preparation…', dishes: 'New dish…', ingredients: 'New ingredient…', menus: 'New menu…', suppliers: 'New supplier…' };
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function detailOf(item: Item): string {
+  if ('formulations' in item) return [item.formulations > 1 ? `${item.formulations} formulations` : null, item.type].filter(Boolean).join(' · ');
+  if ('lines' in item) return plural(item.lines, 'line', 'lines');
+  if ('dishes' in item) return plural(item.dishes, 'dish', 'dishes');
+  if ('products' in item) return item.products ? plural(item.products, 'product', 'products') : '';
+  return item.kind === 'bought-in' ? 'bought in' : '';
+}
 
 export function LibraryScreen() {
   const { params } = useRoute();
   const location = useLocation();
-  const kind = params.kind as 'preparation' | 'dish' | 'ingredient' | undefined;
+  const kind = params.kind as RecordKind | undefined;
   const id = params.id;
   const [list, setList] = useStored<ListKind>('library.list', 'preparations');
+  const [showArchived, setShowArchived] = useStored<boolean>('library.archived', false);
   const [kitchenId, setKitchenId] = useStored<string | null>('kitchen', null);
   const [filter, setFilter] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<ListKind | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const drafts = useLiveQuery(() => draftsWaiting(notebook), []);
   const index = useLiveQuery(() => libraryIndex(notebook), []);
   const kitchens = useLiveQuery(() => kitchensList(notebook), []);
   const kitchenName = kitchens?.find((k) => k.id === kitchenId)?.name ?? null;
-  const shownList = kind ? (KIND_OF[kind] ?? list) : list;
+  const shownList: ListKind = kind && KIND_OF[kind] ? KIND_OF[kind] : LIST_LABEL[list] ? list : 'preparations';
 
+  // A deletion leaves its message (with Undo) for the page the chef lands on: this one.
+  useEffect(() => {
+    const m = takeMessage();
+    if (m) setMessage(m);
+  }, [location.url]);
+
+  const all: Item[] = index ? index[shownList] : [];
+  const archivedCount = all.filter((i) => i.archived).length;
   const items = useMemo(() => {
-    const all = index ? index[shownList] : [];
     const words = filter.trim().toLowerCase();
-    return words ? all.filter((i) => i.name.toLowerCase().includes(words)) : all;
-  }, [index, shownList, filter]);
+    return all.filter((i) => (showArchived || !i.archived || i.id === id) && (!words || i.name.toLowerCase().includes(words)));
+  }, [index, shownList, filter, showArchived, id]);
 
-  const recordName = kind && id && index ? [...index.preparations, ...index.dishes, ...index.ingredients].find((r) => r.id === id)?.name : undefined;
-  const empty = index && index.preparations.length + index.dishes.length + index.ingredients.length === 0;
+  const everything: Item[] = index ? [...index.preparations, ...index.dishes, ...index.ingredients, ...index.menus, ...index.suppliers] : [];
+  const recordName = kind && id ? everything.find((r) => r.id === id)?.name : undefined;
+  const empty = index && everything.length === 0;
+  const count = (k: ListKind) => (index ? index[k].filter((i) => !i.archived).length : 0);
+  const chooseList = (k: ListKind) => {
+    setList(k);
+    if (kind && KIND_OF[kind] !== k) location.route('/library');
+  };
 
   // The kitchen sits beside the title (in view with a record open), counts are set apart, search has its icon.
   const kitchenPicker = kitchens && kitchens.length > 0 && (
-        <p class="library-list__kitchen">
-          <label for="kitchen-choice">Kitchen</label>
-          <select id="kitchen-choice" class="select" value={kitchenId ?? ''} onChange={(e) => setKitchenId((e.currentTarget as HTMLSelectElement).value || null)}>
-            <option value="">No kitchen</option>
-            {kitchens.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.name}
-              </option>
-            ))}
-          </select>
-        </p>
+    <p class="library-list__kitchen">
+      <label for="kitchen-choice">Kitchen</label>
+      <select id="kitchen-choice" class="select" value={kitchenId ?? ''} onChange={(e) => setKitchenId((e.currentTarget as HTMLSelectElement).value || null)}>
+        <option value="">No kitchen</option>
+        {kitchens.map((k) => (
+          <option key={k.id} value={k.id}>
+            {k.name}
+          </option>
+        ))}
+      </select>
+    </p>
   );
 
   const collection = (
@@ -88,9 +125,8 @@ export function LibraryScreen() {
       )}
       <div class="segmented library-list__lists" role="group" aria-label="Show">
         {(Object.keys(LIST_LABEL) as ListKind[]).map((k) => (
-          <button key={k} type="button" class="button" aria-pressed={shownList === k ? 'true' : 'false'} onClick={() => setList(k)}>
-            <span class="library-list__label">{LIST_LABEL[k]}</span>{' '}
-            {index && <span class="library-list__count">{index[k].length}</span>}
+          <button key={k} type="button" class="button" aria-pressed={shownList === k ? 'true' : 'false'} onClick={() => chooseList(k)}>
+            <span class="library-list__label">{LIST_LABEL[k]}</span> {index && <span class="library-list__count">{count(k)}</span>}
           </button>
         ))}
       </div>
@@ -109,13 +145,20 @@ export function LibraryScreen() {
           autocomplete="off"
         />
       </p>
-      {shownList === 'preparations' && (
-        <p>
-          <button type="button" class="button" data-variant="ghost" onClick={() => setCreating(true)}>
-            New preparation…
-          </button>
-        </p>
-      )}
+      <div class="cluster">
+        <button type="button" class="button" data-variant="ghost" onClick={() => setCreating(shownList)}>
+          {NEW_LABEL[shownList]}
+        </button>
+        {(archivedCount > 0 || showArchived) && (
+          <label class="choice">
+            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)} />
+            <span>
+              Show archived <span class="library-list__count">{archivedCount}</span>
+            </span>
+          </label>
+        )}
+      </div>
+      {!id && <MessageNotice message={message} onDone={() => setMessage(null)} />}
       {index === undefined ? (
         <p>Opening…</p>
       ) : items.length === 0 ? (
@@ -123,12 +166,10 @@ export function LibraryScreen() {
       ) : (
         <ul class="record-list" role="list" aria-label={LIST_LABEL[shownList]}>
           {items.map((item) => {
-            const href = `/library/${shownList === 'preparations' ? 'preparation' : shownList === 'dishes' ? 'dish' : 'ingredient'}/${item.id}`;
-            // How many formulations only when there's a choice.
-            const detail = 'formulations' in item ? [item.formulations > 1 ? `${item.formulations} formulations` : null, item.type].filter(Boolean).join(' · ') : 'lines' in item ? `${item.lines} line${item.lines === 1 ? '' : 's'}` : item.kind === 'bought-in' ? 'bought in' : '';
+            const detail = [item.archived ? 'archived' : null, detailOf(item) || null].filter(Boolean).join(' · ');
             return (
               <li key={item.id}>
-                <a class="record-row" href={href} aria-current={item.id === id ? 'page' : undefined}>
+                <a class="record-row" href={`/library/${RECORD_OF[shownList]}/${item.id}`} aria-current={item.id === id ? 'page' : undefined} data-archived={item.archived ? 'true' : undefined}>
                   <span class="record-row__name">{item.name}</span>
                   {detail && <span class="record-row__detail">{detail}</span>}
                 </a>
@@ -140,15 +181,20 @@ export function LibraryScreen() {
     </div>
   );
 
-  const detail = !kind || !id ? (
-    <p class="text-muted">Choose something from the list.</p>
-  ) : kind === 'preparation' ? (
-    <PreparationPage id={id} kitchenId={kitchenId} kitchenName={kitchenName} query={location.query} />
-  ) : kind === 'dish' ? (
-    <DishPage id={id} kitchenId={kitchenId} kitchenName={kitchenName} />
-  ) : (
-    <IngredientPage id={id} />
-  );
+  const detail =
+    !kind || !id ? (
+      <p class="text-muted">Choose something from the list.</p>
+    ) : kind === 'preparation' ? (
+      <PreparationPage id={id} kitchenId={kitchenId} kitchenName={kitchenName} query={location.query} />
+    ) : kind === 'dish' ? (
+      <DishPage id={id} kitchenId={kitchenId} kitchenName={kitchenName} />
+    ) : kind === 'menu' ? (
+      <MenuPage id={id} />
+    ) : kind === 'supplier' ? (
+      <SupplierPage id={id} kitchenId={kitchenId} />
+    ) : (
+      <IngredientPage id={id} kitchenId={kitchenId} />
+    );
 
   return (
     <div class="flow">
@@ -156,13 +202,26 @@ export function LibraryScreen() {
         <PageHeading title={recordName ?? 'Library'}>{recordName ? <span class="visually-hidden">{recordName} · </span> : null}Library</PageHeading>
         {kitchenPicker}
       </div>
-      <NewPreparationDialog open={creating} onClose={() => setCreating(false)} kitchenId={kitchenId} kitchenName={kitchenName} />
+      <NewPreparationDialog open={creating === 'preparations'} onClose={() => setCreating(null)} kitchenId={kitchenId} kitchenName={kitchenName} />
+      <NewDishDialog open={creating === 'dishes'} onClose={() => setCreating(null)} kitchenId={kitchenId} kitchenName={kitchenName} onDone={setMessage} />
+      <NewIngredientDialog open={creating === 'ingredients'} onClose={() => setCreating(null)} onDone={setMessage} />
+      <NewMenuDialog open={creating === 'menus'} onClose={() => setCreating(null)} kitchenId={kitchenId} kitchenName={kitchenName} onDone={setMessage} />
+      <SupplierDialog
+        open={creating === 'suppliers'}
+        onClose={() => setCreating(null)}
+        supplier={null}
+        kitchenId={kitchenId}
+        onDone={(m, newId) => {
+          setMessage(m);
+          location.route(`/library/supplier/${newId}`);
+        }}
+      />
       {empty ? (
         <EmptyState heading="Nothing here yet">
-          <p>The Library holds preparations, their formulations, dishes and ingredients.</p>
+          <p>The Library holds preparations, their formulations, dishes, ingredients, menus and suppliers.</p>
           <p>Start with a preparation you make often.</p>
           <p>
-            <button type="button" class="button" onClick={() => setCreating(true)}>
+            <button type="button" class="button" onClick={() => setCreating('preparations')}>
               New preparation…
             </button>
           </p>

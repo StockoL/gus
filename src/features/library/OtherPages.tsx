@@ -1,30 +1,74 @@
-/** A dish and an ingredient, read (S1). No costs on reading pages (DECISION 54). */
+/**
+ * A dish and an ingredient (S1 reading; W5 editing). No costs on reading
+ * pages (DECISION 54). Reading pages hold no inputs: every change is made in
+ * a dialog, and confirmed on the page where the chef acted.
+ *
+ * Tap counts: change a dish's details = 1 + changes + 1; change a line = 1 +
+ * changes + 1; edit an ingredient = 1 + changes + 1; new product = 1 + fields + 1.
+ */
 
+import { useEffect, useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
-import { dishView, ingredientView } from '../../data/library';
+import { dishView, ingredientView, type DishLineView } from '../../data/library';
+import { getBlob } from '../../data/mediaStore';
+import type { Product } from '../../data/schema';
 import { allergenLabel } from '../../domain/allergens/allergens';
-import { displayQuantity } from '../../domain/quantity/format';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Notice } from '../../ui/primitives/Page';
 import { AllergenSummary } from './AllergenSummary';
+import { AddDishLineDialog, DishDetailsDialog, DishLineDialog, quantityText } from './DishDialogs';
+import { IngredientDialog, ProductDialog } from './IngredientDialogs';
+import { ArchiveDialog, ArchivedNotice, DeleteDialog, leaveMessage, MessageNotice, restoreSimple, type Message } from './RecordActions';
 import { RESTRICTION_TEXT } from './words';
 
-const qty = (q: Parameters<typeof displayQuantity>[0]['quantity'] | null) =>
-  q ? displayQuantity({ name: '', state: null, basis: null, quantity: q, reference: null, uncertainties: [] }) : '—';
+/** The plating photo, read from the media store; says so if its bytes can't be shown. */
+function PlatingPhoto({ hash, name }: { hash: string; name: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let made: string | null = null;
+    setFailed(false);
+    getBlob(notebook, hash).then(
+      (blob) => {
+        if (!blob) return setFailed(true);
+        made = URL.createObjectURL(blob);
+        setUrl(made);
+      },
+      () => setFailed(true),
+    );
+    return () => {
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [hash]);
+  if (failed) return <p class="text-muted">The plating photo can’t be shown on this device.</p>;
+  if (!url) return null;
+  return <img class="record__photo" src={url} alt={`${name}, plated`} onError={() => setFailed(true)} />;
+}
 
 export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId: string | null; kitchenName: string | null }) {
   const view = useLiveQuery(() => dishView(notebook, id, kitchenId), [id, kitchenId]);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [dialog, setDialog] = useState<'details' | 'add' | 'archive' | 'delete' | { lineId: string } | null>(null);
+  useEffect(() => setMessage(null), [id]);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This dish isn’t in the notebook.</Notice>;
+  const d = view.dish;
+  const lineAt = typeof dialog === 'object' && dialog ? view.lines.findIndex((l) => l.id === dialog.lineId) : -1;
+  const line: DishLineView | undefined = view.lines[lineAt];
   return (
     <article class="flow record" aria-labelledby="record-name">
+      {d.archivedAt && <ArchivedNotice what="dish" archivedAt={d.archivedAt} onRestore={() => restoreSimple('dishes', id, d.name, setMessage)} />}
       <header class="record__header">
-        <p class="record__kind">Dish{view.kitchenName ? ` · ${view.kitchenName}` : ''} · {RESTRICTION_TEXT[view.dish.restriction]}</p>
+        <p class="record__kind">
+          Dish{view.kitchenName ? ` · ${view.kitchenName}` : ''} · {RESTRICTION_TEXT[d.restriction]}
+        </p>
         <h2 id="record-name" class="record__name">
-          {view.dish.name}
+          {d.name}
         </h2>
-        {view.dish.description && <p>{view.dish.description}</p>}
+        {d.description && <p>{d.description}</p>}
+        {view.tags.length > 0 && <p class="text-muted">{view.tags.map((t) => t.value).join(' · ')}</p>}
       </header>
+      <MessageNotice message={message} onDone={() => setMessage(null)} />
       <section class="flow" aria-labelledby="dish-lines">
         <h3 id="dish-lines" class="section-label">
           Per portion
@@ -35,23 +79,37 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
           <ul class="recipe-lines" role="list">
             {view.lines.map((l) => (
               <li key={l.id} class="recipe-line">
-                <span class="recipe-line__quantity">{qty(l.quantityPerPortion)}</span>
+                <span class="recipe-line__quantity">{quantityText(l.quantityPerPortion) || '—'}</span>
                 <span class="recipe-line__what">
-                  <a href={l.target.kind === 'ingredient' ? `/library/ingredient/${l.target.ingredientId}` : `/library/preparation/${l.target.preparationId}`}>{l.name}</a>
+                  <a href={l.target.kind === 'ingredient' ? `/library/ingredient/${l.target.ingredientId}` : `/library/preparation/${l.target.preparationId}`}>
+                    {l.name}
+                    {l.archived ? ' (archived)' : ''}
+                  </a>
                   {l.state && <span class="recipe-line__state">, {l.state}</span>}
                   {l.inPrep !== null && <span class="recipe-line__note">{l.inPrep ? 'prepped ahead' : 'added to order'}</span>}
+                  {l.productName && <span class="recipe-line__note">{l.productName}</span>}
+                  {l.pinnedName && <span class="recipe-line__note">always {l.pinnedName}</span>}
                 </span>
+                <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ lineId: l.id })}>
+                  Change<span class="visually-hidden"> {l.name}</span>
+                </button>
               </li>
             ))}
           </ul>
         )}
+        <p>
+          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('add')}>
+            Add a line…
+          </button>
+        </p>
       </section>
-      {view.dish.platingSpec && (
+      {(d.platingSpec || view.platingPhotoHash) && (
         <section class="flow" aria-labelledby="plating">
           <h3 id="plating" class="section-label">
             Plating
           </h3>
-          <p>{view.dish.platingSpec}</p>
+          {view.platingPhotoHash && <PlatingPhoto hash={view.platingPhotoHash} name={d.name} />}
+          {d.platingSpec && <p class="pre-line">{d.platingSpec}</p>}
         </section>
       )}
       <section class="flow" aria-labelledby="allergens">
@@ -60,17 +118,66 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
         </h3>
         <AllergenSummary allergens={view.allergens} />
       </section>
+      {view.menus.length > 0 && (
+        <section class="flow" aria-labelledby="on-menus">
+          <h3 id="on-menus" class="section-label">
+            On menus
+          </h3>
+          <ul class="link-list" role="list">
+            {view.menus.map((m) => (
+              <li key={m.id}>
+                <a href={`/library/menu/${m.id}`}>
+                  {m.name}
+                  {m.archived ? ' (archived)' : ''}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section class="flow" aria-labelledby="this-dish">
+        <h3 id="this-dish" class="section-label">
+          This dish
+        </h3>
+        <p class="cluster">
+          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('details')}>
+            Name, plating and tags…
+          </button>
+          {!d.archivedAt && (
+            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('archive')}>
+              Archive…
+            </button>
+          )}
+          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('delete')}>
+            Delete…
+          </button>
+        </p>
+      </section>
+      <DishDetailsDialog open={dialog === 'details'} onClose={() => setDialog(null)} dish={d} onDone={setMessage} />
+      <AddDishLineDialog open={dialog === 'add'} onClose={() => setDialog(null)} dishId={id} onDone={setMessage} />
+      {line && <DishLineDialog open onClose={() => setDialog(null)} line={line} first={lineAt === 0} last={lineAt === view.lines.length - 1} onDone={setMessage} />}
+      <ArchiveDialog open={dialog === 'archive'} onClose={() => setDialog(null)} kind="dishes" id={id} name={d.name} onDone={setMessage} />
+      <DeleteDialog open={dialog === 'delete'} onClose={() => setDialog(null)} kind="dishes" id={id} name={d.name} after="/library" onDeleted={leaveMessage} onArchiveInstead={d.archivedAt ? undefined : () => setDialog('archive')} />
     </article>
   );
 }
 
-export function IngredientPage({ id }: { id: string }) {
+type IngredientDialogKind = 'edit' | 'archive' | 'delete' | 'new-product' | { product: string; then?: 'archive' | 'delete' };
+
+export function IngredientPage({ id, kitchenId }: { id: string; kitchenId: string | null }) {
   const view = useLiveQuery(() => ingredientView(notebook, id), [id]);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [dialog, setDialog] = useState<IngredientDialogKind | null>(null);
+  useEffect(() => setMessage(null), [id]);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This ingredient isn’t in the notebook.</Notice>;
   const i = view.ingredient;
+  const productDialog = typeof dialog === 'object' && dialog ? dialog : null;
+  const product: Product | undefined = productDialog ? view.products.find((p) => p.id === productDialog.product) : undefined;
+  const productName = product ? `${product.brand || 'Unbranded'} (${i.name})` : '';
   return (
     <article class="flow record" aria-labelledby="record-name">
+      {i.archivedAt && <ArchivedNotice what="ingredient" archivedAt={i.archivedAt} onRestore={() => restoreSimple('ingredients', id, i.name, setMessage)} />}
       <header class="record__header">
         <p class="record__kind">Ingredient · {i.kind === 'bought-in' ? 'bought in' : 'basic'}</p>
         <h2 id="record-name" class="record__name">
@@ -78,6 +185,7 @@ export function IngredientPage({ id }: { id: string }) {
         </h2>
         {i.aliases.length > 0 && <p class="text-muted">Also called {i.aliases.join(', ')}</p>}
       </header>
+      <MessageNotice message={message} onDone={() => setMessage(null)} />
       <section class="flow" aria-labelledby="allergens">
         <h3 id="allergens" class="section-label">
           Allergens
@@ -108,28 +216,47 @@ export function IngredientPage({ id }: { id: string }) {
           </ul>
         </section>
       )}
-      {view.products.length > 0 && (
-        <section class="flow" aria-labelledby="products">
-          <h3 id="products" class="section-label">
-            Products
-          </h3>
-          <ul class="flow" role="list">
-            {view.products.map((p) => (
-              <li key={p.id}>
+      <section class="flow" aria-labelledby="products">
+        <h3 id="products" class="section-label">
+          Products
+        </h3>
+        {view.products.length === 0 && <p>No products recorded.</p>}
+        <ul class="flow" role="list">
+          {view.products.map((p) => (
+            <li key={p.id} class="record-row">
+              <span>
                 <strong>{p.brand || 'Unbranded'}</strong>
+                {p.archivedAt ? ' (archived)' : ''}
                 {p.kitchenName ? ` · ${p.kitchenName}` : ''}
                 {p.pack ? ` · ${p.pack.amount}${['g', 'kg', 'ml', 'l'].includes(p.pack.unit) ? '' : ' '}${p.pack.unit}` : ''}
+                {p.supplierName ? (
+                  <>
+                    {' · '}
+                    <a href={`/library/supplier/${p.supplierId}`}>
+                      {p.supplierName}
+                      {p.supplierArchived ? ' (archived)' : ''}
+                    </a>
+                  </>
+                ) : null}
                 <br />
                 <span class="text-muted">
                   {p.contains.length ? `Contains ${p.contains.map(allergenLabel).join(', ')}` : 'Contains none of the 14'}
                   {p.mayContain.length ? `; may contain ${p.mayContain.map(allergenLabel).join(', ')}` : ''}
                   {p.checkedOn ? '; label checked' : '; label not checked'}
                 </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              </span>
+              <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ product: p.id })}>
+                Change<span class="visually-hidden"> {p.brand || 'Unbranded'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p>
+          <button type="button" class="button" data-variant="ghost" disabled={Boolean(i.archivedAt)} onClick={() => setDialog('new-product')}>
+            New product…
+          </button>
+        </p>
+      </section>
       {view.usedIn.length > 0 && (
         <section class="flow" aria-labelledby="used-in">
           <h3 id="used-in" class="section-label">
@@ -138,12 +265,76 @@ export function IngredientPage({ id }: { id: string }) {
           <ul class="link-list" role="list">
             {view.usedIn.map((u) => (
               <li key={`${u.kind}-${u.id}`}>
-                <a href={u.kind === 'dish' ? `/library/dish/${u.id}` : `/library/preparation/${u.preparationId}`}>{u.name}</a>
+                <a href={u.kind === 'dish' ? `/library/dish/${u.id}` : `/library/preparation/${u.preparationId}`}>
+                  {u.name}
+                  {u.archived ? ' (archived)' : ''}
+                </a>
               </li>
             ))}
           </ul>
         </section>
       )}
+      <section class="flow" aria-labelledby="this-ingredient">
+        <h3 id="this-ingredient" class="section-label">
+          This ingredient
+        </h3>
+        <p class="cluster">
+          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('edit')}>
+            Name, allergens and weights…
+          </button>
+          {!i.archivedAt && (
+            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('archive')}>
+              Archive…
+            </button>
+          )}
+          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('delete')}>
+            Delete…
+          </button>
+        </p>
+      </section>
+      <IngredientDialog open={dialog === 'edit'} onClose={() => setDialog(null)} ingredient={i} onDone={setMessage} />
+      <ProductDialog open={dialog === 'new-product'} onClose={() => setDialog(null)} ingredientId={id} product={null} kitchenId={kitchenId} onDone={setMessage} />
+      {product && productDialog && (
+        <>
+          <ProductDialog
+            open={!productDialog.then}
+            onClose={() => setDialog(null)}
+            ingredientId={id}
+            product={product}
+            kitchenId={kitchenId}
+            onDone={setMessage}
+            extra={
+              <p class="cluster">
+                {product.archivedAt ? (
+                  <button type="button" class="button" data-variant="ghost" onClick={() => void restoreSimple('products', product.id, productName, setMessage).then(() => setDialog(null))}>
+                    Restore product
+                  </button>
+                ) : (
+                  <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ product: product.id, then: 'archive' })}>
+                    Archive product…
+                  </button>
+                )}
+                <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ product: product.id, then: 'delete' })}>
+                  Delete product…
+                </button>
+              </p>
+            }
+          />
+          <ArchiveDialog open={productDialog.then === 'archive'} onClose={() => setDialog(null)} kind="products" id={product.id} name={productName} onDone={setMessage} />
+          <DeleteDialog
+            open={productDialog.then === 'delete'}
+            onClose={() => setDialog(null)}
+            kind="products"
+            id={product.id}
+            name={productName}
+            after={`/library/ingredient/${id}`}
+            onDeleted={setMessage}
+            onArchiveInstead={product.archivedAt ? undefined : () => setDialog({ product: product.id, then: 'archive' })}
+          />
+        </>
+      )}
+      <ArchiveDialog open={dialog === 'archive'} onClose={() => setDialog(null)} kind="ingredients" id={id} name={i.name} onDone={setMessage} />
+      <DeleteDialog open={dialog === 'delete'} onClose={() => setDialog(null)} kind="ingredients" id={id} name={i.name} after="/library" onDeleted={leaveMessage} onArchiveInstead={i.archivedAt ? undefined : () => setDialog('archive')} />
     </article>
   );
 }
