@@ -123,12 +123,14 @@ There are two readers with the same rules. The app's is the storage core's (`src
 
 **Large backups (Zip64).** The writer adds Zip64 records when an entry or the archive passes 4 GiB, or when there are more than 65,535 entries; the format is otherwise unchanged, and a backup that needs none has none. The core's reader reads them: the Zip64 end record and its locator, and the Zip64 extended field (sizes and offset) in the index, with 64-bit positions and sizes throughout. It refuses multi-disk archives, Zip64 extensible data, a 32-bit value that disagrees with its Zip64 one, a Zip64 field that doesn't hold exactly the values the entry marks, an index over 512 MB, encryption, and compression other than stored and deflate. Verified with an archive of 5.0 GB holding a 4.6 GB entry, an entry starting past 4 GiB and 66,000 small entries (F1-CORRECTIVE.md §3). The in-page reader refuses any Zip64 archive as `too-large`.
 
+**Written without holding the notebook (H closure, D170).** The core reads every table in one read transaction, so a backup is one coherent snapshot, and streams `data.json` row by row, each record exactly as stored. It streams it twice in that transaction: once to learn the hash, size and counts the manifest needs (the manifest comes first in the zip), and again into the zip, checked to be the same bytes. The read-back below checks `data.json` as it streams too, counting records without keeping them. So the core's memory while backing up doesn't grow with the notebook: about 4 MB at 1,000, 2,000 and 5,000 preparations, where it was 0.45, 0.9 and 2.3 GB. The format is unchanged; key order inside `data.json` carries no meaning, as before.
+
 **Read back before it's kept.** After writing `<out>.partial`, the core reads it back with the same parser a restore uses, before it replaces any earlier backup or reports success. This read-back is *structural*: every record of the zip, the manifest, `data.json` against its hash, size and counts, and each media entry's name and size against the manifest. It doesn't hash the media again. *Deep* verification is "Check a saved backup", below: a full restore into a staging database, every file hashed. A backup that can't be read back is removed (`backup-unreadable`), and the earlier one stays.
 
 1. The first entry is `manifest.json`. Its format, format version and schema version are acceptable, and its required fields are present.
 2. `data.json`:
    - its SHA-256 and size match the manifest;
-   - it parses;
+   - it parses (read as it streams, counting records without keeping them; a restore parses it whole);
    - the row count of every table matches `counts`.
 3. Each `media/<hash>`:
    - is listed in the manifest;

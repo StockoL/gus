@@ -1,6 +1,6 @@
 # Repository transition: `main` becomes Gus
 
-*H6, 14 December 2026; revised in the H disposition the same day. **Nothing here has been done remotely.*** The transition is agreed in principle. **Remote execution is not authorised** until the final technical and README review, and **it is blocked by the disclosure finding in §3** until Louis decides it. Only local, non-destructive preparation has been done so far: the local branch `mep`, the local tags, and Gus's checks set to run on `main` (b323b1e).
+*H6, 14 December 2026; revised in the H disposition and the H closure the same day. **Nothing here has been done remotely.*** The transition is agreed (D170). **Remote execution is not authorised** until the final technical and README review. The workplace material found in §3 is not a blocker (D170). Only local, non-destructive preparation has been done so far: the local branch `mep`, the local tags, and Gus's checks set to run on `main` (b323b1e).
 
 ## 1. Target (agreed in principle)
 
@@ -16,6 +16,8 @@
 - The description and topics are applied (step 9). **No licence change and no release.**
 - The two development lines are **not merged**. `main` is moved forward to Gus, which already contains Mep's history: a fast-forward, with no force.
 - Locally, the **Gus worktree becomes the `main` worktree** and the Mep worktree moves to the `mep` branch (§5, steps L1 to L3).
+- **The obsolete Cloudflare testing deployment is retired**, with its secrets (§4a, steps C0 to C5).
+- Repository metadata and the local remote are updated (steps 7 and 9). Application identity and signing are unchanged.
 
 ## 2. State reviewed (14 Dec 2026)
 
@@ -49,11 +51,7 @@ GitHub decides which workflows run from the files **in the commit pushed**, on t
 | `mep` | `deploy.yml`, which runs only on pushes to `main` and on manual dispatch | **No** on push. A manual dispatch from `mep` would redeploy Mep while Pages is enabled |
 | Manual dispatch of `gus-deploy.yml` | Exists only in the remote `gus` at `a2b5859` and earlier | Would deploy an old Gus web build to the Cloudflare testing host, **if** the repository's Cloudflare secrets still exist. Once `gus` moves forward, no branch tip carries it |
 
-**Outside this repository's procedure, for Louis to decide**:
-- The Cloudflare Pages testing project (`gus-test`) that `gus-deploy.yml` used still serves whatever it last received.
-- The repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` may still exist.
-
-Gus no longer deploys to the web (D160), so both are candidates for removal. The transition needs neither.
+The Cloudflare testing deployment that `gus-deploy.yml` fed is retired in §4a.
 
 ## 3. Disclosure review of the public-bound history (14 Dec 2026)
 
@@ -68,23 +66,14 @@ What would become public:
 | Private notebook data | None. Fixtures, screenshots and reports use synthetic notebooks ("Example Kitchen"). The retired real-backup rehearsal never held data and is deleted |
 | Local evidence | Reports name local folders (`F:\gus-06b\…`, the Downloads folder, `F:\gus-f1-14`), with no user name. Minor: no data is published with them |
 | Commit metadata | Author name and email on every commit, as on the history that is already public |
-| **Restricted workplace material** | **Material concern**; details below the table |
+| Workplace material | A seed file of workplace menus (`seed/`) and passages naming that workplace or its dishes (24 files in the Gus tree), public on `origin/main` since 24 Nov |
 
-**The restricted workplace material.**
-- The tree carries a seed file of **real workplace menus** in `seed/`, added on 24 Nov 2026.
-- 24 files in the Gus tree (59 on `origin/main`) name that workplace or its dishes: Mep's documents, some Mep-era core tests and the step-parser test set.
-- **It is already public** on `origin/main`, since 24 Nov, so the transition wouldn't disclose it for the first time.
-- But moving `main` to Gus and renaming would keep publishing it under the new name. Gus's own rules say it shouldn't be published (D97, D112; CLAUDE.md: never send workplace material outside the device).
+**Workplace material: settled, not a blocker (D170).** Louis has clarified that it is common knowledge and non-confidential culinary information, and that Gus is an independent personal project, not a product of the workplace. So:
+- history, branches and tags are kept as they are; no history is rewritten;
+- the repository may stay public; no workplace notification is needed on these facts;
+- continuing development, fixtures and public screenshots use synthetic culinary content; existing references may be replaced where convenient, with no retrospective cleanup.
 
-As the directive requires, **nothing has been rewritten or pushed**. Options for Louis:
-
-| Option | What happens | Consequence |
-| --- | --- | --- |
-| a. Accept as already public | Proceed as planned | The material stays in the tree and the history, under the new name |
-| b. Remove it from the tree going forward | Before step 2, a commit on `gus` removes or replaces the seed file and the passages that name the workplace (synthetic names instead) | Future checkouts are clean. The history and `mep-final` still contain it |
-| c. Rewrite history | Remove it from every commit (a filter-repo pass), then force-push every branch and tag | Needs explicit authorisation. Changes every commit id and tag. Copies already fetched, caches and any forks keep the old history; GitHub may also keep unreachable commits for a time |
-
-A combination is possible: b now, c later. The decision should also say whether to ask the workplace, since the material is theirs.
+The ordinary checks in step 0(f) still apply to every publication: credentials, genuinely confidential material, private notebook data and personal information.
 
 ## 4. What retiring Mep's deployment means
 
@@ -93,6 +82,33 @@ A combination is possible: b now, c later. The decision should also say whether 
 - Mep's code stays at `mep-final` and on the branch `mep`. Its deployment could be recreated from `mep` (enable Pages, dispatch `deploy.yml`) if it is ever needed.
 - After the rename there's no Pages site, so nothing moves to `stockol.github.io/gus/`.
 - **Don't create a new repository named `mep-chef-notebook`** later: it would break GitHub's redirects to `gus`.
+
+## 4a. Retiring the Cloudflare testing deployment
+
+Gus no longer deploys to the web (D160), and the testing origin is no longer needed (D170).
+
+**What exists and what depends on it** (read-only, 14 Dec 2026):
+
+| Item | State | Depends on it |
+| --- | --- | --- |
+| Cloudflare Pages project `gus-test` | Serves `https://gus-test.pages.dev` (answers 200). Last deployed 11 Dec 2026 from the remote `gus` | A test PWA installed from it on an iPhone (the C1 device runs, `DEVICE_CHECKS.md`) holds disposable test data at that origin. Nothing else in the repository uses it: the verification script and the workflow are gone from Gus's tree |
+| Repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Probably present (write-only; can't be read) | Only `gus-deploy.yml`, in the remote `gus` at `a2b5859` and earlier |
+| GitHub environment `gus-test` | Exists, no protection rules, 32 deployment records from `gus` | Records only |
+| Registered workflows `gus-deploy.yml`, `gus-secrets-check.yml` | Listed as active; in no future branch tip | Nothing once `gus` moves forward (step 2) |
+| **The API token itself** | Unknown scope | **It may be shared** with other Cloudflare projects or repositories. Its value can't be seen from here, so its other uses must be checked in Cloudflare (C0) before anything is revoked |
+
+**Steps C0 to C5** run after step 2 (so no branch tip carries the deploy workflow) and before the rename. They're remote and need the same authorisation.
+
+| # | Step | Action | Verify | Recovery |
+| --- | --- | --- | --- | --- |
+| C0 | Find shared credentials | In Cloudflare, My Profile → API Tokens: find the token used for `gus-test`, record its permissions and resources, and whether anything else uses it (other Pages projects, Workers, other repositories' secrets). Record the account's other Pages projects | Recorded | Nothing changed |
+| C1 | Disable the obsolete workflows | Actions → `gus-deploy.yml` → Disable workflow; the same for `gus-secrets-check.yml` | Shown as disabled | Enable again |
+| C2 | Remove the repository secrets | Settings → Secrets and variables → Actions: delete `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` | Neither listed | Add them again (the values are in Cloudflare) |
+| C3 | Delete the Pages project | Cloudflare → Workers & Pages → `gus-test` → Settings → Delete project | `https://gus-test.pages.dev` no longer serves Gus | A new project can be made, but the deployment history goes: export anything wanted first |
+| C4 | The token | **Only if C0 shows it is used by nothing else**: roll or delete it in Cloudflare. If it is shared, leave it; removing the GitHub secret (C2) is enough | Recorded | A new token |
+| C5 | The GitHub environment `gus-test` | Keep it (its deployment records are evidence for the device runs), or delete it in Settings → Environments if Louis prefers | As decided | — |
+
+After C3, the test PWA on the iPhone can't update; its disposable data stays on the phone until the app is removed there.
 
 ## 5. Procedure
 
@@ -104,7 +120,7 @@ Each step runs only after the previous one is verified. Steps 1 to 9 are remote 
 - (c) **Name**: signed in, confirm the account has no repository named `gus`, including private and archived ones.
 - (d) **Pages**: signed in, read Settings → Pages and record the source (branch or Actions), any custom domain and the `github-pages` environment.
 - (e) **Triggers**: under Settings → Actions and Secrets, record the workflows and secrets listed in §2.
-- (f) The §3 decision is recorded.
+- (f) The ordinary publication checks (§3) are run again over what will be pushed: credentials, genuinely confidential material, private notebook data, personal information.
 
 | # | Step | Command or action | Verify | Recovery |
 | --- | --- | --- | --- | --- |
@@ -113,6 +129,7 @@ Each step runs only after the previous one is verified. Steps 1 to 9 are remote 
 | 3 | Move `main` to Gus | `git push origin gus:main` (a fast-forward: **no force**) | `ls-remote` shows `main` = `gus`; Actions shows Gus checks on `main` and **no Pages deployment**; Mep's address still serves Mep | `git push --force-with-lease=main:<gus sha> origin mep-final:main` puts Mep back (a force push, only with approval) |
 | 4 | Default branch | No change: it stays `main` | Settings show `main` | — |
 | 5 | **Retire Mep's Pages** | Settings → Pages → unpublish (or `gh api -X DELETE repos/StockoL/mep-chef-notebook/pages`) | The Mep address returns 404; Settings → Pages shows it disabled; the deployment list shows no new deployment | Re-enable Pages with the source recorded in 0(d), and dispatch `deploy.yml` from `mep` |
+| 5a | Retire the Cloudflare testing deployment | Steps C0 to C5 (§4a) | As there | As there |
 | 6 | Rename to `gus` | Settings → rename | The old URL redirects; `git ls-remote https://github.com/StockoL/gus.git` works | Rename back; GitHub's redirects follow |
 | 7 | Local remote | `git remote set-url origin https://github.com/StockoL/gus.git`, once (both worktrees share one repository) | `git fetch` works; check `git remote -v` | Set it back |
 | 8 | Documents | `BUILDING.md` §2: clone `main`. A new commit, pushed as a fast-forward of `main` and `gus` | Links resolve on GitHub | A new commit |
@@ -139,14 +156,13 @@ Notes:
 
 **Not part of the procedure**:
 - deleting the remote or the local `gus` branch;
-- any history rewrite, unless option c is authorised;
+- any history rewrite;
 - a licence or a release;
 - any change to installed apps, signing or identifiers;
 - any production deployment.
 
 ## 6. Outstanding before the rename
 
-- **The §3 disclosure decision.**
 - The final technical and README review, and the authorisation for steps 1 to 9.
 - Trademark and domain clearance for "Gus" (O-1; D74's checks). The name is provisional; renaming the repository doesn't settle it.
 - No licence has been chosen. The repository is public with no licence file, so all rights are reserved; nothing here changes that.

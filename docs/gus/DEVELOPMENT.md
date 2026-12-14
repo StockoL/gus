@@ -106,6 +106,12 @@ Escalate too when a browser or platform limitation blocks an agreed capability.
 - Every schema change has a versioned upgrade path.
 - Backups use the documented format (D118).
 
+**Targeted reads (D170)**
+- Operations concerning a particular culinary record should retrieve and process the records and relationships necessary for that operation. Whole-notebook reads require an independently justified purpose.
+- Justified examples: the integrity check, rebuilding derived indexes, upgrades, and backups (which stream; they never hold the notebook whole). A list of everything (the Library collection) is justified only until it can be paged or indexed (W5, W6).
+- How: `data/culinary.ts → loadCulinaryDataFor` reads what a recipe or dish reaches. In a transaction, keep the same preconditions, using `Table.watch()` for a table the decision depends on without reading it.
+- Evidence: an equivalence test against reading everything (`culinaryScope.test.ts`), and the profile at 5,000 preparations (`tests/fixtures/notebooks/profile.test.ts`) for any screen or operation changed.
+
 **Restraint**
 - No AI providers, credentials, agent infrastructure or embedding stores (D107).
 - No speculative infrastructure.
@@ -160,13 +166,12 @@ npm run tokens:check   # fail if the compiled tokens are stale or any contrast p
 npm run build          # type check, tokens check, production build (a `test` build unless VITE_GUS_DEPLOYMENT says otherwise)
 npm run preview        # serve dist/ on http://localhost:4174 with the same CSP as the host
 npm run e2e            # Playwright journeys with axe at 320, 390 and 1400 px (builds first)
+#   each run keeps its evidence in e2e-runs/<run>/ (summary, timeline, worker output, app logs, traces);
+#   a later run never replaces it. GUS_APP=<gus.exe> picks the build.
 npm run measure        # desk measurements → docs/gus/feasibility/measurements-desk.json
-npm run verify:deployment -- https://gus-test.pages.dev   # the testing origin's 25 checks
-# Real-backup rehearsal, LOCAL ONLY (never in CI, never committed; GUS_MIGRATION §11–12):
-#   $env:MEP_BACKUP='<path outside the repo>'; $env:MEP_REPORT='<scratch path>'; npx vitest run tests/rehearsal
 ```
 - **Deployment kind**: `VITE_GUS_DEPLOYMENT` is `development`, `test`, `preview` or `production`. It picks the database (`gus-test`, `gus-preview`, `gus`). Production is never built by a workflow without approval; a guard checks this.
-- **Testing host**: Cloudflare Pages, project `gus-test` (`.github/workflows/gus-deploy.yml`). It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; until they exist, the workflow skips.
+- **Testing host: none.** Gus no longer deploys to the web (D160). The former Cloudflare Pages testing origin (`gus-test.pages.dev`, from the removed `gus-deploy.yml`) is obsolete; its retirement, with its secrets, is prepared in `REPOSITORY_TRANSITION.md` §4a and not yet carried out.
 - **Mep's pure modules** waiting for their slice live in `src/core` with their tests. A slice moves what it adopts to `src/domain`; nothing new imports `src/core`.
 - **On this Windows machine**, run Vitest from PowerShell. Git Bash's `F:` drive letter makes Vitest load twice, and every file fails with "reading 'config'".
 - **Learning log**: a short `docs/LEARNING.md` entry per slice (concepts, files to read first, three questions). LEARNING.md stays local, as in Mep.
