@@ -215,16 +215,39 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   };
   // After a resize that keeps the composition (text reflowing, the navigation changing around it):
   // what the chef was looking at goes back where it was on screen.
+  /**
+   * Side by side: the field being typed in, kept in view by scrolling only its own region, within
+   * the part of it on screen (scrollIntoView would also scroll the page). Where it then is becomes
+   * what's kept while the layout settles, so a restored reading position can't push it out again.
+   */
+  const keepFieldInView = (section: HTMLElement, field: HTMLElement) => {
+    const area = section.getBoundingClientRect();
+    const view = scrollContainer().getBoundingClientRect();
+    const top = Math.max(area.top, view.top);
+    const bottom = Math.min(area.bottom, view.bottom);
+    const box = field.getBoundingClientRect();
+    const delta = box.top < top ? box.top - top : box.bottom > bottom ? Math.min(box.bottom - bottom, box.top - top) : 0;
+    if (delta === 0) return;
+    scrollBy(section, delta);
+    looking.current.set(section.dataset.region!, { el: field, y: field.getBoundingClientRect().top - viewTop(section) });
+  };
+
   const keepLooking = () => {
     const root = container.current;
     if (!root) return;
     settledWidth.current = root.clientWidth;
+    const focused = document.activeElement;
     for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
+      if (section.hidden) continue;
       const seen = looking.current.get(section.dataset.region!);
-      if (section.hidden || !seen || !seen.el.isConnected || !section.contains(seen.el)) continue;
-      const scroller = wideNow.current ? section : scrollContainer();
-      const delta = seen.el.getBoundingClientRect().top - viewTop(section) - seen.y;
-      if (Math.abs(delta) >= 1) scrollBy(scroller, delta);
+      if (seen && seen.el.isConnected && section.contains(seen.el)) {
+        const scroller = wideNow.current ? section : scrollContainer();
+        const delta = seen.el.getBoundingClientRect().top - viewTop(section) - seen.y;
+        if (Math.abs(delta) >= 1) scrollBy(scroller, delta);
+      }
+      // The field being typed in stays in view as the region settles: the region may only now have
+      // the height it scrolls in (the screen becomes a frame as the regions come side by side, W7b).
+      if (wideNow.current && focused instanceof HTMLElement && focused.matches(TEXT_ENTRY) && section.contains(focused)) keepFieldInView(section, focused);
     }
   };
 
@@ -403,18 +426,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       if (wide && section) {
         // Only the region scrolls, within the part of it on screen: scrollIntoView would also
         // scroll the page and undo step 1.
-        const area = section.getBoundingClientRect();
-        const view = main.getBoundingClientRect();
-        const top = Math.max(area.top, view.top);
-        const bottom = Math.min(area.bottom, view.bottom);
-        const box = focused.getBoundingClientRect();
-        const delta = box.top < top ? box.top - top : box.bottom > bottom ? Math.min(box.bottom - bottom, box.top - top) : 0;
-        if (delta !== 0) {
-          scrollBy(section, delta);
-          // Where the field now is becomes what's kept while the layout settles (keepLooking), so
-          // the reading position restored in step 2 can't push it back out of view.
-          looking.current.set(section.dataset.region!, { el: focused, y: focused.getBoundingClientRect().top - viewTop(section) });
-        }
+        keepFieldInView(section, focused);
       } else {
         focused.scrollIntoView({ block: 'nearest', behavior: 'instant' });
         ours.current.set(main, { top: main.scrollTop, at: performance.now() });

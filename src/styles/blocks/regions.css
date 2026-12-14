@@ -103,6 +103,9 @@
 }
 
 .shell__main:has(> * > .regions[data-wide='true']):not(:has(> * > .regions ~ .regions)) > :not(dialog) > .regions > .regions__region {
-  position: static;
+  /* Still the containing block for anything positioned inside (visually hidden labels), as the
+     sticky region was, so nothing reaches out to lengthen the frame around it. */
+  position: relative;
+  inset-block-start: auto;
   max-block-size: none;
 }
