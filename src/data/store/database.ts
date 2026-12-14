@@ -409,6 +409,36 @@ export class Database {
     return row ? row.json : undefined;
   }
 
+  /**
+   * @internal Many rows by key in one call. In a transaction each key gets the
+   * same row precondition `_get` gives it (its revision, or 0 when absent), and
+   * the transaction's own writes are laid over the rows read.
+   */
+  async _bulkGet(table: string, keys: readonly string[]): Promise<(Json | undefined)[]> {
+    await this.open();
+    const rows = keys.length ? await engine().bulkGet(this.name, table, [...keys]) : [];
+    const tx = this.txState;
+    return keys.map((key, i) => {
+      const row = rows[i] ?? null;
+      tx?.expectRow(table, key, row?.rev ?? 0);
+      const b = tx?.buffers.get(table);
+      if (b?.puts.has(key)) return clone(b.puts.get(key));
+      if (b && (b.cleared || b.deletes.has(key))) return undefined;
+      return row ? row.json : undefined;
+    });
+  }
+
+  /**
+   * @internal The precondition a whole-table read records (the table unchanged
+   * until the commit), without reading its rows. Outside a transaction it does nothing.
+   */
+  async _watch(table: string): Promise<void> {
+    const tx = this.txState;
+    if (!tx) return;
+    await this.open();
+    tx.expectTable(table, (await engine().count(this.name, table)).rev);
+  }
+
   /** @internal Rows of a table, or of a query, with this transaction's own writes laid over them. */
   async _rows(table: string, query: Query | null): Promise<Json[]> {
     await this.open();
@@ -512,9 +542,17 @@ export class Table<T = any, K extends string = string> {
       await this.db.open();
       return (await engine().bulkGet(this.db.name, this.name, keys as string[])).map((r) => (r ? (r.json as T) : undefined));
     }
-    const out: (T | undefined)[] = [];
-    for (const k of keys) out.push(await this.get(k));
-    return out;
+    return (await this.db._bulkGet(this.name, keys as string[])) as (T | undefined)[];
+  }
+
+  /**
+   * In a transaction: the commit is refused if anything in this table changes
+   * before it, exactly as after reading the whole table, without reading it
+   * (H, §2: reading what's needed by key while keeping the whole-table
+   * precondition the earlier code had). Outside a transaction it does nothing.
+   */
+  watch(): Promise<void> {
+    return this.db._watch(this.name);
   }
 
   /**

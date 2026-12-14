@@ -23,7 +23,7 @@
 import { culinaryData, limitations, walkFormulation, type CulinaryData } from '../../domain/formulations/walk';
 import { contentProblems, copyContent, sameContent } from '../../domain/formulations/editing';
 import type { FormulationContent, RevisionYield } from '../../domain/culinary/types';
-import { loadCulinaryData } from '../../data/culinary';
+import { contentReferences, loadCulinaryDataFor } from '../../data/culinary';
 import { draftOf, draftSnapshot, headRevision, keptAlternatives, type DraftSnapshot } from '../../data/drafts';
 import { updateIndexesForFormulation } from '../../data/indexes';
 import { contentReferenceProblems } from '../../data/integrity';
@@ -71,10 +71,17 @@ export function refusalText(refusal: AdoptionRefusal): string {
   }
 }
 
-/** Integrity of content about to become a revision: on its own, then its references. */
+/**
+ * Integrity of content about to become a revision: on its own, then its
+ * references. The records it names are read by key (H, §2), not every table
+ * whole; the four tables are watched, so the commit is refused on exactly the
+ * concurrent changes that refused it when they were read whole.
+ */
 async function integrityProblems(db: GusDatabase, content: FormulationContent, yieldValue: RevisionYield | null): Promise<string[]> {
-  const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
-  const [ingredients, products, preparations, formulations] = await Promise.all([db.ingredients.toArray(), db.products.toArray(), db.preparations.toArray(), db.formulations.toArray()]);
+  const live = <T extends { deletedAt: string | null }>(rows: (T | undefined)[]) => rows.filter((r): r is T => Boolean(r) && !r!.deletedAt);
+  for (const table of ['ingredients', 'products', 'preparations', 'formulations'] as const) await db.table(table).watch();
+  const refs = contentReferences(content);
+  const [ingredients, products, preparations, formulations] = await Promise.all([db.ingredients.bulkGet(refs.ingredientIds), db.products.bulkGet(refs.productIds), db.preparations.bulkGet(refs.preparationIds), db.formulations.bulkGet(refs.formulationIds)]);
   const problems = [
     ...contentProblems(content),
     ...contentReferenceProblems(content, {
@@ -138,7 +145,9 @@ async function writeRevision(
   };
 
   const kitchens = (await db.kitchens.toArray()).filter((k) => !k.deletedAt).map((k) => k.id);
-  const trail = cycleWith(formulation, candidate as FormulationRevision, await loadCulinaryData(db), kitchens);
+  // What the candidate can reach, in any kitchen: a cycle can only run through it (H, §2).
+  const reach = await loadCulinaryDataFor(db, { preparationIds: [formulation.preparationId], revisions: [candidate as FormulationRevision] }, kitchens);
+  const trail = cycleWith(formulation, candidate as FormulationRevision, reach, kitchens);
   if (trail) throw new AdoptionError({ reason: 'cycle', trail });
 
   await createRecord<FormulationRevision>(db, 'formulationRevisions', candidate);

@@ -8,7 +8,7 @@
 import { formulationAllergens, dishAllergens, type RecipeAllergens } from '../domain/allergens/recipeAllergens';
 import { resolveInForce, type InForce } from '../domain/formulations/inForce';
 import { walkFormulation, type FormulationWalk } from '../domain/formulations/walk';
-import { loadCulinaryData } from './culinary';
+import { loadCulinaryData, loadCulinaryDataFor } from './culinary';
 import type { Dish, DishLine, Formulation, FormulationChoice, FormulationRevision, GusDatabase, Ingredient, Kitchen, ListValue, Product, Source } from './schema';
 
 const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
@@ -76,17 +76,18 @@ export interface PreparationView {
 export async function preparationView(db: GusDatabase, preparationId: string, kitchenId: string | null, options: { formulationId?: string | null; revisionId?: string | null; factor?: number } = {}): Promise<PreparationView | null> {
   const preparation = await db.preparations.get(preparationId);
   if (!preparation || preparation.deletedAt) return null;
-  const data = await loadCulinaryData(db);
-  const [kitchens, sources, lists, revisions, uses, dishes] = await Promise.all([
+  // Only what this preparation reaches, not every table whole (H, §2: the cost no longer grows with the notebook).
+  let data = await loadCulinaryDataFor(db, { preparationIds: [preparationId] }, kitchenId ? [kitchenId] : []);
+  const own = data.formulations.filter((f) => f.preparationId === preparationId);
+  const [kitchens, sources, lists, revisions, uses] = await Promise.all([
     db.kitchens.toArray(),
-    db.sources.toArray(),
+    db.sources.bulkGet([...new Set(own.flatMap((f) => f.sourceRefs.map((r) => r.sourceId)))]),
     db.listValues.toArray(),
-    db.formulationRevisions.where('formulationId').anyOf(data.formulations.filter((f) => f.preparationId === preparationId).map((f) => f.id)).toArray(),
+    db.formulationRevisions.where('formulationId').anyOf(own.map((f) => f.id)).toArray(),
     db.preparationUses.where('preparationId').equals(preparationId).toArray(),
-    db.dishes.toArray(),
   ]);
   const kitchenName = new Map(kitchens.map((k) => [k.id, k.name]));
-  const sourceById = new Map(sources.map((s) => [s.id, s]));
+  const sourceById = new Map(sources.filter((s): s is Source => Boolean(s)).map((s) => [s.id, s]));
   const listValue = new Map((lists as ListValue[]).map((v) => [v.id, v.value]));
   const formulations = data.formulations.filter((f) => f.preparationId === preparationId) as Formulation[];
   const summaries: FormulationSummary[] = formulations.map((f) => ({
@@ -105,7 +106,9 @@ export async function preparationView(db: GusDatabase, preparationId: string, ki
   const reading = summaries.find((s) => s.formulation.id === wanted) ?? summaries[0] ?? null;
   // Without an adopted revision, the latest is read, marked as not adopted.
   const revisionId = options.revisionId ?? reading?.formulation.adoptedRevisionId ?? reading?.revisions[0]?.id ?? null;
-  const revision = revisionId ? ((data.revisions.get(revisionId) as FormulationRevision | undefined) ?? null) : null;
+  const revision = revisionId ? (live(revisions).find((r) => r.id === revisionId) ?? null) : null;
+  // A revision that isn't adopted (history, or one never adopted) brings what it refers to.
+  if (revision && !data.revisions.has(revision.id)) data = await loadCulinaryDataFor(db, { preparationIds: [preparationId], revisions: [revision] }, kitchenId ? [kitchenId] : []);
   const walk = reading && revision ? walkFormulation(reading.formulation.id, [kitchenId], data, { factor: options.factor ?? 1, revisionId: revision.id }) : null;
   const allergens = reading && revision ? formulationAllergens(reading.formulation.id, kitchenId, data, revision.id) : null;
 
@@ -113,11 +116,16 @@ export async function preparationView(db: GusDatabase, preparationId: string, ki
   for (const [id, p] of data.preparations) names[id] = p.name;
   for (const [id, i] of data.ingredients) names[id] = i.name;
 
-  const dishName = new Map(dishes.map((d) => [d.id, d.name]));
+  // What uses it: read by key (they're above it, not reached from it).
+  const [dishes, owners] = await Promise.all([db.dishes.bulkGet(uses.filter((u) => u.ownerKind === 'dish').map((u) => u.ownerId)), db.formulations.bulkGet(uses.filter((u) => u.ownerKind === 'formulation').map((u) => u.ownerId))]);
+  const ownerPreparations = await db.preparations.bulkGet([...new Set(owners.filter(Boolean).map((f) => f!.preparationId))]);
+  const dishName = new Map(dishes.filter(Boolean).map((d) => [d!.id, d!.name]));
+  const ownerById = new Map(owners.filter(Boolean).map((f) => [f!.id, f!]));
+  const preparationName = new Map(ownerPreparations.filter(Boolean).map((p) => [p!.id, p!.name]));
   const usedIn = uses.map((u) => {
     if (u.ownerKind === 'dish') return { kind: 'dish' as const, id: u.ownerId, name: dishName.get(u.ownerId) ?? 'A dish', preparationId: null };
-    const f = data.formulationById.get(u.ownerId);
-    return { kind: 'formulation' as const, id: u.ownerId, name: (f && data.preparations.get(f.preparationId)?.name) ?? 'A preparation', preparationId: f?.preparationId ?? null };
+    const f = ownerById.get(u.ownerId);
+    return { kind: 'formulation' as const, id: u.ownerId, name: (f && preparationName.get(f.preparationId)) ?? 'A preparation', preparationId: f?.preparationId ?? null };
   });
   return {
     preparation: { id: preparation.id, name: preparation.name, aliases: preparation.aliases, type: preparation.typeId ? (listValue.get(preparation.typeId) ?? null) : null },

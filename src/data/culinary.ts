@@ -11,7 +11,8 @@ import { isOperational } from '../domain/formulations/inForce';
 import { capitalise, findByName } from '../domain/ingredients/names';
 import { loosen, type LooseningAssertion, type Restriction } from '../domain/restriction/restriction';
 import { createRecord, tombstone, updateRecord } from './records';
-import type { Formulation, FormulationChoice, GusDatabase, Ingredient, Preparation } from './schema';
+import type { Formulation, FormulationChoice, FormulationRevision, GusDatabase, Ingredient, Preparation, Product } from './schema';
+import type { FormulationContent } from '../domain/culinary/types';
 
 const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
 
@@ -32,6 +33,101 @@ export async function loadCulinaryData(db: GusDatabase): Promise<CulinaryData> {
     choices: live(choices),
     ingredients: live(ingredients),
     products: live(products),
+  });
+}
+
+/** The tables `loadCulinaryData` reads whole. */
+const CULINARY_TABLES = ['preparations', 'formulations', 'formulationRevisions', 'formulationChoices', 'ingredients', 'products'] as const;
+
+/** What a revision's content refers to: ingredients and products, preparations, pinned formulations. */
+export function contentReferences(content: FormulationContent): { ingredientIds: string[]; productIds: string[]; preparationIds: string[]; formulationIds: string[] } {
+  const out = { ingredientIds: new Set<string>(), productIds: new Set<string>(), preparationIds: new Set<string>(), formulationIds: new Set<string>() };
+  for (const group of content.groups)
+    for (const line of group.lines) {
+      const t = line.target;
+      if (t.kind === 'ingredient') {
+        out.ingredientIds.add(t.ingredientId);
+        if (t.productId) out.productIds.add(t.productId);
+      } else if (t.kind === 'preparation') {
+        out.preparationIds.add(t.preparationId);
+        if (t.formulationId) out.formulationIds.add(t.formulationId);
+      }
+    }
+  return { ingredientIds: [...out.ingredientIds], productIds: [...out.productIds], preparationIds: [...out.preparationIds], formulationIds: [...out.formulationIds] };
+}
+
+/**
+ * What the walker reads for the given preparations and revisions, and nothing
+ * it can't reach (H, §2): instead of every table whole (`loadCulinaryData`),
+ * the records reachable from them, read by key and index. For each preparation
+ * reached: the preparation, all its formulations, their adopted revisions and
+ * the choices for it in the kitchens given; for each revision: the ingredients
+ * and products its lines name, and the preparations and pinned formulations
+ * they use, followed until nothing new is reached. Everything the walk, the
+ * formulation in force (any of `kitchenIds`), allergens and costing can touch
+ * from the roots is there, because they only ever follow those references.
+ *
+ * In a transaction the whole-table preconditions `loadCulinaryData` records
+ * are recorded too (`Table.watch`), so a commit that depended on this is
+ * refused on exactly the same concurrent changes as before.
+ */
+export async function loadCulinaryDataFor(db: GusDatabase, roots: { preparationIds?: readonly string[]; revisions?: readonly FormulationRevision[] }, kitchenIds: readonly string[]): Promise<CulinaryData> {
+  for (const table of CULINARY_TABLES) await db.table(table).watch();
+  const preparations = new Map<string, Preparation>();
+  const formulations = new Map<string, Formulation>();
+  const revisions = new Map<string, FormulationRevision>();
+  const choices: FormulationChoice[] = [];
+  const ingredientIds = new Set<string>();
+  const productIds = new Set<string>();
+  const ingredients = new Map<string, Ingredient>();
+  const products = new Map<string, Product>();
+
+  let pending = new Set(roots.preparationIds ?? []);
+  const pinned = new Set<string>();
+  const follow = (content: FormulationContent) => {
+    const refs = contentReferences(content);
+    refs.ingredientIds.forEach((id) => ingredientIds.add(id));
+    refs.productIds.forEach((id) => productIds.add(id));
+    for (const id of refs.preparationIds) if (!preparations.has(id)) pending.add(id);
+    for (const id of refs.formulationIds) if (!formulations.has(id)) pinned.add(id);
+  };
+  for (const r of roots.revisions ?? []) {
+    revisions.set(r.id, r);
+    follow(r.content);
+  }
+
+  while (pending.size || pinned.size) {
+    // Pinned formulations bring their own preparation (and so its other formulations).
+    for (const f of await db.formulations.bulkGet([...pinned])) if (f && !preparations.has(f.preparationId)) pending.add(f.preparationId);
+    pinned.clear();
+    const ids = [...pending].filter((id) => !preparations.has(id));
+    pending = new Set();
+    if (!ids.length) break;
+    for (const p of await db.preparations.bulkGet(ids)) if (p && !p.deletedAt) preparations.set(p.id, p);
+    // Missing or deleted ones stay out, as `loadCulinaryData` leaves them out: the walk says "missing".
+    for (const id of ids) if (!preparations.has(id)) preparations.set(id, undefined as unknown as Preparation);
+    const own = live(await db.formulations.where('preparationId').anyOf(ids).toArray());
+    own.forEach((f) => formulations.set(f.id, f));
+    if (kitchenIds.length) choices.push(...live(await db.formulationChoices.where('[contextId+preparationId]').anyOf(kitchenIds.flatMap((k) => ids.map((p) => [k, p]))).toArray()));
+    const wanted = own.map((f) => f.adoptedRevisionId).filter((id): id is string => Boolean(id) && !revisions.has(id!));
+    for (const r of await db.formulationRevisions.bulkGet(wanted)) {
+      if (!r || r.deletedAt) continue;
+      revisions.set(r.id, r);
+      follow(r.content);
+    }
+  }
+  for (const i of await db.ingredients.bulkGet([...ingredientIds])) if (i && !i.deletedAt) ingredients.set(i.id, i);
+  // Products by the ingredients they're for (the kitchen's only product of an ingredient is used), and those named.
+  if (ingredientIds.size) for (const p of live(await db.products.where('ingredientId').anyOf([...ingredientIds]).toArray())) products.set(p.id, p);
+  for (const p of await db.products.bulkGet([...productIds].filter((id) => !products.has(id)))) if (p && !p.deletedAt) products.set(p.id, p);
+
+  return culinaryData({
+    preparations: [...preparations.values()].filter(Boolean),
+    formulations: [...formulations.values()],
+    revisions: [...revisions.values()],
+    choices,
+    ingredients: [...ingredients.values()],
+    products: [...products.values()],
   });
 }
 
