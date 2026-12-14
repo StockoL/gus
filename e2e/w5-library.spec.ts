@@ -194,7 +194,10 @@ test.describe('W5: the editable Library', () => {
     await page.getByLabel(/Show archived/).check();
     await showList(page, 'Menus');
     await list(page, 'Menus').getByRole('link', { name: /Spring lunch/ }).click();
-    await expect(page.getByRole('region', { name: 'Dishes' }).getByRole('link', { name: 'Leek and salsa verde toast (archived)' })).toBeVisible();
+    // The menu's dish rows are styled and marked as every list's (W7b): the name, then "archived".
+    const archivedDish = page.getByRole('region', { name: 'Dishes' }).getByRole('link', { name: /^Leek and salsa verde toast/ });
+    await expect(archivedDish).toHaveAttribute('data-archived', 'true');
+    await expect(archivedDish.locator('.record-row__detail')).toHaveText('archived');
   });
 
   test('archives the formulation in force, keeping it in force by decision, then undoes it', async ({ page }, info) => {

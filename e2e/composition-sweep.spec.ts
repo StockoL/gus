@@ -114,7 +114,9 @@ function measure(page: Page, screen: Screen, text: number): Promise<Measure> {
         if (b.right > vw + 0.5 || b.left < -0.5) problems.push(`control outside the screen: ${name}`);
       }
       // Names wrap, never clip.
+      // (A heading kept only for screen readers is clipped on purpose: the Library's title on a phone record, W7b.)
       for (const n of document.querySelectorAll<HTMLElement>('.record-row__name, .page-heading, .record__header h2')) {
+        if (getComputedStyle(n).clipPath !== 'none') continue;
         if (n.offsetParent && n.scrollWidth > n.clientWidth + 1) problems.push(`name clipped: ${n.textContent!.slice(0, 40)}`);
       }
       const overflow = document.documentElement.scrollWidth - vw;
