@@ -378,3 +378,11 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Collection reads**: the Library list, pickers, editor name lists, supplier page and comparison read field projections or by key; the storage core finds what names a record (`rowsContaining`) instead of sending every revision and draft across. The core also projects fields in SQLite rather than parsing whole rows. At 5,000 preparations: Library list 337 ms (1,528 before), ingredient page 1.5 ms (814), editor 123 ms (767), drafts list 267 ms, a full deletion check 243 ms.
 - **Fixtures**: the large notebook now has revision histories, archived records, 1,000 dishes, 50 menus, suppliers and products; the library fixture an archived ingredient, dish and menu, and a supplier.
 - **Journeys**: `e2e/w5-library.spec.ts`. Final build a63449d: 160 passed, 6 refused by design, 0 failed. Report: `reports/F2-W5.md`.
+
+## F2 W6: search (14 December 2026)
+
+- **One search** from the Library field across preparations, formulations, ingredients, products, suppliers, dishes and menus: names and other names, then what formulations say (lines as written, method, cues, done when, storage, note), dish descriptions and plating, supplier contacts.
+- **Ranking with reasons**: exact name, exact other name, names holding the words, then contents by field; accents, case and plurals folded; the best five lead whatever their kind, the rest grouped; each row says why it matched, with the words marked; restriction marks; archived records only when asked, with the count left out. What uses an ingredient or preparation named exactly is listed apart, from the recorded relationships only.
+- **Schema 9**: `searchEntries`, a derived table, never backed up, kept in step by a new commit hook (`Database.beforeCommit`) in the same commit as the records; rebuilt after every restore and by the upgrade. The storage core keeps an FTS5 index of the declared text fields in step with each commit and rebuilds it on opening if it disagrees (a departure from architecture §9's in-house index, for Louis to confirm).
+- **Latency** at 5,000 preparations: keystroke to rendered results in the app p95 124 ms (max 156); storage and TypeScript alone p95 77 ms while typing. Writes cost about 1–2 ms more.
+- **Journeys**: `e2e/w6-search.spec.ts`; the latency measurement on request (`GUS_W6_LARGE`). Report: `reports/F2-W6.md`.
