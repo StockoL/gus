@@ -16,12 +16,15 @@ export class CliEngine implements Engine {
   private readonly pending = new Map<number, Pending>();
   private next = 1;
   private exited: Error | null = null;
+  /** Settles when the core process has exited. */
+  readonly ended: Promise<void>;
   /** Time the core spent handling messages, in nanoseconds, summed (for profiling; reset freely). */
   coreNs = 0;
 
   /** The core's folder (tests that damage a file on purpose need it). */
   constructor(binary: string, readonly dir: string) {
     this.child = spawn(binary, [dir], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    this.ended = new Promise((resolve) => this.child.on('exit', () => resolve()));
     createInterface({ input: this.child.stdout }).on('line', (line) => {
       const msg = JSON.parse(line) as { id: number; ok?: unknown; err?: { code: string; message: string }; ns?: number };
       this.coreNs += msg.ns ?? 0;

@@ -17,6 +17,10 @@
  * then the deep integrity check), which takes about a minute at 5,000 where
  * building every preparation through adoption is quadratic. The default
  * builds everything through the data layer.
+ *
+ * Backing up and restoring each run in a fresh storage core process, so the
+ * peak memory reported for each is its own (a process's peak only rises).
+ * GUS_STORE_RELEASE=1 measures an optimised core (tests/setup/buildStore.ts).
  */
 import { mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +31,9 @@ import { checkIntegrity } from '../../../src/data/integrity';
 import { GusDatabase } from '../../../src/data/schema';
 import { engine } from '../../../src/data/store/engine';
 import { freshNotebook } from '../../../src/data/testing';
-import type { CliEngine } from '../../setup/cliEngine';
+import { CliEngine } from '../../setup/cliEngine';
+import { binary } from '../../setup/store';
+import { setEngine } from '../../../src/data/store/engine';
 import { buildNotebook } from './build';
 import { bulkNotebook, largeSpec } from './bulk';
 
@@ -38,7 +44,14 @@ const MB = (b: number) => Math.round(b / 1_000_000);
 describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', () => {
   it('is built, backed up and restored with the deep integrity check, and reports time and memory', { timeout: 120 * 60_000 }, async () => {
     const out = process.env.GUS_SCALE_OUT ?? join(mkdtempSync(join(tmpdir(), 'gus-scale-')), 'large.zip');
-    const core = engine() as unknown as CliEngine;
+    let core = engine() as unknown as CliEngine;
+    /** Stops this core and starts a fresh one on the same folder. */
+    const freshCore = async () => {
+      core.stop();
+      await core.ended;
+      core = new CliEngine(binary, core.dir);
+      setEngine(core);
+    };
     const stages: Record<string, number> = {};
     // The core's peak only rises, so reading it after each stage shows which stage raised it.
     const corePeakAfterMb: Record<string, number> = {};
@@ -58,9 +71,18 @@ describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', (
       for (const table of ['preparations', 'formulations', 'formulationRevisions', 'ingredients', 'dishes', 'dishLines']) counts[table] = await db.table(table).count();
       return { counts };
     });
-    await stage('back up (seconds)', () => writeBackupFile(db, out, { appVersion: 'scale' }));
+    const notebookName = db.name;
     db.close();
+    const peaks: Record<string, number> = { build: MB((await core.testPrivateMemory()).peakPrivateBytes) };
 
+    await freshCore();
+    const notebook = new GusDatabase(notebookName);
+    await notebook.open();
+    await stage('back up (seconds)', () => writeBackupFile(notebook, out, { appVersion: 'scale' }));
+    notebook.close();
+    peaks['back up'] = MB((await core.testPrivateMemory()).peakPrivateBytes);
+
+    await freshCore();
     const staging = new GusDatabase(`gus-staging-scale-${crypto.randomUUID()}`);
     await staging.open();
     try {
@@ -72,9 +94,10 @@ describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', (
       staging.close();
       await GusDatabase.delete(staging.name);
     }
+    peaks['restore and check'] = MB((await core.testPrivateMemory()).peakPrivateBytes);
 
     const memory = await core.testPrivateMemory();
-    const report = { preparations: SCALE, builder: BULK ? 'bulk' : 'data layer', counts: built.counts, backupMb: MB(statSync(out).size), stages, corePeakAfterMb, corePeakPrivateMb: MB(memory.peakPrivateBytes), pageHeapMb: MB(process.memoryUsage().heapUsed), backup: process.env.GUS_SCALE_OUT ? out : '(temporary)' };
+    const report = { preparations: SCALE, builder: BULK ? 'bulk' : 'data layer', counts: built.counts, backupMb: MB(statSync(out).size), stages, corePeakAfterMb, corePeakByProcessMb: peaks, corePeakPrivateMb: MB(memory.peakPrivateBytes), pageHeapMb: MB(process.memoryUsage().heapUsed), testProcessPeakRssMb: Math.round(process.resourceUsage().maxRSS / 1000), core: process.env.GUS_STORE_RELEASE === '1' ? 'release' : 'debug', backup: process.env.GUS_SCALE_OUT ? out : '(temporary)' };
     console.log(JSON.stringify(report, null, 2));
     if (process.env.GUS_SCALE_REPORT) writeFileSync(process.env.GUS_SCALE_REPORT, `${JSON.stringify(report, null, 2)}\n`);
   });

@@ -10,7 +10,8 @@ import { afterAll } from 'vitest';
 import { CliEngine } from './cliEngine';
 import { setEngine } from '../../src/data/store/engine';
 
-const binary = fileURLToPath(new URL(`../../src-tauri/target/debug/gus-store-cli${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url));
+/** The storage core's line bridge: a debug build, or an optimised one for measurements (GUS_STORE_RELEASE=1). */
+export const binary = fileURLToPath(new URL(`../../src-tauri/target/${process.env.GUS_STORE_RELEASE === '1' ? 'release' : 'debug'}/gus-store-cli${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'gus-vitest-'));
 const store = new CliEngine(binary, dir);
 setEngine(store);
