@@ -96,4 +96,15 @@ describe('deleting (W5.8)', () => {
     expect(await db.ingredientUses.where('ingredientId').equals(id).count()).toBe(0);
     expect(await deletionBlockers(db, 'ingredients', id)).toEqual(['An earlier revision or a draft names it.']);
   });
+
+  it.each([['ing-plain'], ['ing-é"quoted\\slash'], ['ing-\u0001control']])('finds a reference to %j however its id is escaped in stored text, nested in an earlier revision', async (oddId) => {
+    const db = await seeded();
+    const { createRecord, stampNew } = await import('../../data/records');
+    await createRecord(db, 'ingredients', { id: oddId, name: `Odd ${oddId.length}`, aliases: [], kind: 'basic', allergens: [], density: null, unitWeights: {}, yieldLossPercent: null, archivedAt: null } as never);
+    const r = (await db.formulationRevisions.get('f-stock-r1'))!;
+    const line = { ...r.content.groups[0]!.lines[0]!, id: 'l-odd', target: { kind: 'ingredient' as const, ingredientId: oddId, productId: null } };
+    const [old] = await stampNew(db, [{ ...r, id: 'f-stock-r0', number: 0, aggregateId: 'f-stock', content: { ...r.content, groups: [{ id: 'g0', name: null, lines: [line] }] } }] as never);
+    await db.formulationRevisions.add(old as never);
+    expect(await deletionBlockers(db, 'ingredients', oddId)).toEqual(['An earlier revision or a draft names it.']);
+  });
 });

@@ -67,6 +67,10 @@ const MATCHES = 1000;
  */
 async function naming<T>(db: GusDatabase, table: string, id: string, fields: readonly string[], confirm: (row: T) => boolean, first = true): Promise<number> {
   await db.table(table).watch();
+  // Every confirm compares a plain string field with the id, so a row that names the id holds the
+  // quoted id somewhere in its text, however deeply nested. The core stores every row as its own
+  // serialisation, which escapes strings exactly as JSON.stringify does, so the needle matches
+  // whatever the id contains (deletion.test.ts checks quotes, backslashes and control characters).
   const { rows } = await engine().rowsContaining(db.name, table, JSON.stringify(id), MATCHES);
   if (rows.length < MATCHES) {
     let n = 0;
