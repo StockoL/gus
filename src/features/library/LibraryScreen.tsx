@@ -31,7 +31,7 @@ import { NewPreparationDialog } from './FormulationDialogs';
 import { NewIngredientDialog, SupplierDialog } from './IngredientDialogs';
 import { MenuPage, NewMenuDialog, SupplierPage } from './MenuPages';
 import { DishPage, IngredientPage } from './OtherPages';
-import { MessageNotice, takeMessage, type Message } from './RecordActions';
+import { leaveMessage, MessageNotice, takeMessage, type Message } from './RecordActions';
 import { formatDate } from './words';
 import { PreparationPage } from './PreparationPage';
 
@@ -70,11 +70,9 @@ export function LibraryScreen() {
   const kitchenName = kitchens?.find((k) => k.id === kitchenId)?.name ?? null;
   const shownList: ListKind = kind && KIND_OF[kind] ? KIND_OF[kind] : LIST_LABEL[list] ? list : 'preparations';
 
-  // A deletion leaves its message (with Undo) for the page the chef lands on: this one.
-  useEffect(() => {
-    const m = takeMessage();
-    if (m) setMessage(m);
-  }, [location.url]);
+  // Creating or deleting a record leaves its message (with Undo) for the page the chef lands on;
+  // moving on clears it.
+  useEffect(() => setMessage(takeMessage()), [location.url]);
 
   const all: Item[] = index ? index[shownList] : [];
   const archivedCount = all.filter((i) => i.archived).length;
@@ -158,7 +156,6 @@ export function LibraryScreen() {
           </label>
         )}
       </div>
-      {!id && <MessageNotice message={message} onDone={() => setMessage(null)} />}
       {index === undefined ? (
         <p>Opening…</p>
       ) : items.length === 0 ? (
@@ -202,17 +199,18 @@ export function LibraryScreen() {
         <PageHeading title={recordName ?? 'Library'}>{recordName ? <span class="visually-hidden">{recordName} · </span> : null}Library</PageHeading>
         {kitchenPicker}
       </div>
+      <MessageNotice message={message} onDone={() => setMessage(null)} />
       <NewPreparationDialog open={creating === 'preparations'} onClose={() => setCreating(null)} kitchenId={kitchenId} kitchenName={kitchenName} />
-      <NewDishDialog open={creating === 'dishes'} onClose={() => setCreating(null)} kitchenId={kitchenId} kitchenName={kitchenName} onDone={setMessage} />
-      <NewIngredientDialog open={creating === 'ingredients'} onClose={() => setCreating(null)} onDone={setMessage} />
-      <NewMenuDialog open={creating === 'menus'} onClose={() => setCreating(null)} kitchenId={kitchenId} kitchenName={kitchenName} onDone={setMessage} />
+      <NewDishDialog open={creating === 'dishes'} onClose={() => setCreating(null)} kitchenId={kitchenId} kitchenName={kitchenName} onDone={leaveMessage} />
+      <NewIngredientDialog open={creating === 'ingredients'} onClose={() => setCreating(null)} onDone={leaveMessage} />
+      <NewMenuDialog open={creating === 'menus'} onClose={() => setCreating(null)} kitchenId={kitchenId} kitchenName={kitchenName} onDone={leaveMessage} />
       <SupplierDialog
         open={creating === 'suppliers'}
         onClose={() => setCreating(null)}
         supplier={null}
         kitchenId={kitchenId}
         onDone={(m, newId) => {
-          setMessage(m);
+          leaveMessage(m);
           location.route(`/library/supplier/${newId}`);
         }}
       />
