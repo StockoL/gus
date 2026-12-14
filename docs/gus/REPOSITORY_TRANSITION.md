@@ -1,6 +1,6 @@
 # Repository transition: `main` becomes Gus
 
-*H6, 14 December 2026; revised in the H disposition and the H closure the same day.* **Approved (D171)**, subject to its preconditions and Louis's authenticated checks. Steps that need a signed-in GitHub or Cloudflare session are Louis's; each is verified before the next. If a precondition fails, the remote state differs, a check fails or a deployment runs unexpectedly, the transition stops and is reported. The workplace material in §3 is not a blocker (D170). Done locally beforehand: the local branch `mep`, the local tags, and Gus's checks set to run on `main` (b323b1e).
+*H6, 14 December 2026; revised in the H disposition and the H closure.* **Carried out on 14 December 2026 (D171); results in §7.** The sections below are the procedure as approved, kept as the record.
 
 ## 1. Target (agreed in principle)
 
@@ -166,3 +166,24 @@ Notes:
 - The final review and authorisation: **done** (D171).
 - Trademark and domain clearance for "Gus" (O-1; D74's checks). The name is provisional; renaming the repository doesn't establish commercial clearance.
 - No licence has been chosen. The repository is public with no licence file, so all rights are reserved; nothing here changes that.
+
+## 7. Results (14 December 2026)
+
+Evidence: `F:\gus-06b\evidence\f2-checkpoint\h-acceptance\`.
+
+| Step | Result |
+| --- | --- |
+| 0 | Candidate 6d24228: typecheck, Vitest (958 passed), recorded build `Gus-Test_0.1.5_x64-setup-6d24228.exe` (built and packaged hashes and their relationship checked). Remote state as in §2; every move a fast-forward; fsck clean. Publication checks clean over the 138 commits. Louis, signed in: the name `gus` was free; Pages was deployed by GitHub Actions with no custom domain; secrets `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`. Workflow inventory: `gus` and its tags carry only `gus-ci.yml` (checks, read-only); `mep` carries Mep's `deploy.yml` (push to `main` or manual dispatch only) |
+| 1 | `mep`, `mep-final`, `gus-w7a-accepted`, `gus-mep-migration-final` published at their recorded objects. `gus-web-final` stays local |
+| 2 | `gus` a2b5859 → 6d24228; Gus checks passed; no deployment |
+| 3 | `main` a99a7c5 → 6d24228 by fast-forward, no force; Gus checks passed; no Pages deployment, no new deployment record |
+| 4 | Default branch `main` |
+| 5 | Mep's Pages unpublished (Louis). The address returns 404 (`has_pages` stays true: the configuration is kept, nothing is served) |
+| 5a | C0: the token's exclusive use wasn't established, so it is kept. C1: `gus-deploy.yml` and `gus-secrets-check.yml` disabled. C2: both secrets deleted. C3: the Cloudflare project `gus-test` deleted; `gus-test.pages.dev` no longer resolves. C4: token kept. C5: the `gus-test` and `github-pages` environments and their records kept |
+| 6 | Renamed to `StockoL/gus`; the old name redirects |
+| 7 | `origin` = `https://github.com/StockoL/gus.git` (one repository, both worktrees) |
+| 8 | This commit: `BUILDING.md` clones `StockoL/gus`; `DEVELOPMENT.md` §1 and this section. Pushed to `main` and `gus` as a fast-forward |
+| 9 | Description and topics as agreed; no website, no licence |
+| L1–L3 | Mep worktree on `mep` (tracks `origin/mep`); Gus worktree on `main` (tracks `origin/main`); untracked and ignored files unchanged in both. The `.git` directory stays in the Mep folder |
+
+The name stays provisional: the rename doesn't establish trademark or domain clearance. From here, `gus` stays where it is until a decision removes it.

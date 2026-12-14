@@ -30,7 +30,7 @@ The MSVC linker must still be findable: a system-wide Build Tools install is. A 
 ## 2. From a clean clone
 
 ```
-git clone --branch gus <repository> gus
+git clone https://github.com/StockoL/gus.git
 cd gus
 npm ci
 ```

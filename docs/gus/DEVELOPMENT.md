@@ -7,7 +7,7 @@ Each worktree's local `CLAUDE.md` is git-ignored by this project's convention. I
 ## 1. What Gus is, and what it must never touch
 
 - **Gus is the primary project** (D168). Mep is its historical predecessor: its last version is the tag `mep-final` and the branch `mep`, kept as history. Mep compatibility is retired (D168, D169); **requirements written for Mep, or for importing Mep, are history, not instructions** (`F2_PLAN.md` §0.2).
-- **Branches** (D171): after the repository transition, Gus is developed on `main` in the worktree `../mep-chef-notebook-gus`, and the original worktree `../mep-chef-notebook` holds `mep`. That folder also holds the repository's `.git` directory: never delete or move it. Until the transition is complete, Gus is on `gus`. The `gus` branch is kept until a later decision removes it.
+- **Branches** (D171; transition done 14 Dec 2026): the repository is `StockoL/gus`. Gus is developed on `main` in the worktree `../mep-chef-notebook-gus`; the original worktree `../mep-chef-notebook` holds `mep`. That folder also holds the repository's `.git` directory: never delete or move it. The `gus` branch is kept, no longer moving, until a later decision removes it.
 - From Gus work, never:
   - deploy anything (Gus has no web deployment, D160; Mep's Pages site and the Cloudflare testing project are retired in the transition);
   - open or change Mep's data, or a real notebook (the production data folder `io.github.stockol.notebook` is guarded);
