@@ -140,7 +140,8 @@ export function LibraryScreen() {
         onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)}
         onKeyDown={(e) => {
           // Escape empties the search and brings the lists back.
-          if (e.key === 'Escape' && filter) {
+          // (Escape while an IME composition is open only cancels the composition.)
+          if (e.key === 'Escape' && filter && !e.isComposing) {
             e.preventDefault();
             setFilter('');
           }

@@ -124,7 +124,7 @@ function Editor({ view }: { view: EditorView }) {
   // Desk keys for the whole editor.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
+      if (!(event.ctrlKey || event.metaKey) || event.isComposing) return;
       if (event.key === 's') {
         event.preventDefault();
         void draft.flush();
@@ -486,7 +486,12 @@ function MethodEditor({ content, change, view, base }: SectionProps) {
               change((c) => splitStep(c, step.id, { text: first, parts: readStepParts(first, view.preparations) }, { text: second, parts: readStepParts(second, view.preparations) }));
             }}
             onMove={(delta) => change((c) => moveStep(c, step.id, i + delta))}
-            onRemove={() => change((c) => removeStep(c, step.id))}
+            onRemove={() => {
+              // The focus goes to the step that takes its place (else the one before, else "Add a step"), not the page.
+              const next = content.steps[i + 1]?.id ?? content.steps[i - 1]?.id;
+              change((c) => removeStep(c, step.id));
+              setTimeout(() => document.getElementById(next ? `step-${next}` : 'new-step')?.focus(), 0);
+            }}
             canMoveUp={i > 0}
             canMoveDown={i < content.steps.length - 1}
             onAddCue={(kind, text) => change((c) => addCue(c, step.id, kind, text))}
@@ -505,7 +510,8 @@ function MethodEditor({ content, change, view, base }: SectionProps) {
           placeholder="Roast the peppers at 220°C for 25 min, until blackened"
           onInput={(e) => setAdding((e.currentTarget as HTMLTextAreaElement).value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !(e.ctrlKey || e.metaKey)) {
+            // Enter while an IME composition is open only ends it (W8).
+            if (e.key === 'Enter' && !e.isComposing && !e.shiftKey && !(e.ctrlKey || e.metaKey)) {
               e.preventDefault();
               if (adding.trim()) add([adding.trim()]);
               setAdding('');
@@ -641,7 +647,7 @@ function StepEditor(props: {
               Split at the cursor
             </button>
             <button type="button" class="button" data-variant="ghost" onClick={props.onRemove}>
-              Remove step
+              Remove step<span class="visually-hidden"> {props.number}</span>
             </button>
           </div>
         </div>
@@ -688,7 +694,8 @@ function GuidanceEditor({ content, change }: Omit<SectionProps, 'view' | 'base'>
               placeholder={example}
               onInput={(e) => setAdding({ ...adding, [section]: (e.currentTarget as HTMLInputElement).value })}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && adding[section].trim()) {
+                // Enter while an IME composition is open only ends it (W8).
+                if (e.key === 'Enter' && !e.isComposing && adding[section].trim()) {
                   e.preventDefault();
                   change((c) => addGuidance(c, section, adding[section]));
                   setAdding({ ...adding, [section]: '' });

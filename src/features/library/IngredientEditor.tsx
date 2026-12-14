@@ -231,8 +231,11 @@ export function IngredientsEditor({ content, change, view, known, base }: Props)
                         if (target) change((c) => moveLine(c, line.id, target.g.id, target.g.lines.findIndex((l) => l.id === target.l.id)));
                       }}
                       onRemove={() => {
+                        // The focus goes to the row that takes its place (else the one before), not the page.
+                        const next = order[at + 1]?.key ?? order[at - 1]?.key;
                         setOpenKey(null);
                         change((c) => removeLine(c, line.id));
+                        focus(next);
                       }}
                       onUseOriginal={() => useOriginal(line, group.id)}
                       restoredHere={restored !== null && restored.groupId === group.id && group.lines[restored.index]?.id === line.id}
@@ -499,7 +502,7 @@ function LineDetails(props: {
           Move down
         </button>
         <button type="button" class="button" data-variant="ghost" onClick={props.onRemove}>
-          Remove ingredient
+          Remove ingredient<span class="visually-hidden"> {nameOf(props.line, props.view.names) || lineText(props.line, props.view.names)}</span>
         </button>
       </div>
     </div>

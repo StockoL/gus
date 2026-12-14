@@ -6,7 +6,7 @@
  * loosening is the chef's recorded assertion, and says so.
  */
 
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
 import { findOrAddListValue, listValues, type ListName } from '../../data/lists';
 import { ALLERGENS, type AllergenCode } from '../../domain/allergens/allergens';
@@ -21,11 +21,14 @@ export function ListValueField({ id, label, list, value, onChange }: { id: strin
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const select = useRef<HTMLSelectElement>(null);
   const add = async () => {
     try {
       onChange(await findOrAddListValue(notebook, list, text));
       setAdding(false);
       setText('');
+      // The little form goes, with the focus that was in it: back to the list, now showing the new value (06B.3 §4).
+      setTimeout(() => select.current?.focus(), 0);
     } catch (e) {
       setError(errorText(e));
     }
@@ -34,7 +37,7 @@ export function ListValueField({ id, label, list, value, onChange }: { id: strin
     <div class="flow field-group">
       <label for={id}>{label}</label>
       <div class="cluster">
-        <select id={id} class="select" value={value ?? ''} onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value || null)}>
+        <select id={id} ref={select} class="select" value={value ?? ''} onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value || null)}>
           <option value="">None</option>
           {(values ?? []).map((v) => (
             <option key={v.id} value={v.id}>
@@ -60,7 +63,8 @@ export function ListValueField({ id, label, list, value, onChange }: { id: strin
             placeholder={`New ${label.toLowerCase()}`}
             onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              // Enter while an IME composition is open only ends it (W8).
+              if (e.key === 'Enter' && !e.isComposing) {
                 e.preventDefault();
                 void add();
               }
@@ -111,7 +115,8 @@ export function TagsField({ id, value, onChange }: { id: string; value: string[]
           placeholder="New tag"
           onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            // Enter while an IME composition is open only ends it (W8).
+            if (e.key === 'Enter' && !e.isComposing) {
               e.preventDefault();
               void add();
             }

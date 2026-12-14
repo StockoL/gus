@@ -4,6 +4,7 @@ import { NewerNotebookError, notebook, startNotebook } from './app/notebook';
 import { UnfinishedImportError } from './app/recovery/unfinishedImport';
 import { trackInputModality } from './ui/inputModality';
 import { installEntrances } from './ui/motion/entrances';
+import { installKeepFocus } from './ui/keepFocus';
 import { installNavigationFocus } from './ui/navigationFocus';
 import { installScrollMemory } from './ui/scrollMemory';
 import { setChangeSource } from './ui/hooks/useLiveQuery';
@@ -92,6 +93,7 @@ async function openApp(root: HTMLElement, options: { keepImportRun?: string } = 
   trackInputModality();
   installScrollMemory();
   installNavigationFocus();
+  installKeepFocus();
   installEntrances();
   installNewWindowShortcut();
   render(<App />, root);
