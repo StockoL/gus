@@ -82,12 +82,12 @@ describe('the composition rules agree with bounds.ts (W7a)', () => {
 
   it('the full sidebar appears only where the Library still sits side by side beside it', () => {
     const shell = read('src/styles/blocks/shell.css');
-    const railEnds = Number(/@media \(min-width: 56\.25em\) and \(max-width: ([\d.]+)em\)/.exec(shell)![1]);
+    const railEnds = Number(/@media \(56\.25em <= width < ([\d.]+)em\)/.exec(shell)![1]);
     // At 17 px a rem (the root size, 106.25 %) and 16 px a media em. Measured in the W7a sweep: the
     // sidebar with room for its scroll bar, 10.3 rem; the main area's padding, 4.5 rem, and scroll bar, 15 px.
     const SIDEBAR = 10.3;
     const MAIN = 4.5 + 15 / 17;
     const libraryNeeds = COLLECTION.comfortable + REGION_GAP + RECORD.comfortable;
-    expect((railEnds + 0.0001) * 16).toBeGreaterThanOrEqual((libraryNeeds + MAIN + SIDEBAR) * 17);
+    expect(railEnds * 16).toBeGreaterThanOrEqual((libraryNeeds + MAIN + SIDEBAR) * 17);
   });
 });

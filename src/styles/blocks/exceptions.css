@@ -10,7 +10,7 @@
   aspect-ratio: 1;
 }
 
-@media (min-width: 56.25em) {
+@media (width >= 56.25em) {
   .shell-nav__capture .icon {
     inline-size: 1em;
     block-size: 1em;

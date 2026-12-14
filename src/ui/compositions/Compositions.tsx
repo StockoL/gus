@@ -156,8 +156,8 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   const wide = fits;
   const shownId = !wide && held ? held : active;
   const scrollPositions = useRef(new Map<string, number>());
-  // A region's own scroll when a fold hid it, to give back exactly if it's beside the other again first.
-  const ownScrolls = useRef(new Map<string, number>());
+  // What was at the top of a region when a fold hid it, to give back if it's beside the other again first.
+  const hiddenAnchors = useRef(new Map<string, { el: Element; y: number; ownScroll: number }>());
   const shown = useRef(shownId);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
 
@@ -186,7 +186,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     if (shown.current === shownId) return;
     shown.current = shownId;
     // Shown on its own since: where it was left now counts, not where it was beside the other.
-    ownScrolls.current.delete(shownId);
+    hiddenAnchors.current.delete(shownId);
     if (!wide) scrollContainer().scrollTo({ top: scrollPositions.current.get(shownId) ?? 0, behavior: 'instant' });
   }, [shownId, wide]);
 
@@ -206,15 +206,18 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       if (section.hidden) {
         if (anchor) {
           scrollPositions.current.set(id, regionsTop + anchor.ownScroll);
-          ownScrolls.current.set(id, anchor.ownScroll);
+          hiddenAnchors.current.set(id, anchor);
         }
         continue;
       }
       const scroller = wide ? section : main;
       if (!anchor) {
-        // Shown now, hidden before: where it was left.
-        if (wide) section.scrollTop = ownScrolls.current.get(id) ?? Math.max(0, (scrollPositions.current.get(id) ?? 0) - regionsTop);
-        ownScrolls.current.delete(id);
+        // Shown now, hidden before: where it was left, with what was at its top back where it was on screen.
+        const was = hiddenAnchors.current.get(id);
+        hiddenAnchors.current.delete(id);
+        if (!wide) continue;
+        section.scrollTop = was ? was.ownScroll : Math.max(0, (scrollPositions.current.get(id) ?? 0) - regionsTop);
+        if (was?.el.isConnected) section.scrollTop += was.el.getBoundingClientRect().top - was.y;
         continue;
       }
       if (!anchor.el.isConnected) continue;

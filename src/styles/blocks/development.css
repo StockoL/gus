@@ -576,7 +576,7 @@ main:has(.editor-screen) {
 }
 
 /* Follows the shell's own padding, which changes with the navigation (shell.css). */
-@media (min-width: 56.25em) {
+@media (width >= 56.25em) {
   .editor-bar {
     inset-block-end: calc(var(--space-s) - var(--space-2xl));
   }

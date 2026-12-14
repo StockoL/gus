@@ -178,7 +178,7 @@
 }
 
 /* Phones: one bar of five equal places, labels at one baseline; Capture's circle sits in the bar, never over the page. */
-@media (max-width: 56.2499em) {
+@media (width < 56.25em) {
   .shell-nav__list {
     align-items: end;
   }
@@ -252,7 +252,7 @@
 }
 
 /* From 56.25em: navigation beside the content (a rail, then a sidebar from 92.5em). */
-@media (min-width: 56.25em) {
+@media (width >= 56.25em) {
   .shell {
     /* As wide as its labels need, never more than 14 rem. */
     grid-template-columns: fit-content(14rem) minmax(0, 1fr);
@@ -332,13 +332,13 @@
    so the working composition gets the width (D124, W7a). */
 /* The sidebar keeps its scroll bar's room (15 px on Windows), so at large text, where its places
    may not all fit the window's height, the bar coming and going can't change the main area's width. */
-@media (min-width: 92.5em) {
+@media (width >= 92.5em) {
   .shell-nav {
     scrollbar-gutter: stable;
   }
 }
 
-@media (min-width: 56.25em) and (max-width: 92.4999em) {
+@media (56.25em <= width < 92.5em) {
   .shell {
     grid-template-columns: 5rem minmax(0, 1fr);
   }

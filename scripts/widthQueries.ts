@@ -5,7 +5,9 @@
  * bounds.ts), never to the window, so "no breakpoint added to compensate" holds.
  *
  * Only the shell decides by the window: it owns the whole window, so the window is its
- * container.
+ * container. Queries use the range syntax (width < 56.25em, width >= 56.25em), so neighbouring
+ * ranges meet exactly: with max-width: 92.4999em beside min-width: 92.5em, a window of a
+ * fractional width (display scaling) fell between them and matched neither.
  */
 
 export interface WidthQuery {
@@ -22,7 +24,7 @@ export interface ListedWidthQuery extends WidthQuery {
 export const WIDTH_QUERIES: ListedWidthQuery[] = [
   {
     file: 'src/styles/blocks/shell.css',
-    query: '(max-width: 56.2499em)',
+    query: '(width < 56.25em)',
     reason: 'The shell: a bottom bar of five places where the main area is too narrow for a second region (a rail would only take from it).',
   },
   {
@@ -32,27 +34,27 @@ export const WIDTH_QUERIES: ListedWidthQuery[] = [
   },
   {
     file: 'src/styles/blocks/shell.css',
-    query: '(min-width: 56.25em)',
+    query: '(width >= 56.25em)',
     reason: 'The shell: navigation beside the content.',
   },
   {
     file: 'src/styles/blocks/shell.css',
-    query: '(min-width: 56.25em) and (max-width: 92.4999em)',
+    query: '(56.25em <= width < 92.5em)',
     reason: 'The shell: a rail until the main area beside a full sidebar still gives the Library list and record their comfortable widths (bounds.ts).',
   },
   {
     file: 'src/styles/blocks/shell.css',
-    query: '(min-width: 92.5em)',
+    query: '(width >= 92.5em)',
     reason: 'The shell: the full sidebar keeps its scroll bar’s room, so the main area’s width never depends on whether the sidebar scrolls.',
   },
   {
     file: 'src/styles/blocks/exceptions.css',
-    query: '(min-width: 56.25em)',
+    query: '(width >= 56.25em)',
     reason: 'Follows the shell: Capture’s icon is a round action only in the bottom bar.',
   },
   {
     file: 'src/styles/blocks/development.css',
-    query: '(min-width: 56.25em)',
+    query: '(width >= 56.25em)',
     reason: 'Follows the shell: the draft bar sits inside the main area’s bottom padding, which changes with the navigation.',
   },
 ];
