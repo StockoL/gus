@@ -397,7 +397,7 @@ export async function supplierView(db: GusDatabase, supplierId: string): Promise
 }
 
 /** "Used in", named: owners read by key; archived owners marked. */
-function usesNamed(
+export function usesNamed(
   uses: readonly { ownerKind: 'formulation' | 'dish'; ownerId: string }[],
   dishes: readonly (Dish | undefined)[],
   owners: readonly (Formulation | undefined)[],

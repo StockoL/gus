@@ -13,6 +13,7 @@
 
 import { strFromU8 } from 'fflate';
 import { rebuildIndexes } from '../indexes';
+import { rebuildSearch } from '../searchIndex';
 import { checkIntegrity } from '../integrity';
 import { sha256Hex } from '../mediaStore';
 import { RECORD_TABLES, RETIRED_TABLES_V7, SCHEMA_VERSION, type GusDatabase } from '../schema';
@@ -140,24 +141,31 @@ export async function finishRestore(
   // Records, media descriptions, then identity, in one transaction.
   const notebook = { ...finalData.notebook, epoch: options.newEpoch ? crypto.randomUUID() : finalData.notebook.epoch };
   const createdAt = new Date().toISOString();
-  await target.transaction(async (target) => {
-    for (const name of RECORD_TABLES) {
-      const rows = tables[name];
-      if (rows?.length) await target.table(name).bulkAdd(rows);
-    }
-    // The bytes are already in the content store: the row describes them, with no Blob to write.
-    for (const b of media.blobRows) await target.table('blobs').put({ hash: b.hash, size: b.size, type: b.type, createdAt });
-    await target.meta.put({ key: 'notebook', value: notebook });
-    // This installation's device identity is its own, never the backup's (CONTINUITY.md §4).
-    // The v7 upgrade's changes are this installation's, made after the notebook's identity is in place.
-    if (v7) {
-      if (v7.choices.length || v7.sources.length) await applyV7(target, v7);
-      await target.meta.put({ key: UPGRADE_REPORT, value: upgradeReport(v7) });
-    }
-  });
+  // Search entries are made once, from everything restored, below (not commit by commit).
+  target.derivesSearch = false;
+  try {
+    await target.transaction(async (target) => {
+      for (const name of RECORD_TABLES) {
+        const rows = tables[name];
+        if (rows?.length) await target.table(name).bulkAdd(rows);
+      }
+      // The bytes are already in the content store: the row describes them, with no Blob to write.
+      for (const b of media.blobRows) await target.table('blobs').put({ hash: b.hash, size: b.size, type: b.type, createdAt });
+      await target.meta.put({ key: 'notebook', value: notebook });
+      // This installation's device identity is its own, never the backup's (CONTINUITY.md §4).
+      // The v7 upgrade's changes are this installation's, made after the notebook's identity is in place.
+      if (v7) {
+        if (v7.choices.length || v7.sources.length) await applyV7(target, v7);
+        await target.meta.put({ key: UPGRADE_REPORT, value: upgradeReport(v7) });
+      }
+    });
+  } finally {
+    target.derivesSearch = true;
+  }
 
   // Derived indexes are never in a backup: rebuilt from the records (§8.5).
   await rebuildIndexes(target);
+  await rebuildSearch(target);
 
   const problems = await checkIntegrity(target);
   if (problems.length) throw new BackupError('integrity', `The restored notebook failed its integrity check: ${problems[0]!.table} ${problems[0]!.problem}.`);

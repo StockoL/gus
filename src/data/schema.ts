@@ -15,7 +15,9 @@
  * Schema changes are new versions with an upgrade; a released version is never edited.
  */
 
-import { Database, type EntityTable } from './store/database';
+import { Database, type EntityTable, type TableChanges } from './store/database';
+import type { SearchEntry } from '../domain/search/entries';
+import { deriveAllSearch, deriveSearch, SEARCH_SOURCES } from './searchIndex';
 import type * as C from '../domain/culinary/types';
 import type { Restriction } from '../domain/restriction/restriction';
 import { ARCHIVABLE_V8, fixArchivedV8, fixFormulationV3 } from './rowFixes';
@@ -40,12 +42,16 @@ import { upgradeToV7 } from './upgrades/v7';
  *      `archivedAt` (null: in use). An earlier build would show archived records
  *      as current, so it refuses this notebook (D136). A formulation's explicit
  *      choice may name an archived formulation kept in force.
+ *   9  W6: searchEntries, a derived table with a full-text index in the storage core,
+ *      built by the upgrade and kept current in every commit. An earlier build would
+ *      write records without their entries, leaving search saying what the notebook
+ *      no longer says, so it refuses this notebook (D136).
  *
  * The principle (D136): this version advances whenever an older build could interpret
  * newer records in a materially misleading or unsafe way, even when the stored
  * structure is still physically compatible.
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 /** A change by one device: its id and its counter at that change (CONTINUITY.md §4). */
 export interface Dot {
@@ -227,8 +233,8 @@ export const RECORD_TABLES = [
 /** Tables schema v7 retired (D169): accepted in an older backup and discarded. */
 export const RETIRED_TABLES_V7 = ['formulationChoiceSuggestions', 'legacyRecords', 'importMap'] as const;
 
-/** Derived tables: rebuilt, never backed up (§8.4). */
-export const DERIVED_TABLES = ['ingredientUses', 'preparationUses'] as const;
+/** Derived tables: rebuilt, never backed up or transferred (§8.4; F9 C5). */
+export const DERIVED_TABLES = ['ingredientUses', 'preparationUses', 'searchEntries'] as const;
 export type RecordTableName = (typeof RECORD_TABLES)[number];
 
 export class GusDatabase extends Database {
@@ -255,12 +261,22 @@ export class GusDatabase extends Database {
   declare sources: EntityTable<Source, 'id'>;
   declare ingredientUses: EntityTable<IngredientUse, 'id'>;
   declare preparationUses: EntityTable<PreparationUse, 'id'>;
+  declare searchEntries: EntityTable<SearchEntry, 'id'>;
+
+  /**
+   * Search entries are kept current in every commit (searchIndex.ts). A restore
+   * turns this off for its one large transaction and rebuilds them afterwards.
+   */
+  derivesSearch: boolean;
+  private readonly hasSearch: boolean;
 
   /** @param options.maxVersion tests only: declare the database as an older build would. */
   constructor(name: string, options: { maxVersion?: number } = {}) {
     // The only place a database is opened. Never Mep's (tests/guards check; the engine refuses too).
     if (!name.startsWith('gus')) throw new Error(`Gus only opens its own databases (gus…), not "${name}"`);
     super(name, options);
+    this.hasSearch = options.maxVersion === undefined || options.maxVersion >= 9;
+    this.derivesSearch = true;
     this.version(1).stores({
       meta: 'key',
       settings: 'id, aggregateId, updatedAt',
@@ -316,9 +332,19 @@ export class GusDatabase extends Database {
       .upgrade(async (db) => {
         for (const table of ARCHIVABLE_V8) await db.table(table).toCollection().modify((row: Record<string, unknown>) => void fixArchivedV8(row));
       });
+    // W6: search. A derived table and its full-text index (the `~` fields), built from the records.
+    this.version(9)
+      .stores({ searchEntries: 'id, kind, ~tName, ~tAliases, ~tContent, ~tState' })
+      .upgrade(async (db) => void (await deriveAllSearch(db as GusDatabase)));
   }
 
   protected override isRecordTable(table: string): boolean {
     return (RECORD_TABLES as readonly string[]).includes(table);
+  }
+
+  protected override async beforeCommit(view: Database, changes: readonly TableChanges[]): Promise<void> {
+    if (!this.hasSearch || !this.derivesSearch) return;
+    const relevant = changes.filter((c) => SEARCH_SOURCES.has(c.table));
+    if (relevant.length) await deriveSearch(view as GusDatabase, relevant);
   }
 }

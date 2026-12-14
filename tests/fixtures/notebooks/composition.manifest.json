@@ -3,7 +3,7 @@
   "purpose": "Composition sweep and resize continuity: long culinary names, substantial methods, a Library list that scrolls",
   "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
   "synthetic": true,
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "counts": {
     "kitchens": 1,
     "ingredients": 66,

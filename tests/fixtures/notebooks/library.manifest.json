@@ -3,7 +3,7 @@
   "purpose": "Library reading, editing and design journeys: varied preparations, formulations in force, nested preparations, dishes, a product and a menu",
   "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
   "synthetic": true,
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "counts": {
     "kitchens": 1,
     "ingredients": 47,
