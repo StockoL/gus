@@ -97,7 +97,7 @@ export interface Built {
   counts: Record<string, number>;
 }
 
-function content(spec: RevisionSpec, known: Known, ownPreparationId: string) {
+export function content(spec: RevisionSpec, known: Known, ownPreparationId: string) {
   let c = blankContent();
   const groupId = c.groups[0]!.id;
   c = addLines(c, groupId, spec.lines.map((text) => newLine(readIngredientLine(text, known, ownPreparationId))));
@@ -105,7 +105,7 @@ function content(spec: RevisionSpec, known: Known, ownPreparationId: string) {
   return c;
 }
 
-function yieldOf(spec: RevisionSpec) {
+export function yieldOf(spec: RevisionSpec) {
   return spec.yield ? { quantity: readLine(`yield ${spec.yield}`).quantity, provenance: 'chef' as const, note: '' } : null;
 }
 

@@ -6,7 +6,9 @@
 //!   ← {"id":1,"ok":{…}}   or   {"id":1,"err":{"code":"…","message":"…"}}
 //!
 //! Bytes travel as base64. It's a test bridge only: the app calls the same
-//! functions through Tauri's commands.
+//! functions through Tauri's commands. Each reply carries `ns`, the time the
+//! core spent handling the message (parsing and replying excluded), so the
+//! profiling tests can tell the core's time from the bridge's (H, §2).
 
 use gus_store::{protocol, Store};
 use serde_json::{json, Value};
@@ -31,9 +33,12 @@ fn main() {
             }
         };
         let id = parsed.get("id").cloned().unwrap_or(Value::Null);
-        let reply = match protocol::handle(&mut store, parsed) {
-            Ok(v) => json!({ "id": id, "ok": v }),
-            Err(e) => json!({ "id": id, "err": e }),
+        let started = std::time::Instant::now();
+        let handled = protocol::handle(&mut store, parsed);
+        let ns = started.elapsed().as_nanos() as u64;
+        let reply = match handled {
+            Ok(v) => json!({ "id": id, "ok": v, "ns": ns }),
+            Err(e) => json!({ "id": id, "err": e, "ns": ns }),
         };
         let _ = writeln!(out, "{reply}");
         let _ = out.flush();

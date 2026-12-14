@@ -22,23 +22,11 @@ import { GusDatabase } from '../../../src/data/schema';
 import { engine } from '../../../src/data/store/engine';
 import { freshNotebook } from '../../../src/data/testing';
 import type { CliEngine } from '../../setup/cliEngine';
-import { buildNotebook, type NotebookSpec } from './build';
-import { KITCHEN } from './library';
+import { buildNotebook } from './build';
+import { largeSpec } from './bulk';
 
 const SCALE = Number(process.env.GUS_SCALE ?? 0);
 const MB = (b: number) => Math.round(b / 1_000_000);
-
-/** N preparations of 8 lines and 5 steps over a pool of 300 ingredients; every tenth uses an earlier one. */
-function largeSpec(n: number): NotebookSpec {
-  const ingredients = Array.from({ length: 300 }, (_, i) => ({ name: `Ingredient ${String(i + 1).padStart(3, '0')}`, allergens: i % 7 === 0 ? null : [] }));
-  const preparations = Array.from({ length: n }, (_, i) => {
-    const lines = Array.from({ length: 8 }, (_, j) => `${50 + ((i + j) % 20) * 10}g ingredient ${String(((i * 8 + j) % 300) + 1).padStart(3, '0')}`);
-    if (i % 10 === 9) lines.push(`100ml preparation ${String(i - 8).padStart(5, '0')}`);
-    const steps = Array.from({ length: 5 }, (_, j) => `Step ${j + 1}: combine, then cook at ${140 + j * 10}°C for ${5 + j} min`);
-    return { name: `Preparation ${String(i + 1).padStart(5, '0')}`, formulations: [{ classification: 'workplace' as const, development: 'established' as const, revisions: [{ yield: '1 l', lines, steps }] }] };
-  });
-  return { kitchen: KITCHEN, ingredients, preparations };
-}
 
 describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', () => {
   it('is built, backed up and restored with the deep integrity check, and reports time and memory', { timeout: 120 * 60_000 }, async () => {
