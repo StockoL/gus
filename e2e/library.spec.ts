@@ -19,7 +19,9 @@ test.describe('Library reading (S1)', () => {
     // On a phone the list (and its kitchen picker) is hidden while a record is open; its value still holds.
     await expect(page.locator('#kitchen-choice')).toHaveValue(/.+/);
     await expect(page.locator('.record__summary')).toContainText('In force in Example Kitchen');
-    await expect(page.getByText('Workplace material').first()).toBeVisible();
+    // What the formulation is, folded under About this formulation.
+    await page.getByText('About this formulation').click();
+    await expect(page.locator('.formulation-about').getByText('Workplace material')).toBeVisible();
 
     // Working quantities.
     const ingredients = page.getByRole('list', { name: 'Ingredients' });

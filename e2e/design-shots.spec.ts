@@ -4,7 +4,7 @@ import { test, type Page } from './app';
 import { restoreFixture, openApp } from './helpers';
 
 /**
- * Review screenshots of the canonical design on the synthetic showcase notebook:
+ * Review screenshots of the canonical design on the synthetic library notebook:
  * phone, compact tablet (8-inch and iPad mini sizes, portrait and landscape) and
  * desk, light and dark. Opt-in only:
  *   $env:SHOTS='C:\…\shots'; npx playwright test e2e/design-shots.spec.ts --project=phone-390
@@ -38,6 +38,9 @@ test.describe('design screenshots', () => {
     const rib = await href(/Braised short rib/);
     const hollandaise = await href(/Hollandaise/);
     const salad = await href(/Shaved fennel salad/);
+    const romesco = await href(/Romesco sauce/);
+    await openApp(page, romesco);
+    const editor = (await page.getByRole('link', { name: 'Edit', exact: true }).getAttribute('href'))!;
     const jpeg = process.env.SHOTS_FORMAT === 'jpeg';
     const shot = async (name: string) => {
       await page.waitForTimeout(120);
@@ -62,6 +65,8 @@ test.describe('design screenshots', () => {
         await shot(`${tag}-4-formulations`);
         await openApp(page, salad);
         await shot(`${tag}-5-unresolved`);
+        await openApp(page, editor);
+        await shot(`${tag}-6-editor`);
       }
     }
   });

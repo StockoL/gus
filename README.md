@@ -2,7 +2,7 @@
 
 _A culinary notebook and working environment for cooks and chefs._
 
-![The Library on the desk: a preparation being read beside the list, with its formulation in force in the kitchen](docs/images/gus-library-desk.png)
+![The Library on the desk: a preparation with two formulations being read beside the list, one in force in the kitchen](docs/images/gus-library-desk.png)
 
 ## Introduction
 
@@ -65,7 +65,7 @@ A few rules follow from them:
 A **preparation** is something you make: a romesco, a chicken stock. It can have several **formulations**, such as the house version in one kitchen, another kitchen's, and your own. Each formulation has **revisions**, adopted one at a time, and a **draft** you can work on without changing what's in force.
 
 <p>
-  <img src="docs/images/gus-preparation-phone.png" alt="A preparation being read on a phone: its formulation, working quantities and method" width="260">
+  <img src="docs/images/gus-preparation-phone.png" alt="A preparation being read on a phone: its formulation, the kitchen it is in force in, and the scale" width="260">
   <img src="docs/images/gus-editor-desk.png" alt="The formulation editor on the desk: ingredients beside the method" width="560">
 </p>
 
@@ -79,7 +79,7 @@ Gus has its own visual identity: Newsreader for reading and DM Sans for the inte
 
 The layout is fluid rather than a set of fixed breakpoints. The Library list folds beside a record when there's room, the editor's ingredients and method sit side by side or become tabs, and the navigation becomes a rail or a bar. Each of those changes happens at a measured width, and resizing never loses your place, your draft, your focus or text you're still composing.
 
-![The Library list and a preparation in the dark theme on a compact tablet](docs/images/gus-library-tablet-dark.png)
+![A preparation in the dark theme on a compact tablet, landscape](docs/images/gus-library-tablet-dark.png)
 
 Every journey is checked with axe in light and dark, at 200 % text, with 48 px targets. A clean axe run is evidence for the properties it tests, not a claim of full accessibility.
 
