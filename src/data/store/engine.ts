@@ -125,6 +125,7 @@ export interface Engine {
   /**
    * The rows whose text index matches `query` (FTS5 query syntax), best first by
    * BM25 with one weight per text field (empty: equal), at most `limit` (W6 search).
+   * Rows come back without their text fields (the index's words, not the record's).
    */
   textSearch(name: string, table: string, query: string, weights: number[], limit: number): Promise<TextHits>;
   /** Every record's change metadata in `table`, checked in the core (integrity.ts's rules); only problems come back (F2-6). */

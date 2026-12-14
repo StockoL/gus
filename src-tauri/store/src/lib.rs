@@ -449,7 +449,8 @@ impl Store {
         }
         conn.execute_batch(&format!(
             "create virtual table if not exists \"x_{name}\" using fts5({}, content='', contentless_delete=1, prefix='1 2 3', tokenize='unicode61');
-             create table if not exists \"xk_{name}\"(k text primary key, r integer not null) without rowid;",
+             create table if not exists \"xk_{name}\"(k text primary key, r integer not null) without rowid;
+             create unique index if not exists \"xkr_{name}\" on \"xk_{name}\"(r);",
             t.text.join(", ")
         ))?;
         let rows: i64 = conn.query_row(&format!("select count(*) from \"t_{name}\""), [], |r| r.get(0))?;
@@ -492,7 +493,7 @@ impl Store {
     /// The rows whose text fields match `query` (FTS5's query syntax, made by
     /// the caller), best first by BM25 with one weight per text field (or
     /// equal weights), then in index order; at most `limit`, with the number
-    /// that match in all.
+    /// that match in all. Rows come back without their text fields.
     pub fn text_search(&self, name: &str, table: &str, query: &str, weights: &[f64], limit: u32) -> Result<TextHits> {
         let db = self.db(name)?;
         let t = Self::table(db, table)?;
@@ -508,15 +509,35 @@ impl Store {
         let rank = if weights.is_empty() { String::new() } else { format!(", {}", weights.iter().map(|w| format!("{w:?}")).collect::<Vec<_>>().join(", ")) };
         let bad = |e: rusqlite::Error| StoreError::new("bad-query", e.to_string());
         let tx = db.conn.unchecked_transaction()?;
-        let total: i64 = tx.query_row(&format!("select count(*) from \"x_{table}\" where \"x_{table}\" match ?1"), [query], |r| r.get(0)).map_err(bad)?;
-        let rows = Self::rows(
-            &tx,
-            &format!(
-                "select t.k, t.rev, t.json from (select rowid as r, bm25(\"x_{table}\"{rank}) as score from \"x_{table}\" where \"x_{table}\" match ?1 order by score, rowid limit ?2) h
-                 join \"xk_{table}\" m on m.r = h.r join \"t_{table}\" t on t.k = m.k order by h.score, h.r"
-            ),
-            vec![SqlValue::Text(query.to_string()), SqlValue::Integer(limit.clamp(1, 10_000) as i64)],
-        )?;
+        // One pass over the matches: ranked, the best `limit` kept, and how many there are in all.
+        // CROSS JOIN keeps this order (SQLite never reorders it): from the matches to their rows by
+        // key. Left to the planner, a small limit made it scan the whole table instead (W6 profile).
+        // The map is read by the index's rowid (xkr_, made with the index).
+        let mut st = tx
+            .prepare(&format!(
+                "with found as materialized (select rowid as r, bm25(\"x_{table}\"{rank}) as score from \"x_{table}\" where \"x_{table}\" match ?1)
+                 select t.k, t.rev, t.json, h.total from (select r, score, count(*) over () as total from found order by score, r limit ?2) h
+                 cross join \"xk_{table}\" m on m.r = h.r cross join \"t_{table}\" t on t.k = m.k order by h.score, h.r"
+            ))
+            .map_err(bad)?;
+        let mut total = 0;
+        let mut rows = vec![];
+        let mut found = st.query(params![query, limit.clamp(1, 10_000) as i64]).map_err(bad)?;
+        while let Some(r) = found.next().map_err(bad)? {
+            let key: String = r.get(0)?;
+            let text: String = r.get(2)?;
+            total = r.get(3)?;
+            let mut json: Value = serde_json::from_str(&text).map_err(|e| StoreError::new("damaged", format!("row {key}: {e}")))?;
+            // The indexed words are the index's: the caller has the row's own fields.
+            if let Value::Object(o) = &mut json {
+                for f in &t.text {
+                    o.remove(f);
+                }
+            }
+            rows.push(Row { key, rev: r.get(1)?, json });
+        }
+        drop(found);
+        drop(st);
         let rev = Self::table_rev(&tx, table)?;
         tx.commit()?;
         Ok(TextHits { rows, total, rev })

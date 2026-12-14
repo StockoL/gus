@@ -23,7 +23,7 @@ describe('words (W6)', () => {
 
 describe('the full-text query (W6)', () => {
   it('needs every word, in its written or singular form, the last also as a prefix', () => {
-    expect(ftsQuery(q('Shallots'), 'all', 'live')).toBe('{tName tAliases tContent} : (("shallots"* OR "shallot")) AND tState : "live"');
+    expect(ftsQuery(q('Shallots'), 'all', 'live')).toBe('{tName tAliases tContent} : (("shallots"* OR "shallot")) NOT tState : "archived"');
     expect(ftsQuery(q('chicken st'), 'names', 'any')).toBe('{tName tAliases} : ("chicken" AND "st"*)');
     expect(ftsQuery(q('"; drop --'), 'all', 'archived')).toBe('{tName tAliases tContent} : ("drop"*) AND tState : "archived"');
     expect(readQuery(' — ')).toBeNull();

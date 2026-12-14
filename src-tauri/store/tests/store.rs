@@ -317,6 +317,7 @@ fn a_text_index_follows_every_commit_and_finds_rows_best_first() {
     assert_eq!(keys(s.text_search("gus-t", "entries", "{content} : shallot", &[], 10).unwrap()), ["b"], "a column filter");
     assert_eq!(keys(s.text_search("gus-t", "entries", "\"sh\"*", &[], 10).unwrap()).len(), 2, "a prefix");
     assert_eq!(keys(s.text_search("gus-t", "entries", "clove", &[], 10).unwrap()), ["c"], "a list of strings");
+    assert_eq!(s.text_search("gus-t", "entries", "clove", &[], 10).unwrap().rows[0].json, json!({ "id": "c" }), "without the indexed words");
     let one = s.text_search("gus-t", "entries", "shallot", &[], 1).unwrap();
     assert_eq!((one.rows.len(), one.total), (1, 2), "at most the limit, with the total");
 

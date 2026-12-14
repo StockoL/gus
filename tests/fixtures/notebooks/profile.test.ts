@@ -28,6 +28,7 @@ import { addDishLine } from '../../../src/data/dishes';
 import { openDraft, saveDraft } from '../../../src/data/drafts';
 import { dishView, ingredientView, libraryIndex, menuView, pickable, preparationView, supplierView } from '../../../src/data/library';
 import type { GusDatabase } from '../../../src/data/schema';
+import { searchNotebook } from '../../../src/data/search';
 import { engine, setEngine, type Engine } from '../../../src/data/store/engine';
 import { freshNotebook } from '../../../src/data/testing';
 import { addLines, newLine } from '../../../src/domain/formulations/editing';
@@ -190,6 +191,22 @@ async function operations(db: GusDatabase, kitchenId: string, n: number) {
   out.readSupplier = await profile((i) => supplierView(db, suppliers[i % suppliers.length]!));
   out.draftsWaiting = await profile(() => draftsWaiting(db));
   out.addLinePicker = await profile(() => Promise.all([pickable(db, 'ingredients'), pickable(db, 'preparations')]));
+  // W6 search (F2-12): one search per keystroke, ranked, explained and named, as the Library asks for it.
+  const search = (text: string) => searchNotebook(db, text, { archived: false, kitchenId });
+  const pad = (k: number, w: number) => String(k).padStart(w, '0');
+  out.searchExactName = await profile((i) => search(`Preparation ${pad(Math.floor(n / 2) + i + 1, 5)}`));
+  out.searchContentWord = await profile((i) => search(`ingredient ${pad(42 + i, 3)}`));
+  // Every formulation says "combine": the most a single word can match.
+  out.searchEveryFormulation = await profile(() => search('combine'));
+  out.searchOneLetter = await profile(() => search('p'));
+  out.searchWithArchived = await profile((i) => searchNotebook(db, `ingredient ${pad(60 + i, 3)}`, { archived: true, kitchenId }));
+  // Typing: every prefix of a few phrases, one search each, as the field sends them.
+  const phrases = ['Preparation 02500', 'ingredient 123', 'combine then cook', 'Dish 00450', 'Menu 01'];
+  const typed: number[] = [];
+  for (const phrase of phrases) for (let k = 1; k <= phrase.length; k++) typed.push((await measured(() => search(phrase.slice(0, k)))).c.wallMs);
+  typed.sort((a, b) => a - b);
+  const at = (p: number) => Math.round(typed[Math.min(typed.length - 1, Math.ceil((p / 100) * typed.length) - 1)]! * 10) / 10;
+  out.searchTyping = { keystrokes: typed.length, p50Ms: at(50), p95Ms: at(95), maxMs: at(100) };
   return out;
 }
 

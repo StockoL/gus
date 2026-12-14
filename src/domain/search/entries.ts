@@ -45,7 +45,7 @@ export interface SearchEntry {
   /** Formulations, dishes and menus carry a restriction; other kinds have none. */
   restriction: Restriction | null;
   kitchenId: string | null;
-  /** The indexed words (the storage core's `~` fields). */
+  /** The indexed words (the storage core's `~` fields). A search's results come back without them. */
   tName: string;
   tAliases: string;
   tContent: string;

@@ -37,6 +37,8 @@ export interface SearchResult {
   kind: SearchKind;
   recordId: string;
   href: string;
+  /** The Library page it opens, as `kind:id` (a formulation's preparation, a product's ingredient). */
+  opens: string;
   /** The record's name; a formulation's and a product's say whose they are in `of`. */
   name: string;
   /** "Chicken stock" for a formulation, "Butter" for a product. */
@@ -72,14 +74,15 @@ export interface SearchView {
 
 const TABLE = 'searchEntries';
 
-function hrefOf(e: SearchEntry): string {
+/** The Library page a result opens: a formulation on its preparation's, a product on its ingredient's. */
+function pageOf(e: SearchEntry): { opens: string; href: string } {
   switch (e.kind) {
     case 'formulation':
-      return `/library/preparation/${e.parentId}?f=${e.recordId}`;
+      return { opens: `preparation:${e.parentId}`, href: `/library/preparation/${e.parentId}?f=${e.recordId}` };
     case 'product':
-      return `/library/ingredient/${e.parentId}`;
+      return { opens: `ingredient:${e.parentId}`, href: `/library/ingredient/${e.parentId}` };
     default:
-      return `/library/${e.kind}/${e.recordId}`;
+      return { opens: `${e.kind}:${e.recordId}`, href: `/library/${e.kind}/${e.recordId}` };
   }
 }
 
@@ -111,7 +114,7 @@ export async function searchNotebook(db: GusDatabase, text: string, options: { a
     key: m.entry.id,
     kind: m.entry.kind,
     recordId: m.entry.recordId,
-    href: hrefOf(m.entry),
+    ...pageOf(m.entry),
     name: m.entry.name || (m.entry.kind === 'product' ? 'Unbranded' : ''),
     of: m.entry.parentId ? (parentName.get(m.entry.parentId) ?? null) : null,
     reasons: m.reasons,

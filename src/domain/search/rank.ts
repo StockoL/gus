@@ -40,7 +40,9 @@ export function ftsQuery(q: SearchQuery, where: 'names' | 'all', state: 'live' |
     return forms.length > 1 ? `(${forms.join(' OR ')})` : forms[0]!;
   });
   const columns = where === 'names' ? '{tName tAliases}' : '{tName tAliases tContent}';
-  return `${columns} : (${terms.join(' AND ')})${state === 'any' ? '' : ` AND tState : "${state}"`}`;
+  const words = `${columns} : (${terms.join(' AND ')})`;
+  // Archived entries are few: leaving them out (NOT) costs far less than intersecting with every live one.
+  return state === 'any' ? words : state === 'live' ? `${words} NOT tState : "archived"` : `${words} AND tState : "archived"`;
 }
 
 /** Field weights for the core's BM25, in the order of the `~` fields: name, aliases, contents, state. */
