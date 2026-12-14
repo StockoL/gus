@@ -13,7 +13,9 @@ import { project } from './projection';
 import type { Dish, DishLine, Formulation, FormulationChoice, FormulationRevision, GusDatabase, Ingredient, Kitchen, ListValue, Menu, Product, Source, Supplier } from './schema';
 
 const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
-const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' });
+// One collator for every sort: localeCompare with a locale builds one per comparison (W5 profile: most of the list's 1 s at 5,000).
+const collator = new Intl.Collator('en-GB', { sensitivity: 'base' });
+const byName = <T extends { name: string }>(a: T, b: T) => collator.compare(a.name, b.name);
 
 interface IndexItem {
   id: string;
