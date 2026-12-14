@@ -1,5 +1,7 @@
 # Gus: architecture documents
 
+> **For the current documentation, start at [`docs/README.md`](../README.md)**, which separates current guidance from historical material. This page is the hierarchy set up at the architectural approval, kept as written apart from the Mep fixtures row below (D168).
+
 **Status**: approved architectural direction, 1 Dec 2026, as amended by the architectural approval directive (`docs/gus/GUS_ARCHITECTURAL_APPROVAL.md`).
 **Authorised now**: documentation reconciliation only. C0, S0 and any implementation, branch, commit, tag, dependency, external service or deployment each need their own explicit authorisation (directive §78).
 
@@ -35,7 +37,7 @@ The directive records the outcome of those reviews. These documents have been re
 | `docs/gus/feasibility/` | S0 investigations: continuity, literature, backup streaming; desk measurements | Evidence, not decisions |
 | `docs/gus/reports/` | Slice completion reports (C1 onwards) | Record of each stop |
 | `docs/gus/CHANGELOG.md` | One entry per slice | History |
-| `src/data/mepImport/fixtures/README.md` | Historical Mep backup fixtures, v1–v14: provenance, coverage, verification | Test material (synthetic) |
+| ~~`src/data/mepImport/fixtures/README.md`~~ | Historical Mep backup fixtures, v1–v14. **Removed with the Mep import (D168)**; kept at the tag `gus-mep-migration-final`. The native fixtures are in `tests/fixtures/notebooks/` | Test material (synthetic) |
 | `docs/gus/README.md` | Navigation, status and authority (this file) | |
 | Existing Mep documentation (`docs/*.md`) | Historical reference and the behaviour Gus keeps | Mep's working rules on `main` |
 
