@@ -153,7 +153,8 @@ With larger text everything is in rem, so the same compositions fold and stack s
   - a compact header (wordmark, Settings) and a bottom bar of five equal places;
   - **Capture** is a raised round action at the bar's centre, in the action colour, inside the bar;
   - the current place takes the action colour;
-  - at the largest text sizes, labels shorten with an ellipsis rather than widen the page.
+  - every label is always whole: never shortened, hidden or left as an icon alone. Where five whole labels don't fit in one row (large text on a narrow screen), the places wrap into an even grid in the same order (left to right, then down), each a stacked icon and word as in the rail, with Capture filled in the action colour and no circle. Whether they fit is a container query on the bar, in the labels' own size (`@container nav (width < 22em)`, em of `--step--2`: five places of 4.4em, the widest label being 3.8em), so it follows the text size and the bar's width, never the device. At 200 % text that is two rows at 390 px and three at 320 px; at the default size, one row from 320 px up (W7a correction B);
+  - the header lets Settings go below the wordmark at the largest text sizes rather than off the screen.
 - **900–1,480 px**: an **icon rail** with short labels, 5 rem.
 - **From 1,480 px**: the sidebar with full labels, as wide as its labels need (fit-content, never more than 14 rem), Capture first. It keeps room for its scroll bar, so at large text the bar coming and going can't move the main area.
 - Width queries use the range syntax (`width < 56.25em`, `width >= 56.25em`), so neighbouring ranges meet exactly at fractional window widths.
@@ -171,6 +172,14 @@ With larger text everything is in rem, so the same compositions fold and stack s
 - A region holding the keyboard focus stays shown when the composition folds (searching the list beside a record keeps the search field), until something else is chosen.
 - The reading position is kept through any change of width, with or without a change of composition: what the chef was looking at when they last scrolled (the widest element starting near the top of the view, or the field being typed in) returns to the same place in whatever area scrolls it now. Positions are noted only from the chef's own scrolling, so where a page can't scroll far enough the intended place is kept for later; the browser's own scroll anchoring is left out of compositions.
 - A region hidden by a fold gets its place back if it's beside the other again first.
+- **Side by side, the regions own the scrolling** (W7a correction A). When they unfold, in this order:
+  1. the page around them goes back to its top, its heading in view (the single region's scroll was the page's, and isn't a reading position any more);
+  2. each region's reading position is restored inside the region;
+  3. a field being typed in is kept in view by scrolling only its own region, within the part of it on screen; that becomes the region's kept position, so nothing pushes it out of view again.
+  
+  For the moment after a change of composition (400 ms) the regions' content is still settling, and the kept positions are put back each time it changes size; a scroll then counts as the chef's only after their own input (wheel, touch, pointer or key), so the browser clamping a region's scroll is never taken for reading. The composition's own scrolls are recognised by where they left each scroller. The focus is never moved.
+- **What is being read** is the widest element starting near the top of the view, looked for past the ingredient column in a recipe read in two columns (the document runs down the ingredients first).
+- Where a region can't scroll as far as the place being read (near the end of a record), it goes as far as it can; the intended place is kept for a later change.
 
 **Recipe**:
 - Ingredients and method sit **side by side when the record's content is at least 40.75 rem** (a container query on the record: ingredients 15 + gap 1.75 + method 24); otherwise they stack.
