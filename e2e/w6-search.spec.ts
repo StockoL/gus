@@ -18,7 +18,11 @@ import { RUN_DIR } from './runDir';
  * synthetic, kept outside the repository).
  */
 
-const shot = (page: Page, name: string) => page.screenshot({ path: join(RUN_DIR, 'w6-shots', `${test.info().project.name}-${name}.png`) });
+/** A settled screenshot: after the rows' arrival fade (motion.css) and any other transition has finished. */
+async function shot(page: Page, name: string) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.screenshot({ path: join(RUN_DIR, 'w6-shots', `${test.info().project.name}-${name}.png`) });
+}
 const field = (page: Page) => page.getByLabel('Search the Library');
 const results = (page: Page) => page.getByRole('region', { name: 'Search results' });
 const summary = (page: Page) => results(page).getByRole('status');
