@@ -143,6 +143,9 @@ pub enum WriteOp {
     Put { table: String, json: Value },
     Delete { table: String, key: String },
     Clear { table: String },
+    /// Removes a table the schema has retired. Only in an upgrading commit, and
+    /// only for a table the new version no longer declares (schema v7, D168).
+    Drop { table: String },
 }
 
 /// A batch of writes and the assumptions behind it (qualification 1).
@@ -755,6 +758,7 @@ impl Store {
         }
         // Check every row before touching the database.
         let mut prepared = vec![];
+        let mut retired: Vec<String> = vec![];
         for w in &c.writes {
             match w {
                 WriteOp::Put { table, json } => {
@@ -769,6 +773,15 @@ impl Store {
                 WriteOp::Clear { table } => {
                     Self::table(db, table)?;
                     prepared.push((table.clone(), None, true));
+                }
+                WriteOp::Drop { table } => {
+                    if c.set_version.is_none() {
+                        return Err(StoreError::new("bad-write", "A table is only removed by an upgrade."));
+                    }
+                    if !valid_ident(table) || db.tables.contains_key(table) {
+                        return Err(StoreError::new("bad-write", format!("can't remove table \"{table}\": it is still declared")));
+                    }
+                    retired.push(table.clone());
                 }
             }
         }
@@ -809,6 +822,11 @@ impl Store {
             if !touched.contains(table) {
                 touched.push(table.clone());
             }
+        }
+        // Retired tables go in the same transaction as the upgrade that retires them.
+        for table in &retired {
+            tx.execute(&format!("drop table if exists \"t_{table}\""), [])?;
+            tx.execute("delete from _revs where tbl = ?1", [table])?;
         }
         if !touched.is_empty() || c.set_version.is_some() {
             for t in &touched {

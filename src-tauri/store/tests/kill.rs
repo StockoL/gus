@@ -333,3 +333,91 @@ fn no_room_for_the_pre_upgrade_copy_refuses_the_upgrade_and_changes_nothing() {
     assert!(pre_upgrade_copies(&dir).is_empty());
     assert!(!dir.join("gus.pre-upgrade.tmp").exists(), "no part-made copy left behind");
 }
+
+fn has_table(dir: &Path, table: &str) -> bool {
+    let c = rusqlite::Connection::open(dir.join("gus.sqlite")).unwrap();
+    c.query_row("select count(*) from sqlite_master where type = 'table' and name = ?1", [format!("t_{table}")], |r| r.get::<_, i64>(0)).unwrap() == 1
+}
+
+/// A version-1 notebook with a table version 2 retires (schema v7's retired Mep tables, D168).
+fn old_notebook_with_retired_table(label: &str) -> PathBuf {
+    let dir = temp(label);
+    let decl = json!({ "version": 1, "tables": [ { "name": "meta", "key": "key" }, { "name": "blobs", "key": "hash" }, { "name": "retired", "key": "id" } ] });
+    let (r, killed) = run(
+        &dir,
+        None,
+        &[
+            json!({ "op": "open", "name": "gus", "decl": decl }),
+            json!({ "op": "commit", "name": "gus", "commit": { "writes": [
+                { "op": "put", "table": "meta", "json": { "key": "which", "value": "old" } },
+                { "op": "put", "table": "retired", "json": { "id": "r1", "kept": true } }
+            ] } }),
+        ],
+    );
+    assert!(!killed && r[1]["ok"]["result"] == "ok");
+    dir
+}
+
+fn retiring_upgrade() -> Vec<Value> {
+    vec![
+        json!({ "op": "open", "name": "gus", "decl": decl_v(2) }),
+        json!({ "op": "prepareUpgrade", "name": "gus" }),
+        json!({ "op": "commit", "name": "gus", "commit": { "setVersion": 2, "writes": [
+            { "op": "put", "table": "meta", "json": { "key": "which", "value": "upgraded" } },
+            { "op": "drop", "table": "retired" }
+        ] } }),
+    ]
+}
+
+#[test]
+fn an_upgrade_that_retires_a_table_killed_at_any_point_keeps_the_table_or_finishes_without_it() {
+    for (point, upgraded) in [("upgrade:copied", false), ("commit:prepared", false), ("commit:written", false), ("commit:committed", true)] {
+        let dir = old_notebook_with_retired_table("upgrade-retire");
+        let (_, killed) = run(&dir, Some(point), &retiring_upgrade());
+        assert!(killed, "{point}");
+        if upgraded {
+            assert_eq!(version_and_which(&dir), (2, json!("upgraded")), "{point}");
+            assert!(!has_table(&dir, "retired"), "{point}: removed with the upgrade");
+        } else {
+            assert_eq!(version_and_which(&dir), (1, json!("old")), "{point}");
+            assert!(has_table(&dir, "retired"), "{point}: still there, with its row");
+        }
+        assert_eq!(integrity(&dir, "gus"), "ok", "{point}");
+        // The checked copy holds the retired table whatever happened.
+        let copy = pre_upgrade_copies(&dir);
+        assert_eq!(copy.len(), 1, "{point}");
+        let c = rusqlite::Connection::open(dir.join(&copy[0])).unwrap();
+        assert_eq!(c.query_row("select count(*) from t_retired", [], |r| r.get::<_, i64>(0)).unwrap(), 1, "{point}");
+        drop(c);
+        // Starting again finishes the job.
+        let (r, killed) = run(&dir, None, &retiring_upgrade());
+        assert!(!killed);
+        if !upgraded {
+            assert_eq!(r[2]["ok"]["result"], "ok", "{point}: {r:?}");
+        }
+        assert_eq!(version_and_which(&dir), (2, json!("upgraded")), "{point}");
+        assert!(!has_table(&dir, "retired"), "{point}");
+    }
+}
+
+#[test]
+fn a_table_is_removed_only_by_an_upgrade_and_never_while_declared() {
+    let dir = old_notebook_with_retired_table("retire-refused");
+    let declared = json!({ "version": 1, "tables": [ { "name": "meta", "key": "key" }, { "name": "blobs", "key": "hash" }, { "name": "retired", "key": "id" } ] });
+    let (r, killed) = run(
+        &dir,
+        None,
+        &[
+            json!({ "op": "open", "name": "gus", "decl": declared }),
+            json!({ "op": "commit", "name": "gus", "commit": { "writes": [ { "op": "drop", "table": "retired" } ] } }),
+            json!({ "op": "open", "name": "gus", "decl": json!({ "version": 2, "tables": [ { "name": "meta", "key": "key" }, { "name": "blobs", "key": "hash" }, { "name": "retired", "key": "id" } ] }) }),
+            json!({ "op": "prepareUpgrade", "name": "gus" }),
+            json!({ "op": "commit", "name": "gus", "commit": { "setVersion": 2, "writes": [ { "op": "drop", "table": "retired" } ] } }),
+        ],
+    );
+    assert!(!killed);
+    assert_eq!(r[1]["err"]["code"], "bad-write", "not outside an upgrade");
+    assert_eq!(r[4]["err"]["code"], "bad-write", "not while the new version still declares it");
+    assert!(has_table(&dir, "retired"));
+    assert_eq!(version_and_which(&dir), (1, json!("old")));
+}

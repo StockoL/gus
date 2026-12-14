@@ -59,6 +59,8 @@ interface Step {
   version: number;
   stores: Spec;
   upgrade?: (db: Database) => Promise<void>;
+  /** Tables this version retires (`table: null`): removed by its upgrade, after the upgrade function. */
+  retires: string[];
 }
 
 interface Buffer {
@@ -73,6 +75,8 @@ class TxState {
   readonly tables = new Map<string, number>();
   readonly buffers = new Map<string, Buffer>();
   setVersion?: number;
+  /** Retired tables removed by this (upgrading) commit. */
+  readonly drops: string[] = [];
 
   buffer(table: string): Buffer {
     let b = this.buffers.get(table);
@@ -96,11 +100,12 @@ class TxState {
       for (const json of b.puts.values()) writes.push({ op: 'put', table, json: stripBlob(json) });
       if (!b.cleared) for (const key of b.deletes) writes.push({ op: 'delete', table, key });
     }
+    for (const table of this.drops) writes.push({ op: 'drop', table });
     return { expectRows: [...this.rows.values()], expectTables: [...this.tables], writes, ...(this.setVersion ? { setVersion: this.setVersion } : {}) };
   }
 
   get empty(): boolean {
-    return !this.rows.size && !this.tables.size && !this.buffers.size && !this.setVersion;
+    return !this.rows.size && !this.tables.size && !this.buffers.size && !this.setVersion && !this.drops.length;
   }
 }
 
@@ -209,7 +214,7 @@ export class Database {
 
   /** Declares a version's tables, as the schema did with Dexie. Released versions are never edited. */
   version(version: number): { stores(spec: Spec): { upgrade(fn: (db: Database) => Promise<void>): void } } {
-    const step: Step = { version, stores: {} };
+    const step: Step = { version, stores: {}, retires: [] };
     const included = this.maxVersion === undefined || version <= this.maxVersion;
     if (included) this.steps.push(step);
     return {
@@ -217,7 +222,13 @@ export class Database {
         step.stores = spec;
         if (included) {
           for (const [table, s] of Object.entries(spec)) {
-            if (s === null) continue;
+            if (s === null) {
+              // Retired from this version on: no longer declared, and removed by the upgrade.
+              this.tableDecls.delete(table);
+              step.retires.push(table);
+              if (Object.prototype.hasOwnProperty.call(this, table)) delete (this as unknown as Record<string, unknown>)[table];
+              continue;
+            }
             const { key, indexes } = parseSpec(s);
             this.tableDecls.set(table, { name: table, key, indexes, record: this.isRecordTable(table) });
             if (!(table in this)) Object.defineProperty(this, table, { value: new Table(this, table), enumerable: false, configurable: true, writable: true });
@@ -298,9 +309,13 @@ export class Database {
     if (info.upgradePending) {
       // The copy is checked by the engine; if it can't be made (no space), nothing is changed.
       await engine().prepareUpgrade(this.name);
-      const pending = this.steps.filter((s) => s.version > info.found && s.upgrade);
+      const pending = this.steps.filter((s) => s.version > info.found && (s.upgrade || s.retires.length));
       await this.runTransaction(async (db) => {
-        for (const step of pending) await step.upgrade!(db);
+        for (const step of pending) {
+          if (step.upgrade) await step.upgrade(db);
+          // The core removes it if it exists (a table declared and retired by versions both newer than the notebook never did).
+          for (const table of step.retires) if (!db.txState!.drops.includes(table)) db.txState!.drops.push(table);
+        }
       }, this.declared);
       this.onDisk = this.declared;
     }

@@ -107,10 +107,16 @@ impl Store {
     /// recovery in F2 W2; kept as Gus's own way back to a recovery copy). The
     /// notebook it replaces is kept in turn, as `gus.before-put-back-<time>.sqlite`:
     /// nothing is lost. Copies named for an import (`before-import`) were made by
-    /// Mep imports before H and are still accepted.
+    /// Mep imports before H and are still accepted. A pre-upgrade copy
+    /// (`pre-upgrade-v<n>-<seconds>`) is accepted too (H, D169): put back, it
+    /// is the notebook as it was before a storage upgrade, which the next open
+    /// upgrades again (or an older build opens as it was).
     pub fn put_back(&mut self, recovery: &str) -> Result<String> {
         let stem = recovery.strip_suffix(".sqlite").unwrap_or(recovery);
-        let ok = stem.strip_prefix("gus.before-").and_then(|rest| rest.rsplit_once('-')).is_some_and(|(reason, time)| ["restore", "import", "put-back", "upgrade"].contains(&reason) && !time.is_empty() && time.chars().all(|c| c.is_ascii_digit()));
+        let digits = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
+        let before = stem.strip_prefix("gus.before-").and_then(|rest| rest.rsplit_once('-')).is_some_and(|(reason, time)| ["restore", "import", "put-back", "upgrade"].contains(&reason) && digits(time));
+        let pre_upgrade = stem.strip_prefix("gus.pre-upgrade-v").and_then(|rest| rest.split_once('-')).is_some_and(|(version, time)| digits(version) && digits(time));
+        let ok = before || pre_upgrade;
         if !ok || stem.contains(['/', '\\']) {
             return Err(StoreError::new("bad-name", "Only a recovery copy can be put back."));
         }

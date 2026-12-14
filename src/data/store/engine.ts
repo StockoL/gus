@@ -50,7 +50,9 @@ export type Query = { kind: 'eq'; index: string; values: unknown[] } | { kind: '
 export type WriteOp =
   | { op: 'put'; table: string; json: Record<string, unknown> }
   | { op: 'delete'; table: string; key: string }
-  | { op: 'clear'; table: string };
+  | { op: 'clear'; table: string }
+  /** Removes a retired table: only in an upgrading commit, for a table no longer declared. */
+  | { op: 'drop'; table: string };
 
 export interface Commit {
   /** Rows read: table, key, revision (0 = it was absent). */
