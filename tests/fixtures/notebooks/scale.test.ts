@@ -40,10 +40,13 @@ describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', (
     const out = process.env.GUS_SCALE_OUT ?? join(mkdtempSync(join(tmpdir(), 'gus-scale-')), 'large.zip');
     const core = engine() as unknown as CliEngine;
     const stages: Record<string, number> = {};
+    // The core's peak only rises, so reading it after each stage shows which stage raised it.
+    const corePeakAfterMb: Record<string, number> = {};
     const stage = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
       const t = performance.now();
       const result = await work();
       stages[name] = Math.round((performance.now() - t) / 100) / 10;
+      corePeakAfterMb[name] = MB((await core.testPrivateMemory()).peakPrivateBytes);
       return result;
     };
 
@@ -71,7 +74,7 @@ describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', (
     }
 
     const memory = await core.testPrivateMemory();
-    const report = { preparations: SCALE, builder: BULK ? 'bulk' : 'data layer', counts: built.counts, backupMb: MB(statSync(out).size), stages, corePeakPrivateMb: MB(memory.peakPrivateBytes), pageHeapMb: MB(process.memoryUsage().heapUsed), backup: process.env.GUS_SCALE_OUT ? out : '(temporary)' };
+    const report = { preparations: SCALE, builder: BULK ? 'bulk' : 'data layer', counts: built.counts, backupMb: MB(statSync(out).size), stages, corePeakAfterMb, corePeakPrivateMb: MB(memory.peakPrivateBytes), pageHeapMb: MB(process.memoryUsage().heapUsed), backup: process.env.GUS_SCALE_OUT ? out : '(temporary)' };
     console.log(JSON.stringify(report, null, 2));
     if (process.env.GUS_SCALE_REPORT) writeFileSync(process.env.GUS_SCALE_REPORT, `${JSON.stringify(report, null, 2)}\n`);
   });
