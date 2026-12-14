@@ -905,6 +905,8 @@ Each installation has a random device id, never reused after a restore, and a mo
 
 **Change of approach**: a specialist library (MiniSearch, FlexSearch or SQLite FTS5) is adopted only if representative retrieval or performance tests justify it.
 
+**Adopted (D172, W6)**: SQLite FTS5 in the storage core, beside the derived `searchEntries` table, instead of the in-house index. It supplies candidates only; ranking, reasons and relationships stay in `src/domain/search`. It is derived and rebuildable, never authoritative and never transferred. Types and tags are indexed (weight 4); subjects, labels, synonyms and recency aren't yet.
+
 ---
 
 ## 10. LooseLeaf and visual foundations (Approved, D103; amended by D125)
