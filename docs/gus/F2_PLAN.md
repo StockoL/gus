@@ -323,7 +323,7 @@ Categories: **retired** (Mep-only; no longer a requirement), **applicable** (unc
 | F2-8 | Applicable | Done in W3 |
 | F2-9, F2-10 | Applicable | "On import" in F2-10 reads "on every write and on restore" |
 | F2-11 | Applicable | Index fresh after create, edit, rename, archive, restore and another window's change ("import" lapses) |
-| F2-12 | Replacement | Measured at the size of the native large structured notebook (`scale.test.ts`, 5,000 preparations) instead of the Mep structured-data fixture |
+| F2-12 | Replacement | Measured at the size of the native large structured notebook (`scale.test.ts`; 1,000 preparations verified so far, 5,000 pending the build-time finding in `reports/H-CONSOLIDATION.md` §10) instead of the Mep structured-data fixture |
 | F2-13, F2-14, F2-15 | Applicable | W7a's sweep and resize journeys now use the native composition fixture |
 | F2-16 to F2-19 | Applicable | |
 | F2-20 | Applicable | Tests that covered only Mep compatibility are retired, listed in `reports/H-CONSOLIDATION.md` §4 |

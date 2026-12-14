@@ -46,13 +46,13 @@ Removed rather than hidden; 107 files changed, about 10,600 lines removed.
 | `library.zip` | 13 preparations, 16 formulations, 46 ingredients, a product with a label photo, 3 dishes (one with a plating photo), a menu; several revisions, personal practice, an experimental formulation, nested preparations, allergens recorded, none and not recorded | library, design, design-shots, continuity, development journeys |
 | `composition.zip` | The library plus three long culinary names with substantial methods and 24 more preparations, so the list scrolls | composition sweep, resize continuity |
 | `states.zip` | Every in-force state: nothing adopted, a draft over an adopted revision, two candidates, experimental, an explicit choice, personal practice | library-states journey, and a Vitest check of each state |
-| `scale.test.ts` (opt-in, `GUS_SCALE`) | A large structured notebook (run with 5,000 preparations), built, backed up, restored with the deep check; time and core memory reported; `GUS_SCALE_OUT` keeps the backup for the memory journey | Replaces the Mep structured-data fixture |
+| `scale.test.ts` (opt-in, `GUS_SCALE`) | A large structured notebook (run with 1,000 preparations; 5,000 didn't finish building, §10), built, backed up, restored with the deep check; time and core memory reported; `GUS_SCALE_OUT` keeps the backup for the memory journey | Replaces the Mep structured-data fixture |
 
 Coverage the directive asked to keep, and where it is now:
 
 | Coverage | Where |
 | --- | --- |
-| Large structured notebooks | `scale.test.ts` (5,000 preparations, §10); `e2e/memory.spec.ts` `restore-file` |
+| Large structured notebooks | `scale.test.ts` (1,000 preparations so far, §10); `e2e/memory.spec.ts` `restore-file` |
 | Large media | `e2e/memory.spec.ts` (`backup`: 1 GB of media backed up, checked and restored; `add-files`); `store/tests/measure.rs` |
 | Composition and resize continuity | composition sweep and resize journeys on `composition.zip` |
 | Formulation editing | development journeys on `library.zip`; `src/app/formulations` tests |
@@ -108,7 +108,21 @@ Backup, verification and restore; recovery copies (still recognising copies made
 
 ## 10. Results
 
-RESULTS
+Final build **3e76496** (recorded: `Gus-Test_0.1.5_x64-setup-3e76496.exe`, SHA-256 `ced09a91…35aa16`); later commits change only documents and a usage comment in `scale.test.ts`. Logs in `F:\gus-06b\evidence\f2-checkpoint\h-consolidation\`.
+
+| Check | Result |
+| --- | --- |
+| Typecheck (app, tests, config) | Clean |
+| Vitest | **936 passed, 4 skipped** (the three fixture writers and the opt-in scale test), 64 files. Before H: 1,094 passed, 2 skipped; the difference is the retired Mep tests (§4) less the 4 new fixture checks |
+| Rust (`gus-store`, test hooks) | **31 passed, 2 ignored** (the measurements). Before H: 40 and 2; 9 Mep, sealed and keep-whole tests retired. One pre-existing warning in `tests/recovery.rs` |
+| Native fixtures | Each restores, passes the deep integrity check and matches its manifest; each in-force state resolves as intended |
+| Focused journeys, before the final build (9377529) | 53 passed, 3 failed, 22 skipped. The 3 failures were one assertion of mine on all three projects (the restriction text sits under the folded About this formulation on the phone); corrected, and Library reading then passed 12 of 12. Kept as `e2e-focused-1.log` and `e2e-library-2.log` |
+| **Normal end-to-end suite, run once on 3e76496** | **150 passed, 0 failed, 123 skipped**, 10.7 min, one worker. The skipped include the install and isolation journeys, which **refused by design** (retained manual-session data present) on each project, and the opt-in measurement and screenshot journeys. No worker termination occurred in this run; that isn't evidence the environmental fault is gone |
+| Composition sweep (in that run) | 348 measurements, **0 problems**, the same count as at W7a; resize continuity passed on the native composition fixture |
+| Screenshots | Taken with the accepted W7a build 916837d (restoring `library.zip`), 36 images; four used in the README. The test build's "Testing build: data here is disposable" banner shows in them |
+| Leftover references | No code refers to a removed module. 162 lines in code still say "Mep": lineage comments ("Mep's rules"), the schema-held parts in §5 and their tests, the guards, and recovery copies named by earlier imports |
+| Documents | Every relative link in `README.md` and `docs/README.md` resolves; the README's commands exist in `package.json` |
+| Large structured notebook | **1,000 preparations: passed.** Backup 4.7 s (1 MB), restore 9.2 s, deep integrity check 3.0 s, nothing lost; the core's peak private memory 451 MB over the whole run, the test process's heap 38 MB (`scale-1000.json`). **Building** it through the data layer took 687 s, against about 8 s for 60: it grows faster than linearly (roughly n^1.6). A 5,000-preparation run was **stopped after about 45 minutes, still building**, with the core almost idle, so the time is on the page side (the builder, or data-layer writes that read more as the notebook grows). Not investigated; it matters for F2-12 and W5 and is recorded below |
 
 ## 11. Obligations and limitations
 
@@ -117,5 +131,6 @@ RESULTS
 - **Before adoption**: native backup and restore verification on the adopted build (large structured notebook, large media, recovery and interruption).
 - The schema decision (§5) is open; until it's made, Mep vocabulary remains in the parts it lists.
 - Put-back has no caller in the app now; it's kept as directed and stays tested.
+- **Open finding**: creating and adopting preparations through the data layer slows as the notebook grows (§10). Restore and backup at 1,000 preparations are fast; the 5,000 structured notebook couldn't be built in reasonable time, so the replacement for the Mep structured-data fixture is so far verified at 1,000 only. To profile before W5 and W6 (F2-12's latency is measured at that size).
 - `GUS_WRITE_FIXTURES` regenerates the fixture zips with new ids; their content is deterministic, their bytes aren't.
 - The transition, the description and topics, the licence and the name's clearance are for Louis's decision; nothing remote was changed.

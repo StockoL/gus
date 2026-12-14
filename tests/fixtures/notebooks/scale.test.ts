@@ -6,7 +6,7 @@
  * notebook with the deep integrity check, and reports the time each stage took
  * and the storage core's peak private memory.
  *
- *   $env:GUS_SCALE = '5000'; $env:GUS_SCALE_OUT = 'F:\…\large.zip'; $env:GUS_SCALE_REPORT = 'F:\…\scale.json'
+ *   $env:GUS_SCALE = '1000'; $env:GUS_SCALE_OUT = 'F:\…\large.zip'; $env:GUS_SCALE_REPORT = 'F:\…\scale.json'
  *   npx vitest run tests/fixtures/notebooks/scale.test.ts
  *
  * GUS_SCALE_OUT keeps the backup (outside the repository), for the memory
