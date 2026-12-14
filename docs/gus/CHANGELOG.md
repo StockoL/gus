@@ -367,3 +367,14 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **End-to-end evidence** per run, in `e2e-runs/<run>/`, so a rerun never replaces earlier evidence.
 - **Acceptance** (D171): H accepted with recorded qualifications, including the two v7 resolution exceptions as they are. The recovery-copy Put back… is approved for before adoption. The obligations carried are in `F2_PLAN.md` §0.5.
 - **Documents**: the README's introduction and accuracy amendments; the development guidance (`DEVELOPMENT.md` §1–3, §8) and the F2 plan's §0 now say what is done, retired and outstanding.
+
+## F2 W5: the editable Library (14 December 2026)
+
+- **Schema 8**: `archivedAt` on ingredients, products, suppliers, dishes and menus (a row fix; v7 backups restore and upgrade).
+- **Every kind of Library record** is created, edited, archived, restored and, when nothing relates to it, deleted with Undo: preparations (name, other names, type, tags), formulations, ingredients (allergens "not recorded" distinct from "none of the 14", density, unit weights, loss), products (always workplace; prices kept, not shown), suppliers (no ordering administration), dishes and their lines, menus (courses, order, days, type, workplace status; section assignments shown as a count until F5).
+- **Archiving**: one field change, reversible; archived records are left out of lists (unless Show archived) and pickers, and stay resolvable and marked wherever they are named, comparison included. Archiving a formulation in force asks, per kitchen, to keep it in force, use another, or leave it to the rules (with what the rules would then pick); nothing is picked silently. Archiving a preparation takes its formulations only when confirmed, and keeps what was in force as recorded choices.
+- **Deletion**: refused, with the reasons, while anything relates; archiving offered instead. Taking a line off a dish or a dish off a menu takes its section assignments with it, and Undo brings both back.
+- **Aggregates** (F9 C1): new dish lines join their dish's aggregate and new menu dishes their menu's; nothing existing moves.
+- **Collection reads**: the Library list, pickers, editor name lists, supplier page and comparison read field projections or by key; the storage core finds what names a record (`rowsContaining`) instead of sending every revision and draft across. At 5,000 preparations: Library list 547 ms (1,528 before), ingredient page 1.3 ms (814), editor 171 ms (767), a full deletion check 233 ms.
+- **Fixtures**: the large notebook now has revision histories, archived records, 1,000 dishes, 50 menus, suppliers and products; the library fixture an archived ingredient, dish and menu, and a supplier.
+- **Journeys**: `e2e/w5-library.spec.ts`.

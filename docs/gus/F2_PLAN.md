@@ -1,6 +1,6 @@
 # F2 plan: Library and migration
 
-**Status, 14 Dec 2026**: W0, W1, W2 (native intake), W3, W4 and W7a are **done**; the Mep work is **retired** (D168, D169); W5, W6, W7b, W8 and the final verification are **outstanding and not yet authorised**. **§0 is the current guidance and overrides anything later in this plan.** Sections 1 to 10 are the plan as approved on 12 Dec 2026 (D165, D166); the parts that only served Mep are marked *Historical* where they appear and must not be followed. No remote push, production launch, real-data rehearsal or permanent adoption is authorised.
+**Status, 14 Dec 2026**: W0, W1, W2 (native intake), W3, W4 and W7a are **done**; W5 is **built and awaiting review** (`reports/F2-W5.md`); the Mep work is **retired** (D168, D169); W6, W7b, W8 and the final verification are **outstanding and not yet authorised**. **§0 is the current guidance and overrides anything later in this plan.** Sections 1 to 10 are the plan as approved on 12 Dec 2026 (D165, D166); the parts that only served Mep are marked *Historical* where they appear and must not be followed. No remote push, production launch, real-data rehearsal or permanent adoption is authorised.
 
 Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migration with the legacy area; menus; search*, for the **Notebook release** (D150). It follows F1 (accepted, D165) and precedes F3 (capture) and F9 (checked transfer).
 
@@ -23,7 +23,7 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 
 Read this section first. Where it differs from §1 to §11, it wins. **H (consolidation) is accepted with recorded qualifications (D171).** Requirements written for Mep or for importing Mep are history, not instructions (§0.2).
 
-**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5 is the next functional work and needs its own authorisation.**
+**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5 is built and awaiting review; W6 needs its own authorisation.**
 
 ### 0.1 Work
 
@@ -41,7 +41,7 @@ Read this section first. Where it differs from §1 to §11, it wins. **H (consol
 | H consolidation | **Accepted** (D171) | `reports/H-CONSOLIDATION.md`, `H-DISPOSITION.md`, `H-CLOSURE.md` |
 | v7 resolution exceptions | **Accepted as they are** (D171) | A previously undecided preparation may now resolve; a personal formulation may not resolve with no kitchen. No extra choice state, kitchen, suggestion interface or invented decision |
 | Recovery copies: Put back… | **Outstanding, before adoption**, not authorised yet | Settings → Recovery copies → Put back… → confirmation (D171; `reports/H-CLOSURE.md` §6) |
-| W5 Library completeness, menus | **Outstanding**, not authorised | §3 W5, read with §0.2 |
+| W5 Library completeness, menus | **Built, awaiting review** (14 Dec) | §3 W5, read with §0.2; `reports/F2-W5.md` |
 | W6 Search | **Outstanding**, not authorised | §3 W6, read with §0.2 and §0.3 |
 | W7b Refinement and verification | **Outstanding**, not authorised | §3 W7b |
 | W8 Desktop input and accessibility | **Outstanding**, not authorised | §3 W8 |
@@ -63,7 +63,8 @@ The large structured notebook (`largeSpec(5000)`: 5,000 preparations of 8 lines 
 - **Finding** (`reports/H-DISPOSITION.md` §4): reading a preparation and adopting a revision loaded every culinary table whole, so each cost grew with the notebook (6.3 s and 7.3 s at 5,000; about 43 and 50 MB through the bridge), and building a notebook by adopting every preparation was quadratic.
 - **Correction**: reading a preparation, adopting, the dish page and the formulation editor's preview read only what the recipe or dish reaches (`culinary.ts → loadCulinaryDataFor`), with the same preconditions, expressed as table watches and per-row checks. At 5,000, reading a preparation takes about 5 ms and adopting about 15 ms, the same at every size measured; `culinaryScope.test.ts` shows the scoped reading gives the same results as reading everything.
 - **Fixture**: `tests/fixtures/notebooks/bulk.ts` generates the notebook in about a minute (the first preparation through the real operations, the rest cloned and deep-checked). `profile.test.ts` measures ordinary operations at sizes from 100 to 5,000 (`GUS_PROFILE`).
-- **Still proportional to the notebook**, for W5 and W6 to settle, each to be profiled at 5,000 when its screen is built or changed: the Library collection list (`libraryIndex`, about 1.2 s at 5,000; listing everything is inherent, but W5 can page or index it); the ingredient page (`ingredientView` reads formulations, preparations and dishes whole for names); history and comparison (`development.ts`); matching a new ingredient by name (`createIngredient` reads every ingredient). Rebuilding indexes, the integrity check and upgrades read everything by nature. W6's search index must not read whole tables per keystroke.
+- **W5 settled** (`reports/F2-W5.md` §4): the ingredient page, the editor's name lists, comparison, the drafts list, the pickers and deletion checks read by key, as field projections or in the core; the Library list still lists everything (547 ms at 5,000, as field projections), and matching a new ingredient by name reads every ingredient (18 ms at 300 ingredients).
+- **Still proportional to the notebook** (as found before W5), each to be profiled at 5,000 when its screen is built or changed: the Library collection list (`libraryIndex`, about 1.2 s at 5,000; listing everything is inherent, but W5 can page or index it); the ingredient page (`ingredientView` reads formulations, preparations and dishes whole for names); history and comparison (`development.ts`); matching a new ingredient by name (`createIngredient` reads every ingredient). Rebuilding indexes, the integrity check and upgrades read everything by nature. W6's search index must not read whole tables per keystroke.
 - **Backup** (D170, `reports/H-CLOSURE.md` §4): the core held the whole notebook several times over while backing up (2.3 GB at 5,000). It now streams `data.json` from rows as stored: about 4 MB at 1,000, 2,000 and 5,000 preparations, and quicker (1.2 s against 5.4 s at 5,000). **Restore is still proportional** (the core peaks at about 1.3 GB at 5,000, because the whole data is parsed and passed to the page to be planned and written). That is what F2-6's replacement measures, so it must be bounded **before adoption**; it isn't needed for W5 or W6.
 
 ### 0.4 Estimate
