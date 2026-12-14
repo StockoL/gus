@@ -2,6 +2,8 @@
 
 **Status**: **amended after independent review, 12 Dec 2026, for approval** (D165; review of the proposed plan, 12 Dec 2026). Direction and scope accepted; none of the scope reductions taken. Decisions F2-Q1 to F2-Q9 as the review proposed them, **subject to Louis's confirmation** (§6). Nothing in F2 has been started. No remote push, production launch, real Mep migration, real-data rehearsal or permanent adoption is authorised.
 
+> **Amended by D168 (14 Dec 2026)**: Mep compatibility is retired. W2's import and W4 are complete and now historical; the criteria and estimate are reclassified in §11. Everything above §11 is kept as written.
+
 Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migration with the legacy area; menus; search*, for the **Notebook release** (D150). It follows F1 (accepted, D165) and precedes F3 (capture) and F9 (checked transfer).
 
 ## Contents
@@ -289,3 +291,50 @@ Lightweight and implementation-based (review §3), at `2c2dc28`. Categories: **i
 - **Checked transfer** (F9; only its feasibility note here).
 - Collections and subjects (after their relationship to knowledge organisation is settled).
 - Every deferred verification of D158, D162 and D163, and the adoption gates of D161 and D165.
+
+## 11. Amendment after D168: Mep compatibility retired (14 Dec 2026)
+
+Gus is the primary project and Mep its predecessor; there is no valuable Mep notebook, so the Mep import is retired (D168) and its code removed (`reports/H-CONSOLIDATION.md`). This section reclassifies the plan. Nothing above is rewritten: the Mep work was required when it was done, and its results stand as recorded.
+
+### 11.1 Work
+
+| Work | State |
+| --- | --- |
+| W0, W1, W3 | Done; unaffected. W1's preconditions and W3's recovery copies are retained infrastructure |
+| W2 Native bounded import and intake | Done. **The Mep part is historical** (its code is removed); **native file intake is retained** (`addFile`, the core streams the file) |
+| W4 Migration completeness | Done and closed (`reports/F2-W4-CLOSURE.md`); **historical** |
+| W7a | Accepted (D167) |
+| W5, W6, W7b, W8 | Not started; **unauthorised**. W5 no longer maps or shows Mep legacy records; W6 no longer indexes legacy material (F2-Q4's "including readable legacy material" lapses) |
+| Real-backup rehearsal (F2-Q7) | **Cancelled**. It was never authorised or run |
+
+### 11.2 Criteria
+
+Categories: **retired** (Mep-only; no longer a requirement), **applicable** (unchanged), **replacement** (still required, verified natively instead), **historical** (a finding or result kept as recorded).
+
+| # | Category | Now |
+| --- | --- | --- |
+| F2-1 | Retired; historical | The register and accounting met at the W4 checkpoint; kept as a historical result. No Mep table is read any more |
+| F2-2 | Retired | Menus become editable in W5 (F2-9, F2-Q1); nothing is imported |
+| F2-3 | Replacement | Restriction is never loosened on any write, backup or restore: domain tests and the native fixtures' restriction and provenance (`tests/fixtures/notebooks`) |
+| F2-4 | Retired | Legacy material isn't shown or mapped. Its tables and fields stay in schema v6 until the schema decision (`reports/H-CONSOLIDATION.md` §5) |
+| F2-5 | Replacement | Interrupted and refused **restores** (malformed, newer, oversized, damaged backups) leave the notebook unchanged: the core's kill tests (`store/tests/kill.rs`) and backup refusal tests (`src/data/backup`) |
+| F2-6 | Retired for Mep; historical; replacement | The Mep result stays as recorded (structured import 425, 420 and 420 MB against 426, with its qualification), and isn't claimed as evidence for anything else. **Replacement**: restoring a large native backup and adding 1 GB of files stay bounded (`e2e/memory.spec.ts`: `backup`, `restore-file`, `add-files`; `tests/fixtures/notebooks/scale.test.ts` for the large structured notebook), before adoption |
+| F2-7 | Retired | The native space check served only the import and is removed. Restore and file intake write to staging and switch atomically, so running out of space leaves the notebook unchanged; a space check before restore is a candidate for later, not a requirement |
+| F2-8 | Applicable | Done in W3 |
+| F2-9, F2-10 | Applicable | "On import" in F2-10 reads "on every write and on restore" |
+| F2-11 | Applicable | Index fresh after create, edit, rename, archive, restore and another window's change ("import" lapses) |
+| F2-12 | Replacement | Measured at the size of the native large structured notebook (`scale.test.ts`, 5,000 preparations) instead of the Mep structured-data fixture |
+| F2-13, F2-14, F2-15 | Applicable | W7a's sweep and resize journeys now use the native composition fixture |
+| F2-16 to F2-19 | Applicable | |
+| F2-20 | Applicable | Tests that covered only Mep compatibility are retired, listed in `reports/H-CONSOLIDATION.md` §4 |
+| F2-21 | Done; historical in part | The F9 note's Mep references describe the code when it was written; §11.4 gives the consequences |
+
+**Before adoption**, representative native backup and restore verification stays required: a large structured notebook and large media backed up, checked and restored, with recovery copies and the interruption cases, on the build to be adopted.
+
+### 11.3 Estimate
+
+W2 and W4 are spent and historical. For the remaining F2 work: W5 0.8–1.2 (no legacy mapping, but the per-kind archive semantics are unchanged), **W6 0.35–0.5** (was 0.4–0.55: no legacy material to index), W7b 0.2–0.3, W8 0.15–0.25, verification 0.5–0.75; **about 2.0–3.0 units remain in F2**. Louis's time loses the rehearsal (about 30 minutes). In F3, mapping Mep's inbox and kitchen notes into captures lapses (a small reduction, inside F3's range). D120's trial notebook is no longer created from a Mep backup; the professional trial starts from a native notebook, which removes the real-data migration exercise from the release path but not the native backup and restore verification above. **Effect on the Notebook release**: a reduction of about 0.1–0.2 units, inside the ±50 % range; the figure stays **about 12–15 units in all** (F9_AUTHORITY_TRANSFER §6 gave 12.25–15.5), and the release's elapsed estimate is unchanged.
+
+### 11.4 F9
+
+The F9 model is unchanged. Whole-notebook replacements are now **restore** and **put-back** only: the "replacing Mep import" in C4 no longer exists. Put-back has no caller in the app after the import's removal; it is kept as recovery identity renewal (D168) for putting a recovery copy back, and stays covered by the core's kill tests and a data test. C4, C5 and C6 stand (C6's example of Mep's `place` is historical; the kitchen remains a device preference). F9's estimate (1.75–2.5 + 0.5) is unchanged.

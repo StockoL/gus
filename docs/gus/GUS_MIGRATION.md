@@ -3,6 +3,8 @@
 **Status**: approved, 1 Dec 2026, as amended by the architectural approval directive (Part IV). Decisions: D117 (migration), D118 (backup and portability), D120 (professional trial and authoritative notebook).
 **Authorised now**: documentation only.
 
+> **Historical since D168 (14 Dec 2026).** Mep compatibility is retired: Gus no longer imports Mep, and the import described here has been removed from the code (`reports/H-CONSOLIDATION.md`). This contract is kept as written, as the record of what was required and built until then (the final implementation is tagged `gus-mep-migration-final`). Its general parts still apply through other documents: backup and restore (`GUS_BACKUP_FORMAT.md`), recovery copies, restriction and provenance (`GUS_ARCHITECTURE.md`). The professional trial (§13) starts from a native notebook, not a Mep backup.
+
 Part of `docs/gus/`.
 
 ## 1. Principles

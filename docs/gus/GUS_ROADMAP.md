@@ -5,6 +5,8 @@
 
 Part of `docs/gus/`.
 
+> **Gus primary; Mep compatibility retired (D168, 14 Dec 2026).** Mep is Gus's predecessor. Wherever this roadmap asks for a Mep import, migration accounting, a legacy area, a real Mep backup rehearsal or a trial notebook made from a Mep backup, that requirement is **retired**; the text is kept as written. The Notebook release's "Migration" row lapses; native backup, verification and restore stay required before adoption. Mep's deployment and `main` stay untouched until a reviewed transition (`reports/H-CONSOLIDATION.md` §9).
+
 > **Releases (D148–D156, 10 Dec 2026)**: Gus is adopted in permanent stages on one architecture and one authoritative notebook: the **Notebook release** (first permanent professional adoption), then **FPU** (the first complete professional working environment), then the **complete agreed scope** (§2.1). The route to FPU is §5a. Detail and rationale: `FPU_RECONCILIATION.md` (revision 2).
 >
 > **Technology (D157–D159, 11 Dec 2026)**: **Tauri is selected** and C2.1 is closed (`c2.1/SELECTION.md`). Physical Android testing is deferred, not waived: it no longer blocks implementation, and stays mandatory before Android adoption and professional service use (D158). The next step is **F1**, planned in `F1_PLAN.md` and waiting for review and authorisation.

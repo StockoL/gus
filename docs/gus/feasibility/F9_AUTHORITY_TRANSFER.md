@@ -1,5 +1,7 @@
 # F9 feasibility: checked transfer of editing authority
 
+> *D168 (14 Dec 2026): the Mep import is removed. References below to `importMepBackup.ts` and to a replacing Mep import describe the code when this note was written; whole-notebook replacements are now restore and put-back. The constraints and estimate stand (`F2_PLAN.md` §11.4).*
+
 *F2 W0.4 (F2-21). 12 December 2026, at `4815afd`.* A note, not a design, and not authorisation to implement F9. It answers one question: do the foundations built in S0 to F2 support the authority-transfer model agreed in `FPU_RECONCILIATION.md` §5.1 (D151), and what must F2 accommodate so that F9 isn't made harder? Everything here was read from the code, with file references, and checked by running the tests named.
 
 ## 1. Answer
