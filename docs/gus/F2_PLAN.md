@@ -1,6 +1,6 @@
 # F2 plan: Library and migration
 
-**Status, 14 Dec 2026**: W0, W1, W2 (native intake), W3, W4 and W7a are **done**; W5 is **built and awaiting review** (`reports/F2-W5.md`); the Mep work is **retired** (D168, D169); W6, W7b, W8 and the final verification are **outstanding and not yet authorised**. **§0 is the current guidance and overrides anything later in this plan.** Sections 1 to 10 are the plan as approved on 12 Dec 2026 (D165, D166); the parts that only served Mep are marked *Historical* where they appear and must not be followed. No remote push, production launch, real-data rehearsal or permanent adoption is authorised.
+**Status, 14 Dec 2026**: W0, W1, W2 (native intake), W3, W4 and W7a are **done**; W5 is **accepted** (`reports/F2-W5.md`, with the review clarifications in its §9); W6 is **authorised and in progress**; the Mep work is **retired** (D168, D169); W7b, W8 and the final verification are **outstanding and not yet authorised**. **§0 is the current guidance and overrides anything later in this plan.** Sections 1 to 10 are the plan as approved on 12 Dec 2026 (D165, D166); the parts that only served Mep are marked *Historical* where they appear and must not be followed. No remote push, production launch, real-data rehearsal or permanent adoption is authorised.
 
 Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migration with the legacy area; menus; search*, for the **Notebook release** (D150). It follows F1 (accepted, D165) and precedes F3 (capture) and F9 (checked transfer).
 
@@ -23,7 +23,7 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 
 Read this section first. Where it differs from §1 to §11, it wins. **H (consolidation) is accepted with recorded qualifications (D171).** Requirements written for Mep or for importing Mep are history, not instructions (§0.2).
 
-**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5 is built and awaiting review; W6 needs its own authorisation.**
+**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5 is accepted; W6 is authorised and in progress. W7b follows and needs its own authorisation.**
 
 ### 0.1 Work
 
@@ -41,8 +41,8 @@ Read this section first. Where it differs from §1 to §11, it wins. **H (consol
 | H consolidation | **Accepted** (D171) | `reports/H-CONSOLIDATION.md`, `H-DISPOSITION.md`, `H-CLOSURE.md` |
 | v7 resolution exceptions | **Accepted as they are** (D171) | A previously undecided preparation may now resolve; a personal formulation may not resolve with no kitchen. No extra choice state, kitchen, suggestion interface or invented decision |
 | Recovery copies: Put back… | **Outstanding, before adoption**, not authorised yet | Settings → Recovery copies → Put back… → confirmation (D171; `reports/H-CLOSURE.md` §6) |
-| W5 Library completeness, menus | **Built, awaiting review** (14 Dec) | §3 W5, read with §0.2; `reports/F2-W5.md` |
-| W6 Search | **Outstanding**, not authorised | §3 W6, read with §0.2 and §0.3 |
+| W5 Library completeness, menus | **Accepted** (14 Dec) | §3 W5, read with §0.2; `reports/F2-W5.md` (§9: review clarifications) |
+| W6 Search | **Authorised, in progress** (14 Dec) | §3 W6, read with §0.2 and §0.3 |
 | W7b Refinement and verification | **Outstanding**, not authorised | §3 W7b |
 | W8 Desktop input and accessibility | **Outstanding**, not authorised | §3 W8 |
 | Final verification and report | **Outstanding** | §3, end |
@@ -232,6 +232,16 @@ The record kinds the Notebook release names, editable, on the W7a foundations, w
 ### W7b. Refinement and verification of the completed compositions
 
 After W6: the finished Library, editor, search and shell checked against W7a's principles and refined; the Library at intermediate desktop widths; the editor's margin at the default window; narrow screens and enlarged text; the verification of F2-13 and F2-14.
+
+**Recorded for W7b from the W5 visual review (14 Dec 2026).** These are findings to work from when W7b is authorised; they don't authorise it.
+- **Collection priority**: the drafts section and the controls take too much of the collection pane.
+- **Reading and authoring**: on the dish reading view, Change and Add a line dominate.
+- **Compact layouts**: at 320 px, unspecified quantities sit on lines of their own, and the first content starts too far down.
+- **Scroll regions**: the outer, collection and detail scrollbars all show at once. Resolve the nesting; don't just hide the scrollbars.
+- **Language**: review "Drafts not adopted", "in force", the archive consequences, the wording of deletion refusals and "Add a line", keeping the distinctions they carry. Also the preparation summary line "In force in X: …", which doesn't say the formulation is archived (`reports/F2-W5.md` §9).
+- **Dialogue actions**: a deletion refusal should lead with its alternative (archive), not show a disabled Delete as its main control.
+- **Consistency**: hyperlink styling on menus.
+- **Screenshots**: take them only once the interface has settled (some W5 screenshots were blurred or faded mid-transition).
 
 ### W8. Desktop input and accessibility (F1_PLAN §8; D159)
 
