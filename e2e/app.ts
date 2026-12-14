@@ -22,6 +22,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, test as base, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { refuseKeptData } from './keptData';
+import { RUN_DIR } from './runDir';
+
+/** The journey running now, as a short file name ("app" outside a journey). */
+function journeyName(): string {
+  try {
+    const info = base.info();
+    return `${info.project.name}-${info.title}`.replace(/[^A-Za-z0-9-]+/g, '-').slice(0, 80);
+  } catch {
+    return 'app';
+  }
+}
 
 export { expect } from '@playwright/test';
 export type { BrowserContext, Locator, Page } from '@playwright/test';
@@ -55,9 +66,9 @@ async function launch(ownFolder = false, existing?: string): Promise<Running> {
   if (ownFolder) refuseKeptData();
   const data = existing ?? mkdtempSync(join(tmpdir(), 'gus-e2e-'));
   const port = nextPort++;
-  // What the app writes (a panic, say) goes to a log beside the test results.
-  mkdirSync('test-results', { recursive: true });
-  const log = openSync(join('test-results', `app-${port}.log`), 'w');
+  // What the app writes (a panic, say) goes to a log in this run's folder, named for the journey.
+  mkdirSync(join(RUN_DIR, 'app-logs'), { recursive: true });
+  const log = openSync(join(RUN_DIR, 'app-logs', `app-${port}-${journeyName()}.log`), 'w');
   const child = spawn(APP, [], {
     stdio: ['ignore', log, log],
     // Never a console window on the screen (Windows would show one per launch).

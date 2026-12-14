@@ -6,10 +6,18 @@
  *
  * Build the app first: `npm run app:build:test`. Windows only.
  */
+import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
+import { RUN_DIR } from './e2e/runDir';
+
+// A V8 fatal error (out of memory, say) leaves a diagnostic report in the run's folder
+// before the worker ends. It doesn't catch a native fail-fast (0xC0000409 without a message).
+process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, '--report-on-fatalerror', `--report-directory=${join(RUN_DIR, 'node-reports')}`].filter(Boolean).join(' ');
 
 export default defineConfig({
   testDir: './e2e',
+  // Traces and attachments of this run only (e2e/runDir.ts): never cleared by a later run.
+  outputDir: join(RUN_DIR, 'results'),
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,

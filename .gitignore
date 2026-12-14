@@ -27,6 +27,7 @@ mep-export-*.zip
 
 # Playwright output
 test-results/
+e2e-runs/
 playwright-report/
 
 # Recorded builds (scripts/build.mjs)
