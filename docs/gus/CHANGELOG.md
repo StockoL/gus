@@ -387,3 +387,12 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Latency** at 5,000 preparations: keystroke to rendered results in the app p95 124 ms (max 156); storage and TypeScript alone p95 77 ms while typing. Writes cost about 1–2 ms more.
 - **Journeys**: `e2e/w6-search.spec.ts`; the latency measurement on request (`GUS_W6_LARGE`). Report: `reports/F2-W6.md`.
 - **After review** (accepted 14 Dec): FTS5 recorded (D172); types and tags searched (schema 10), ranked below names and above contents; between equal name matches the fuller one leads, before the kitchen. In the app at 5,000: p95 119 ms.
+
+## F2 W7b: composition refinement (14 December 2026)
+
+- **Search uses the room**: with nothing chosen the results take the composition alone (up to 71 rem, in columns of at least 22 rem); a chosen result brings its record beside them where both fit, the result kept in view. One search; only the composition changes, keeping what's in view, focus and caret as a resize does.
+- **Side by side, only the regions scroll**: the screen becomes a frame the height of the main area (marked by the composition, sized from the room there is); no outer scroll bar around the regions'.
+- **The collection leads**: search with "New …" beside it, the list switch on fewer rows, drafts in progress folded into one remembered row, "Show archived" at the list's end. On a 320 px phone the first record starts at 482 px (533 before).
+- **Reading first, editing close by**: a dish's lines, a menu's dishes, an ingredient's products and a preparation's formulations show their change controls after the section's own "Edit" (one more tap to change; none to read).
+- **Compact and wording**: the phone record header drops the repeated title; no column of dashes for lines without amounts; large-text overflows wrap. "Draft in progress", "not adopted yet", an archived formulation in force says "(archived)", archive consequences listed, a refused deletion leads with "Archive instead…", "Add to the dish…".
+- **Verification**: the W7b journey (seven widths, 200 %, dark, the kitchen fixture with sixteen drafts) and an internal-overflow check in it and the composition sweep. Final build 3b00857: 163 passed, 1 worker termination, no assertion failures; latency p95 125 ms. Report: `reports/F2-W7B.md`.
