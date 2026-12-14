@@ -1,6 +1,6 @@
 # F2 plan: Library and migration
 
-**Status, 14 Dec 2026**: W0, W1, W2 (native intake), W3, W4 and W7a are **done**; W5 is **accepted** (`reports/F2-W5.md`, with the review clarifications in its §9); W6 is **accepted** (`reports/F2-W6.md`, refinements in its §8; D172); W7b is **complete and submitted for review** (`reports/F2-W7B.md`); the Mep work is **retired** (D168, D169); W8 and the final verification are **outstanding**, and W8 is not yet authorised. **§0 is the current guidance and overrides anything later in this plan.** Sections 1 to 10 are the plan as approved on 12 Dec 2026 (D165, D166); the parts that only served Mep are marked *Historical* where they appear and must not be followed. No remote push, production launch, real-data rehearsal or permanent adoption is authorised.
+**Status, 14 Dec 2026**: W0, W1, W2 (native intake), W3, W4 and W7a are **done**; W5 is **accepted** (`reports/F2-W5.md`, with the review clarifications in its §9); W6 is **accepted** (`reports/F2-W6.md`, refinements in its §8; D172); W7b is **reviewed and completed** (`reports/F2-W7B.md`, completion items in its §8); W8 is **complete for its automated part and submitted for review** (`reports/F2-W8.md`), its foreground session (F2-Q8, DEVICE_CHECKS §15) prepared and awaiting Louis's agreement; the Mep work is **retired** (D168, D169); the final verification is **outstanding**. **§0 is the current guidance and overrides anything later in this plan.** Sections 1 to 10 are the plan as approved on 12 Dec 2026 (D165, D166); the parts that only served Mep are marked *Historical* where they appear and must not be followed. No remote push, production launch, real-data rehearsal or permanent adoption is authorised.
 
 Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migration with the legacy area; menus; search*, for the **Notebook release** (D150). It follows F1 (accepted, D165) and precedes F3 (capture) and F9 (checked transfer).
 
@@ -23,7 +23,7 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 
 Read this section first. Where it differs from §1 to §11, it wins. **H (consolidation) is accepted with recorded qualifications (D171).** Requirements written for Mep or for importing Mep are history, not instructions (§0.2).
 
-**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5 and W6 are accepted; W7b is complete, for review. W8 needs its own authorisation.**
+**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5 and W6 are accepted; W7b is completed after review; W8 is automated and for review, its foreground session awaiting agreement.**
 
 ### 0.1 Work
 
@@ -43,8 +43,8 @@ Read this section first. Where it differs from §1 to §11, it wins. **H (consol
 | Recovery copies: Put back… | **Outstanding, before adoption**, not authorised yet | Settings → Recovery copies → Put back… → confirmation (D171; `reports/H-CLOSURE.md` §6) |
 | W5 Library completeness, menus | **Accepted** (14 Dec) | §3 W5, read with §0.2; `reports/F2-W5.md` (§9: review clarifications) |
 | W6 Search | **Accepted** (14 Dec; D172) | §3 W6, read with §0.2 and §0.3; `reports/F2-W6.md` (§8: refinements) |
-| W7b Refinement and verification | **Complete, for review** (14 Dec) | §3 W7b, with the W7b directive's composition principles; `reports/F2-W7B.md` |
-| W8 Desktop input and accessibility | **Outstanding**, not authorised | §3 W8 |
+| W7b Refinement and verification | **Completed after review** (14 Dec) | §3 W7b, with the W7b directive's composition principles; `reports/F2-W7B.md` |
+| W8 Desktop input and accessibility | **Automated part complete, for review** (14 Dec); foreground session prepared, not run | §3 W8; `reports/F2-W8.md`; DEVICE_CHECKS §15 |
 | Final verification and report | **Outstanding** | §3, end |
 | Real-backup rehearsal (F2-Q7) | **Cancelled** | Never authorised or run |
 

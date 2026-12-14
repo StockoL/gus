@@ -162,3 +162,27 @@ Kept in `docs/gus/w7b-review/` (JPEG). "Before" is the pre-W7b build (W5/W6 evid
 - **Crash-dump configuration.** The authorised LocalDumps configuration is retained for the continuing exercise, with dumps in `F:\gus-06b\evidence\crash-dumps`, outside Git; `F:\gus-06b\evidence\wer-config\disable-localdumps.ps1` restores it when the exercise concludes. No machine-wide WER change was made. No extended diagnostic investigation was started.
 - **Tests stayed hidden.** All automated runs used hidden, off-screen windows, one at a time; nothing interrupted the desktop.
 - **Nothing beyond W7b.** No W8 work, no new culinary features, no push, release or adoption.
+
+## 8. Completion after review (14 Dec 2026)
+
+The review accepted the build, the performance and the 60 measurements, and asked for three completion items. They're in `eacf682`, `4eba235` and `6c81dd5`, verified on the recorded build `1aa90ac` (which also holds W8).
+
+**Browsing with nothing chosen** (decision 1 in §6, as directed). The list now takes the composition alone when nothing is chosen, browsing as well as searching: up to 71 rem, in columns of at least 22 rem, read across each row and then down. Choosing a record brings it beside the list where both fit, with the chosen row in view; narrower, the record shows alone and "Back to library" returns to the list as it was. It's the same component and the same composition rules at every size (`bounds.ts → LIBRARY_COLLECTION`, `LibraryScreen.tsx`, `library.css`); GUS_DESIGN §7 says so. Choosing from the list alone is now a change of composition, with the usual 400 ms settling; two resize journeys that scrolled programmatically inside that moment now wait it out, as the unfolding journey already did.
+
+Focused journeys (`e2e/w7b-compositions.spec.ts`, "browsing with the room, and editing that lasts"):
+- at 1,400 px the list is alone, in more than one column, with no overflow;
+- choosing the list's last row brings the record beside the list, with that row in view;
+- back keeps the list where it was, and so does "Back to library" at 1,000 px;
+- a dish's section Edit allows consecutive changes without Edit again;
+- the editing state and the focused control survive 1,400 → 1,000 → 1,400 → 1,000 px, through which the composition folds and unfolds.
+
+**Section editing and the list switch** were already as the review asked (section-local Edit at all sizes, consecutive changes, five direct buttons with three rows at 320 px); the journey above confirms the first two.
+
+**The W6 refinements** are confirmed: types and tags are searched (unit tests from `c044525`); a new journey tags a preparation in the interface and finds it with "Tag:" and the matched word as the reason; fuller name matches precede the kitchen (W6 journey); latency p95 127 ms on `1aa90ac`.
+
+**Archived but still in use.** The summary read "In force in Example Kitchen (archived)" and the badge "In force in Example Kitchen · archived". Both now say "archived, still in use", so they can't be read as retired. This is wording only: nothing in the domain changed. One limitation remains: a search result for an archived formulation says "archived" without its continuing use, because the search index doesn't know what's in force. The page it opens says so. Adding it to the index would be a change to search, so it wasn't made.
+
+**Verification on `1aa90ac`.** Full suite: **183 passed, 165 skipped (including the install and isolation journeys, refused by design while the retained installation exists), 0 failed, no worker terminations in that run**. Latency: p50 61 ms, **p95 127 ms**, max 152 ms (`e2e-runs/w8-latency/w6-latency.json`).
+
+**Intermittent failures, unchanged.** A worker termination (0xC0000409) recurred in a targeted run before the final one: `e2e-runs/w8-affected`, paste-responsiveness on phone-390. It passed on rerun, and the log is kept with the run. No crash dump was written. W7b's final suite in §3 had one termination too, so it wasn't an entirely clean run. Neither the terminations nor the resume failure is fixed or explained; a clean final run doesn't change that.
+
