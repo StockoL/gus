@@ -2,7 +2,7 @@
   "name": "gus",
   "private": true,
   "version": "0.1.5",
-  "description": "Gus: a chef's notebook (the reconstruction of Mep; docs/gus)",
+  "description": "Gus: a local-first culinary notebook and working environment for cooks and chefs",
   "type": "module",
   "scripts": {
     "dev": "vite",

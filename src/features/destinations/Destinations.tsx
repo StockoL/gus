@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The four destinations before their content exists (S0). Each says what it
  * will hold, plainly, so a test build is never mistaken for a broken one.
  * Specialised culinary components start inside their feature, in the slice
@@ -45,7 +45,7 @@ export function KitchenScreen() {
     <Placeholder
       title="Kitchen"
       holds="Kitchen will hold your section and pars, opening and closing, menus, production and labels, orders, costing and waste."
-      arrives="It arrives after Today, with everything Mep's section admin does."
+      arrives="It arrives after Today."
     />
   );
 }
