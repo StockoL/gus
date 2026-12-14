@@ -21,7 +21,9 @@ export interface RegionBounds {
   /** Width needed before it shares the space with another region. */
   comfortable: number;
   /** Width past which more space doesn't help. Beside another region, space beyond the
-   *  comfortable widths is shared in proportion to the maximums, so both reach theirs together. */
+   *  comfortable widths is shared in proportion to the room each has left (max - comfortable),
+   *  so both reach their maximum together. A region that scrolls on its own gives its scroll
+   *  bar's width (15 px on Windows, none on phones and tablets) from what's inside it. */
   max: number;
   /** Width past which it doesn't grow when it's the only region shown (when it differs from `max`). */
   alone?: number;

@@ -351,10 +351,10 @@
 
 /* Ingredients and method side by side where the record holds both at their minimum
    (bounds.ts, RECIPE: ingredients 15 rem + gap 1.75 rem + method 24 rem = 40.75 rem of
-   the record's own width), so larger text stacks them sooner (GUS_DESIGN §7). Past the
-   minimums the method takes most of the extra space (18 : 45, the two maximums), so its
-   lines lengthen towards a comfortable measure while the ingredients stay close to
-   their quantities. */
+   the record's own width), so larger text stacks them sooner (GUS_DESIGN §7). The columns
+   share the width 18 : 45 (their maximums) above those minimums, so the ingredients stay at
+   15 rem until the method has about 37 rem; the method's lines lengthen towards a
+   comfortable measure first, and the ingredients stay close to their quantities. */
 @container record (min-width: 40.75rem) {
   .recipe__body {
     grid-template-columns: minmax(15rem, 18fr) minmax(24rem, 45fr);

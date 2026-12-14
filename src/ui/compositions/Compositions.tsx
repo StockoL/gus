@@ -16,7 +16,7 @@
  * space between them. Regions sit side by side only when the composition's own width
  * gives both their comfortable widths; otherwise it shows one region at a time, as on
  * a narrow screen, even on a wide one. Beyond that, the extra space is shared by the
- * stated proportion until both reach their maximum, and past that it becomes margin.
+ * room each still has to grow, so both reach their maximum together; past that it is margin.
  * Measured on the composition, in rem, so larger text folds sooner. Never decided by
  * the screen's size or the device.
  *
@@ -229,19 +229,12 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
 
   const useTabs = !wide && layout !== 'collection-detail';
   const backTo = layout === 'collection-detail' && !wide && shownId !== regions[0].id ? regions[0] : null;
-  // Beside each other: comfortable widths first, then space in proportion to the maximums, which both reach together.
-  const style = {
-    '--regions-columns': bounds.map((b) => `minmax(${b.comfortable}rem, ${b.max}fr)`).join(' '),
-    '--regions-max': `${bounds[0].max + REGION_GAP + bounds[1].max}rem`,
-  };
-
   return (
     <div
       class="regions"
       ref={container}
       data-layout={layout}
       data-wide={wide ? 'true' : 'false'}
-      style={style}
       // Choosing a record in a held list shows it, as on a narrow screen.
       onClickCapture={(event) => {
         if (held && (event.target as Element).closest?.(`[data-region="${held}"] a[href]`)) setHeld(null);
@@ -270,7 +263,9 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       )}
       {regions.map((region, index) => {
         const hidden = !wide && region.id !== shownId;
-        const alone = bounds[index]!.alone ?? bounds[index]!.max;
+        const b = bounds[index]!;
+        // Beside each other: from the comfortable width, growing by the room left to the maximum (regions.css).
+        const style = { '--region-basis': `${b.comfortable}rem`, '--region-grow': String(b.max - b.comfortable), '--region-max': `${b.max}rem`, '--region-alone': `${b.alone ?? b.max}rem` };
         return (
           <section
             key={region.id}
@@ -281,7 +276,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
             role={useTabs ? 'tabpanel' : undefined}
             aria-labelledby={useTabs ? `${name}-tab-${region.id}` : undefined}
             aria-label={useTabs ? undefined : region.label}
-            style={{ '--region-alone': `${alone}rem` }}
+            style={style}
             // Side by side each region scrolls on its own, so it must be reachable from the keyboard.
             tabIndex={wide ? 0 : undefined}
           >

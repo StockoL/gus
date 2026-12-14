@@ -52,12 +52,17 @@
   margin-inline-start: calc(-1 * var(--space-2xs));
 }
 
-/* Side by side: each region from its comfortable width, then the extra space in proportion
-   to their maximums, which both reach together; past that, the space is left as margin. */
+/* Side by side: each region starts at its comfortable width; the space beyond that is shared
+   in proportion to the room each still has to grow (maximum - comfortable), so both reach
+   their maximum together; past that, the space is left as margin at the end. */
 .regions[data-wide='true'] {
-  grid-template-columns: var(--regions-columns);
-  max-inline-size: var(--regions-max);
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
+}
+
+.regions[data-wide='true'] > .regions__region {
+  flex: var(--region-grow) 1 var(--region-basis);
+  max-inline-size: var(--region-max);
 }
 
 /* Side by side, regions scroll on their own, so one stays put while the other moves. */

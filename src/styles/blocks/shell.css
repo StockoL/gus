@@ -7,7 +7,8 @@
    - from 92em (1472 px): a sidebar with full labels, as wide as its labels need. It
      appears only where the main area beside it still gives the Library list and record
      their comfortable widths side by side (bounds.ts: 18 + 1.75 + 51.25 = 71 rem, plus
-     the main area's padding, 4.5 rem, plus the sidebar, about 10.4 rem, at 17 px a rem),
+     the main area's padding and scroll bar, about 5.4 rem, plus the sidebar, 9.4 rem as
+     measured, at 17 px a rem: 1461 px),
      so widening the window never takes a composition apart.
    The shell is the height of the screen and only <main> scrolls, so the navigation never
    covers content or a focused control (WCAG 2.4.11), at any scroll position.
@@ -109,6 +110,10 @@
   grid-area: main;
   /* Screens answer to the room the main area gives them (container queries), not the window's size. */
   container: main / inline-size;
+  /* The containing block for anything positioned inside a screen (visually hidden labels among
+     them), so it scrolls with the screen instead of lengthening the whole page: a long record
+     otherwise gave the page its own scroll bar beside <main>'s (found by the W7a sweep). */
+  position: relative;
   /* The scroll bar's room is kept whether or not the page scrolls, so a composition that
      changes how it scrolls (one scroller or one per region) doesn't change its own width. */
   scrollbar-gutter: stable;
