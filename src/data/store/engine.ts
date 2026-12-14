@@ -107,6 +107,8 @@ export interface Engine {
   commit(name: string, commit: Commit): Promise<CommitResult>;
   /** `page`, each row cut to the named top-level fields (F2-6): ids and links, not whole rows. */
   pageFields(name: string, table: string, fields: readonly string[], after: string | null, limit: number): Promise<Rows>;
+  /** The rows whose stored JSON text contains `needle` (a superset: confirm each), at most `limit`, in key order (W5). */
+  rowsContaining(name: string, table: string, needle: string, limit: number): Promise<Rows>;
   /** Every record's change metadata in `table`, checked in the core (integrity.ts's rules); only problems come back (F2-6). */
   checkRecords(name: string, table: string): Promise<{ id: string; problem: string }[]>;
   /** A checked copy of the notebook before an upgrade; its file name. */

@@ -259,3 +259,21 @@ fn a_streamed_check_finds_damaged_and_missing_files() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(s.check_blob(&b.hash).unwrap(), None);
 }
+
+#[test]
+fn rows_containing_finds_rows_by_their_stored_text_in_key_order() {
+    let mut s = Store::new(temp()).unwrap();
+    s.open("gus-t", decl(1)).unwrap();
+    s.commit("gus-t", commit(vec![
+        put("settings", record("a", json!({ "lines": [{ "ingredientId": "ing-1" }] }))),
+        put("settings", record("b", json!({ "lines": [{ "ingredientId": "ing-10" }] }))),
+        put("settings", record("c", json!({ "note": "ing-1" }))),
+    ])).unwrap();
+    let keys = |r: Rows| r.rows.into_iter().map(|x| x.key).collect::<Vec<_>>();
+    // The quoted id: "ing-1" doesn't match "ing-10".
+    assert_eq!(keys(s.rows_containing("gus-t", "settings", "\"ing-1\"", 100).unwrap()), ["a", "c"]);
+    assert_eq!(keys(s.rows_containing("gus-t", "settings", "\"ing-1\"", 1).unwrap()), ["a"], "at most the limit");
+    assert!(s.rows_containing("gus-t", "settings", "\"nothing\"", 100).unwrap().rows.is_empty());
+    assert!(s.rows_containing("gus-t", "settings", "", 100).is_err(), "something to look for");
+    assert!(s.rows_containing("gus-t", "nope", "x", 100).is_err(), "only declared tables");
+}

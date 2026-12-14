@@ -55,6 +55,32 @@ async function scan<T>(db: GusDatabase, table: string, fields: readonly string[]
   }
 }
 
+const MATCHES = 1000;
+
+/**
+ * Live rows that name `id`, found in the storage core by the quoted id in
+ * their stored text (W5 collection scalability: a check no longer sends every
+ * revision and draft across), each confirmed by `confirm`; watched in a
+ * transaction. Should the core return as many as it will in one read, the
+ * table is read field by field instead, so nothing is missed. Returns how many
+ * confirmed (stopping at the first when `first`).
+ */
+async function naming<T>(db: GusDatabase, table: string, id: string, fields: readonly string[], confirm: (row: T) => boolean, first = true): Promise<number> {
+  await db.table(table).watch();
+  const { rows } = await engine().rowsContaining(db.name, table, JSON.stringify(id), MATCHES);
+  if (rows.length < MATCHES) {
+    let n = 0;
+    for (const r of rows) {
+      const row = r.json as T & { deletedAt?: string | null };
+      if (!row.deletedAt && confirm(row) && (++n, first)) return n;
+    }
+    return n;
+  }
+  let n = 0;
+  await scan<T>(db, table, fields, (row) => (confirm(row) && (++n, first)) || undefined);
+  return n;
+}
+
 type Wanted = { ingredientId?: string; productId?: string; preparationId?: string; formulationIds?: ReadonlySet<string> };
 
 function names(content: FormulationContent, wanted: Wanted): boolean {
@@ -67,13 +93,14 @@ function names(content: FormulationContent, wanted: Wanted): boolean {
   );
 }
 
-/** Does any revision, draft or kept alternative name it? */
+/** Does any revision, draft or kept alternative name it? Looked for by each id it could be named by. */
 async function namedInContent(db: GusDatabase, wanted: Wanted): Promise<boolean> {
-  let found = false;
-  await scan<{ content: FormulationContent }>(db, 'formulationRevisions', ['content'], (r) => (found = names(r.content, wanted)));
-  if (found) return true;
-  await scan<Pick<FormulationDraft, 'content' | 'alternatives'>>(db, 'formulationDrafts', ['content', 'alternatives'], (d) => (found = names(d.content, wanted) || (d.alternatives ?? []).some((a) => names(a.content, wanted))));
-  return found;
+  const ids = [wanted.ingredientId, wanted.productId, wanted.preparationId, ...(wanted.formulationIds ?? [])].filter((x): x is string => Boolean(x));
+  for (const id of ids) {
+    if (await naming<{ content: FormulationContent }>(db, 'formulationRevisions', id, ['content'], (r) => names(r.content, wanted))) return true;
+    if (await naming<Pick<FormulationDraft, 'content' | 'alternatives'>>(db, 'formulationDrafts', id, ['content', 'alternatives'], (d) => names(d.content, wanted) || (d.alternatives ?? []).some((a) => names(a.content, wanted)))) return true;
+  }
+  return false;
 }
 
 function isBlank(content: FormulationContent): boolean {
@@ -115,15 +142,12 @@ export async function deletionBlockers(db: GusDatabase, kind: DeletableKind, id:
     case 'products': {
       const p = (await db.products.get(id))!;
       if (p.labelPhotoId) out.push('It has a label photo.');
-      let onDish = false;
-      await scan<{ target: { kind: string; productId?: string | null } }>(db, 'dishLines', ['target'], (l) => (onDish = l.target.kind === 'ingredient' && l.target.productId === id));
-      if (onDish) out.push('A dish line names it.');
+      if (await naming<{ target: { kind: string; productId?: string | null } }>(db, 'dishLines', id, ['target'], (l) => l.target.kind === 'ingredient' && l.target.productId === id)) out.push('A dish line names it.');
       if (await namedInContent(db, { productId: id })) out.push('A formulation, an earlier revision or a draft names it.');
       break;
     }
     case 'suppliers': {
-      let has = 0;
-      await scan<{ supplierId: string | null }>(db, 'products', ['supplierId'], (p) => void (p.supplierId === id && has++));
+      const has = await naming<{ supplierId: string | null }>(db, 'products', id, ['supplierId'], (p) => p.supplierId === id, false);
       if (has) out.push(`${has === 1 ? 'A product names' : `${has} products name`} it.`);
       break;
     }
@@ -151,14 +175,15 @@ export async function deletionBlockers(db: GusDatabase, kind: DeletableKind, id:
       if (kind === 'preparations' ? uses.length > 0 : uses.some((u) => u.pinnedFormulationId && ids.has(u.pinnedFormulationId))) out.push('Formulations or dishes use it.');
       else if (await namedInContent(db, kind === 'preparations' ? { preparationId, formulationIds: ids } : { formulationIds: ids })) out.push('An earlier revision or a draft names it.');
       let derived = false;
-      await scan<{ derivedFrom: { formulationId: string } | null }>(db, 'formulations', ['derivedFrom'], (f) => (derived = Boolean(f.derivedFrom && ids.has(f.derivedFrom.formulationId))));
-      if (derived) out.push('Another formulation was derived from it.');
       let chosen = false;
-      await scan<{ formulationId: string }>(db, 'formulationChoices', ['formulationId'], (c) => (chosen = ids.has(c.formulationId)));
+      for (const fid of ids) {
+        derived ||= (await naming<{ derivedFrom: { formulationId: string } | null }>(db, 'formulations', fid, ['derivedFrom'], (f) => Boolean(f.derivedFrom && ids.has(f.derivedFrom.formulationId)))) > 0;
+        chosen ||= (await naming<{ formulationId: string }>(db, 'formulationChoices', fid, ['formulationId'], (c) => ids.has(c.formulationId))) > 0;
+      }
+      if (derived) out.push('Another formulation was derived from it.');
       if (chosen) out.push('It is chosen as the one in force in a kitchen.');
       if (kind === 'preparations') {
-        let onDish = false;
-        await scan<{ target: { kind: string; preparationId?: string } }>(db, 'dishLines', ['target'], (l) => (onDish = l.target.kind === 'preparation' && l.target.preparationId === id));
+        const onDish = await naming<{ target: { kind: string; preparationId?: string } }>(db, 'dishLines', id, ['target'], (l) => l.target.kind === 'preparation' && l.target.preparationId === id);
         if (onDish && !out.includes('Formulations or dishes use it.')) out.push('A dish line names it.');
       }
       break;

@@ -145,6 +145,9 @@ export class CliEngine implements Engine {
   pageFields(name: string, table: string, fields: readonly string[], after: string | null, limit: number): Promise<Rows> {
     return this.call('pageFields', { name, table, fields, after, limit });
   }
+  rowsContaining(name: string, table: string, needle: string, limit: number): Promise<Rows> {
+    return this.call('rowsContaining', { name, table, needle, limit });
+  }
   checkRecords(name: string, table: string): Promise<{ id: string; problem: string }[]> {
     return this.call('checkRecords', { name, table });
   }

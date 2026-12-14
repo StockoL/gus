@@ -683,6 +683,27 @@ impl Store {
         Ok(rows)
     }
 
+    /// The rows whose stored JSON text contains `needle`, in key order, at most
+    /// `limit` (W5: what names a record, without sending every revision and
+    /// draft across; a quoted id is the usual needle). A superset: text that
+    /// merely contains the needle also matches, so the caller confirms each row.
+    pub fn rows_containing(&self, name: &str, table: &str, needle: &str, limit: u32) -> Result<Rows> {
+        let db = self.db(name)?;
+        Self::table(db, table)?;
+        if needle.is_empty() {
+            return Err(StoreError::new("bad-request", "rows_containing needs something to look for"));
+        }
+        let tx = db.conn.unchecked_transaction()?;
+        let rows = Self::rows(
+            &tx,
+            &format!("select k, rev, json from \"t_{table}\" where instr(json, ?1) > 0 order by k limit ?2"),
+            vec![SqlValue::Text(needle.to_string()), SqlValue::Integer(limit.clamp(1, 10_000) as i64)],
+        )?;
+        let rev = Self::table_rev(&tx, table)?;
+        tx.commit()?;
+        Ok(Rows { rows, rev })
+    }
+
     /// Every record's change metadata in one table, checked where it is stored
     /// (integrity.ts; F2-6): only the problems come back, never the rows. The
     /// rules are integrity's (a value counts as present as JavaScript counts

@@ -135,6 +135,10 @@ export class TauriEngine implements Engine {
   pageFields(name: string, table: string, fields: readonly string[], after: string | null, limit: number): Promise<Rows> {
     return this.send('pageFields', { name, table, fields, after, limit });
   }
+
+  rowsContaining(name: string, table: string, needle: string, limit: number): Promise<Rows> {
+    return this.send('rowsContaining', { name, table, needle, limit });
+  }
   checkRecords(name: string, table: string): Promise<{ id: string; problem: string }[]> {
     return this.send('checkRecords', { name, table });
   }
