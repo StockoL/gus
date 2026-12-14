@@ -169,10 +169,19 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   const settledWidth = useRef<number | null>(null);
   // Scrolling done here to keep the position isn't the chef's: it mustn't replace what they were
   // looking at (where the page can't scroll far enough, the intended place is kept for later).
-  const quietUntil = useRef(0);
-  const scrollBy = (scroller: HTMLElement, delta: number) => {
-    quietUntil.current = performance.now() + 150;
-    scroller.scrollTop += delta;
+  // Known by where it left each scroller, not by time: the chef may scroll a moment after a resize.
+  const ours = useRef(new Map<Element, { top: number; at: number }>());
+  const scrollTo = (scroller: HTMLElement, top: number) => {
+    scroller.scrollTop = top;
+    ours.current.set(scroller, { top: scroller.scrollTop, at: performance.now() });
+  };
+  const scrollBy = (scroller: HTMLElement, delta: number) => scrollTo(scroller, scroller.scrollTop + delta);
+  /** Whether a scroll event is one of ours: the scroller is where this composition left it, just now. */
+  const isOurs = (target: EventTarget | null) => {
+    const mark = target instanceof Element ? ours.current.get(target) : undefined;
+    if (!mark) return false;
+    ours.current.delete(target as Element);
+    return performance.now() - mark.at < 500 && Math.abs((target as Element).scrollTop - mark.top) < 1;
   };
   /** The top of the area a region scrolls in, on screen: the region itself side by side, else the main area. */
   const viewTop = (section: HTMLElement) => (wideNow.current ? section : scrollContainer()).getBoundingClientRect().top;
@@ -257,7 +266,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     const main = scrollContainer();
     let frame = 0;
     const onScroll = (event: Event) => {
-      if (event.type === 'scroll' && performance.now() < quietUntil.current) return;
+      if (event.type === 'scroll' && isOurs(event.target)) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(noteLooking);
     };
@@ -311,10 +320,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     kept.current = null;
     const root = container.current!;
     const main = scrollContainer();
-    if (wide && main.scrollTop !== 0) {
-      quietUntil.current = performance.now() + 150;
-      main.scrollTop = 0;
-    }
+    if (wide && main.scrollTop !== 0) scrollTo(main, 0);
     const regionsTop = root.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
     for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
       const id = section.dataset.region!;
@@ -332,8 +338,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
         const was = hiddenAnchors.current.get(id);
         hiddenAnchors.current.delete(id);
         if (!wide) continue;
-        quietUntil.current = performance.now() + 150;
-        section.scrollTop = was ? was.ownScroll : Math.max(0, (scrollPositions.current.get(id) ?? 0) - regionsTop);
+        scrollTo(section, was ? was.ownScroll : Math.max(0, (scrollPositions.current.get(id) ?? 0) - regionsTop));
         if (was?.el.isConnected) {
           scrollBy(section, was.el.getBoundingClientRect().top - viewTop(section) - was.y);
           looking.current.set(id, { el: was.el, y: was.y });
@@ -357,11 +362,16 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
         const top = Math.max(area.top, view.top);
         const bottom = Math.min(area.bottom, view.bottom);
         const box = focused.getBoundingClientRect();
-        if (box.top < top) scrollBy(section, box.top - top);
-        else if (box.bottom > bottom) scrollBy(section, Math.min(box.bottom - bottom, box.top - top));
+        const delta = box.top < top ? box.top - top : box.bottom > bottom ? Math.min(box.bottom - bottom, box.top - top) : 0;
+        if (delta !== 0) {
+          scrollBy(section, delta);
+          // Where the field now is becomes what's kept while the layout settles (keepLooking), so
+          // the reading position restored in step 2 can't push it back out of view.
+          looking.current.set(section.dataset.region!, { el: focused, y: focused.getBoundingClientRect().top - viewTop(section) });
+        }
       } else {
-        quietUntil.current = performance.now() + 150;
         focused.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        ours.current.set(main, { top: main.scrollTop, at: performance.now() });
       }
     }
   }, [wide]);
