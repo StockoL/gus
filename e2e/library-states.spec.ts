@@ -37,7 +37,7 @@ test.describe('which formulation is in force, and what can be done', () => {
 
     // A draft never displaces the adopted revision: the recipe reads as adopted.
     await openPreparation(page, 'Draft not adopted');
-    await expect(page.getByText('Draft not adopted.')).toBeVisible();
+    await expect(page.getByText('Draft in progress.')).toBeVisible();
     await expect(page.locator('.record__summary')).toContainText('In force in Example Kitchen');
     await expect(page.getByRole('list', { name: 'Ingredients' })).toContainText('20ml');
     await expect(page.getByRole('list', { name: 'Ingredients' })).not.toContainText('30ml');

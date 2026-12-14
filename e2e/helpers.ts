@@ -19,6 +19,30 @@ export async function expectNoHorizontalOverflow(page: Page, label: string): Pro
   expect(overflow, `horizontal overflow at ${label}`).toBeLessThanOrEqual(0);
 }
 
+/**
+ * Overflow inside the page (W7a obligation 1, W7b §9): content that runs past the region,
+ * record or dialog holding it, or a box that scrolls sideways inside itself, which the page's
+ * own width never shows. Run in the page: `page.evaluate(internalOverflow)`. Returns what
+ * overflows, by where; nothing when all is well. Hidden and screen-reader-only text are skipped.
+ */
+export function internalOverflow(): string[] {
+  const problems: string[] = [];
+  const frames = '.regions__region, .record, dialog[open], .composition-focused, #main';
+  const name = (el: Element) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? `.${el.className.trim().split(/\s+/)[0]}` : ''} "${(el.textContent ?? '').trim().slice(0, 30)}"`;
+  for (const el of document.querySelectorAll<HTMLElement>('#main *, dialog[open] *')) {
+    if (!el.offsetParent || el.closest('.visually-hidden, [hidden]')) continue;
+    const style = getComputedStyle(el);
+    if (style.position === 'fixed' || style.position === 'absolute') continue;
+    if (['auto', 'scroll'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1) problems.push(`scrolls sideways: ${name(el)} (${el.scrollWidth - el.clientWidth}px)`);
+    const frame = el.parentElement?.closest<HTMLElement>(frames);
+    if (!frame) continue;
+    const b = el.getBoundingClientRect();
+    const f = frame.getBoundingClientRect();
+    if (b.width > 0 && (b.right > f.right + 1 || b.left < f.left - 1)) problems.push(`past ${name(frame).split(' ')[0]}: ${name(el)} (${Math.round(Math.max(b.right - f.right, f.left - b.left))}px)`);
+  }
+  return [...new Set(problems)].slice(0, 20);
+}
+
 /** Text at 200 %: the root size doubles, as when the reader enlarges text. */
 export async function setTextSize(page: Page, percent: number): Promise<void> {
   await page.evaluate((p) => {
@@ -27,7 +51,7 @@ export async function setTextSize(page: Page, percent: number): Promise<void> {
 }
 
 /** The native notebook fixtures (tests/fixtures/notebooks): synthetic Gus backups made by Gus's own data layer. */
-export type NotebookFixture = 'library' | 'composition' | 'states';
+export type NotebookFixture = 'library' | 'composition' | 'states' | 'kitchen';
 export const fixturePath = (name: NotebookFixture): string => join(dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'fixtures', 'notebooks', `${name}.zip`);
 
 /**

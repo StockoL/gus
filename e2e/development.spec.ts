@@ -30,7 +30,7 @@ test.describe('formulation development (S2)', () => {
     await expect(page).toHaveURL(/\/library\/edit\//);
     await expect(page.getByRole('heading', { level: 1, name: 'Burnt onion oil' })).toBeVisible();
     // Creating starts its (empty) draft: nothing is adopted until the chef adopts.
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
 
     // Keyboard entry: type, Enter for the next line.
     await page.getByLabel('New ingredient').click();
@@ -41,7 +41,7 @@ test.describe('formulation development (S2)', () => {
     await page.keyboard.type('salt to taste');
     await page.getByLabel('Add a step').fill('Burn the onions in a dry pan until black, 20 min');
     await page.getByRole('button', { name: 'Add step', exact: true }).click();
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
 
     // The preview reads it as the recipe will; unknown names stay unlinked, never invented.
     await expect(page.getByRole('region', { name: 'How it reads' }).getByRole('list', { name: 'Ingredients' })).toContainText('500g');
@@ -55,12 +55,12 @@ test.describe('formulation development (S2)', () => {
     await page.reload();
     await expect(ingredientInputs(page)).toHaveCount(3);
     await expect(ingredientInputs(page).first()).toHaveValue(/onions/);
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
     await expectNoAxeViolations(page, 'editor, desk');
 
     // The recipe says the draft isn't adopted yet.
     await page.getByRole('link', { name: 'Back to the recipe' }).click();
-    await expect(page.getByText('Draft not adopted.')).toBeVisible();
+    await expect(page.getByText('Draft in progress.')).toBeVisible();
     await page.getByRole('link', { name: 'Continue editing' }).first().click();
 
     // First adoption: no correction-or-revision question, there's nothing before it.
@@ -71,7 +71,7 @@ test.describe('formulation development (S2)', () => {
     await expect(page.getByText('Adopted as revision 1.')).toBeVisible();
     await expect(status(page)).toHaveText('No changes yet');
     await page.getByRole('link', { name: 'Read the recipe' }).click();
-    await expect(page.getByText('Draft not adopted.')).toHaveCount(0);
+    await expect(page.getByText('Draft in progress.')).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Ingredients' })).toContainText('sunflower oil');
     await expect(page.getByRole('list', { name: 'Ingredients' })).toContainText('to taste');
   });
@@ -88,7 +88,7 @@ test.describe('formulation development (S2)', () => {
     const before = await first.inputValue();
     await first.fill(before.replace(/\d+/, (n) => String(Number(n) + 5)));
     await first.blur();
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
     await expectNoHorizontalOverflow(page, `editor ${info.project.name}`);
 
     // On a phone the preview is a tab away, and switching keeps the work.
@@ -120,7 +120,7 @@ test.describe('formulation development (S2)', () => {
     const amount = Number(/\d+/.exec(before)![0]);
     await first.fill(before.replace(/\d+/, String(amount * 2)));
     await first.blur();
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
 
     await page.getByRole('link', { name: 'Compare', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Compare' })).toBeVisible();
@@ -175,6 +175,6 @@ test.describe('formulation development (S2)', () => {
     // Escape closes the dialog and keeps the draft.
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Adopt this draft?' })).toHaveCount(0);
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
   });
 });

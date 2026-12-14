@@ -31,7 +31,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await page.keyboard.press('Tab');
     await expect(inputs(page)).toHaveCount(7);
     expect(await inputs(page).evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(BEURRE_BLANC.map((l) => l.trim()));
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
 
     // Read as intended, shown quietly beside each row.
     const butter = page.locator('.editor-line:not([data-ready])').nth(4);
@@ -68,7 +68,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await expect(inputs(page).nth(8)).toHaveValue('300g smoked pork belly, in one piece');
     // Every row shows its own line, in order: the ready row became the last line and shows it.
     expect(await inputs(page).evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(['1 carrot, peeled', ...LONG_RECIPE.map((l) => l.trim())]);
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
   });
 
   test('manual correction in Details, and the review links deliberately', async ({ page }, info) => {
@@ -119,7 +119,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await page.getByLabel('New ingredient').focus();
     await page.keyboard.type('100ml stock');
     await page.keyboard.press('Tab');
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
     const url = page.url();
 
     const other = await openAnotherWindow(context);
@@ -128,10 +128,10 @@ test.describe('writing a recipe (S2.1)', () => {
     // Both edit; the first to save keeps the draft; the other's work is kept beside it.
     await inputs(page).first().fill('150ml stock');
     await inputs(page).first().press('Tab');
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
     await inputs(other).first().fill('200ml stock');
     await inputs(other).first().press('Tab');
-    await expect(status(other)).toHaveText('Saved as this window’s version · not adopted');
+    await expect(status(other)).toHaveText('Saved as this window’s version · not adopted yet');
     await expect(page.getByText('This draft was also changed in another window.')).toBeVisible();
 
     // Adopting waits.
@@ -173,7 +173,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await other.reload();
     await inputs(other).first().fill('999ml stock');
     await inputs(other).first().press('Tab');
-    await expect(status(other)).not.toHaveText('Draft saved · not adopted');
+    await expect(status(other)).not.toHaveText('Draft saved · not adopted yet');
     await other.close();
   });
 
@@ -194,7 +194,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await page.getByLabel('New ingredient').focus();
     await page.keyboard.type('100ml stock');
     await page.keyboard.press('Tab');
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
     const other = await openAnotherWindow(context);
     await other.goto(page.url());
     await expect(inputs(other)).toHaveCount(1);
@@ -221,7 +221,7 @@ test.describe('writing a recipe (S2.1)', () => {
     await expect(inputs(other).first()).toBeFocused();
     await expect(status(other)).toHaveText('Saving…');
     await release();
-    await expect(status(other)).toHaveText('Draft saved · not adopted');
+    await expect(status(other)).toHaveText('Draft saved · not adopted yet');
     await page.reload();
     await expect(inputs(page).first()).toHaveValue('200ml stock');
     await other.close();
@@ -233,16 +233,16 @@ test.describe('writing a recipe (S2.1)', () => {
     await page.getByLabel('New ingredient').focus();
     await page.keyboard.type('100ml stock');
     await page.keyboard.press('Tab');
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
     const other = await openAnotherWindow(context);
     await other.goto(page.url());
     await expect(inputs(other)).toHaveCount(1);
     await inputs(page).first().fill('150ml stock');
     await inputs(page).first().press('Tab');
-    await expect(status(page)).toHaveText('Draft saved · not adopted');
+    await expect(status(page)).toHaveText('Draft saved · not adopted yet');
     await inputs(other).first().fill('200ml stock');
     await inputs(other).first().press('Tab');
-    await expect(status(other)).toHaveText('Saved as this window’s version · not adopted');
+    await expect(status(other)).toHaveText('Saved as this window’s version · not adopted yet');
     await other.close();
     await expect(page.getByRole('button', { name: 'Make it the draft' })).toBeVisible();
 

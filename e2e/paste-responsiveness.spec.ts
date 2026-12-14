@@ -72,7 +72,7 @@ async function stillResponds(page: Page, lines: string[]) {
   await expect(rows(page)).toHaveCount(lines.length + 1);
   await expect(page.getByLabel('New ingredient')).toBeFocused();
   expect(await shown(page)).toEqual([...lines, 'lemon juice, a squeeze']);
-  await expect(status(page)).toHaveText('Draft saved · not adopted');
+  await expect(status(page)).toHaveText('Draft saved · not adopted yet');
 }
 
 for (const size of [null, { width: 1100, height: 860 }] as const) {
@@ -91,7 +91,7 @@ for (const size of [null, { width: 1100, height: 860 }] as const) {
       // The row that had the focus is now the last line, and shows it.
       expect(await shown(page)).toEqual(SESSION);
       await expect(rows(page).nth(5)).toBeFocused();
-      await expect(status(page)).toHaveText('Draft saved · not adopted');
+      await expect(status(page)).toHaveText('Draft saved · not adopted yet');
       await expectSettled(page);
       // Leaving the row keeps what it shows.
       await page.keyboard.press('Tab');
@@ -111,7 +111,7 @@ for (const size of [null, { width: 1100, height: 860 }] as const) {
       await page.keyboard.press('Enter');
       await page.keyboard.type('1 tbsp double cream');
       await page.keyboard.press('Tab');
-      await expect(status(page)).toHaveText('Draft saved · not adopted');
+      await expect(status(page)).toHaveText('Draft saved · not adopted yet');
       // Select the first row's text and paste over it.
       const first = rows(page).first();
       await first.focus();
@@ -120,7 +120,7 @@ for (const size of [null, { width: 1100, height: 860 }] as const) {
       await paste(first, SESSION.slice(0, 3));
       expect(await shown(page)).toEqual([...SESSION.slice(0, 3), '1 tbsp double cream']);
       await expect(first).toBeFocused();
-      await expect(status(page)).toHaveText('Draft saved · not adopted');
+      await expect(status(page)).toHaveText('Draft saved · not adopted yet');
       await expectSettled(page);
       await stillResponds(page, [...SESSION.slice(0, 3), '1 tbsp double cream']);
     });
@@ -138,7 +138,7 @@ test('pasting with a second window open on the same draft: both windows settle',
   await watch(other);
   await paste(page.getByLabel('New ingredient'), SESSION);
   expect(await shown(page)).toEqual(SESSION);
-  await expect(status(page)).toHaveText('Draft saved · not adopted');
+  await expect(status(page)).toHaveText('Draft saved · not adopted yet');
   await expectSettled(page);
   await expectSettled(other);
   await stillResponds(page, SESSION);

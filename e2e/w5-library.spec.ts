@@ -12,7 +12,14 @@ import { RUN_DIR } from './runDir';
  * Screenshots go to the run's own folder.
  */
 
-const shot = (page: Page, name: string) => page.screenshot({ path: join(RUN_DIR, 'w5-shots', `${test.info().project.name}-${name}.png`) });
+/** A settled screenshot: once dialogs and rows have finished arriving (W7b; some W5 shots were taken mid-transition). */
+async function shot(page: Page, name: string) {
+  // Finished outright: in the hidden test window transitions can stall rather than end (w7b-compositions.spec.ts).
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) if (Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) a.finish();
+  });
+  await page.screenshot({ path: join(RUN_DIR, 'w5-shots', `${test.info().project.name}-${name}.png`) });
+}
 const list = (page: Page, name: string) => page.getByRole('list', { name });
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
 
@@ -85,8 +92,8 @@ test.describe('W5: the editable Library', () => {
       ['leek', 'Leeks', '1'],
       ['salsa', 'Salsa verde', '30 ml'],
     ] as const) {
-      await page.getByRole('button', { name: 'Add a line…' }).click();
-      const ad = dialog(page, 'Add a line');
+      await page.getByRole('button', { name: 'Add to the dish…' }).click();
+      const ad = dialog(page, 'Add to the dish');
       await ad.getByLabel('Ingredient or preparation').fill(find);
       await ad.getByRole('button', { name: new RegExp(`^${pick}`) }).click();
       await ad.getByLabel('Per portion').fill(qty);
@@ -94,10 +101,10 @@ test.describe('W5: the editable Library', () => {
       await expect(page.getByText(`${pick} added.`)).toBeVisible();
     }
     // Archived ingredients aren't offered.
-    await page.getByRole('button', { name: 'Add a line…' }).click();
-    await dialog(page, 'Add a line').getByLabel('Ingredient or preparation').fill('sorrel');
-    await expect(dialog(page, 'Add a line').getByText('Nothing by that name.')).toBeVisible();
-    await dialog(page, 'Add a line').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Add to the dish…' }).click();
+    await dialog(page, 'Add to the dish').getByLabel('Ingredient or preparation').fill('sorrel');
+    await expect(dialog(page, 'Add to the dish').getByText('Nothing by that name.')).toBeVisible();
+    await dialog(page, 'Add to the dish').getByRole('button', { name: 'Cancel' }).click();
 
     const lines = page.locator('.recipe-line');
     await expect(lines).toHaveCount(2);
@@ -125,6 +132,9 @@ test.describe('W5: the editable Library', () => {
     await openApp(page, '/library');
     await showList(page, 'Menus');
     await list(page, 'Menus').getByRole('link', { name: /À la carte/ }).click();
+    // W7b: read, the menu shows its dishes; Edit brings their Change and Add a dish.
+    await expect(page.getByRole('button', { name: 'Add a dish…' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit the menu’s dishes' }).click();
     await page.getByRole('button', { name: 'Add a dish…' }).click();
     const md = dialog(page, 'Add a dish');
     await md.getByLabel('Dish', { exact: true }).fill('lee');
@@ -159,12 +169,13 @@ test.describe('W5: the editable Library', () => {
 
     // Deletion refused while used, with the reasons and archiving offered instead.
     await page.getByRole('button', { name: 'Delete…' }).click();
-    const dd = dialog(page, /Butter can’t be deleted/);
+    const dd = dialog(page, /Butter is still in use/);
     await expect(dd.getByRole('listitem').first()).toBeVisible();
-    await expect(dd.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    // W7b: the alternative leads; there's no Delete to press.
+    await expect(dd.getByRole('button', { name: 'Delete' })).toHaveCount(0);
     await expect(dd.getByRole('button', { name: 'Archive instead…' })).toBeVisible();
     await shot(page, 'delete-refused');
-    await dd.getByRole('button', { name: 'Cancel' }).click();
+    await dd.getByRole('button', { name: 'Close' }).click();
 
     // A supplier nothing names is deleted, and Undo brings it back.
     await openApp(page, '/library');
@@ -191,6 +202,9 @@ test.describe('W5: the editable Library', () => {
     await openApp(page, '/library');
     await list(page, 'Preparations').getByRole('link', { name: /Romesco sauce/ }).click();
     await expect(page.locator('.record__summary')).toContainText('In force in Example Kitchen');
+    // Managing formulations sits behind the section's Edit (W7b): reading shows none of it.
+    await expect(page.getByRole('button', { name: 'Archive this formulation…' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit the formulations' }).click();
     await page.getByRole('button', { name: 'Archive this formulation…' }).click();
     const ad = page.getByRole('dialog', { name: /^Archive / });
     const decide = ad.getByLabel(/Example Kitchen/);
@@ -200,7 +214,8 @@ test.describe('W5: the editable Library', () => {
     await shot(page, 'archive-formulation');
     await ad.getByRole('button', { name: 'Archive' }).click();
     await expect(page.getByText(/archived\. Its revisions and history are kept/)).toBeVisible();
-    await expect(page.locator('.record__summary')).toContainText('In force in Example Kitchen');
+    // Kept in force while archived, and the summary says so: archived, not retired (W7b §10).
+    await expect(page.locator('.record__summary')).toContainText(/In force in Example Kitchen.*\(archived\)/);
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByRole('button', { name: 'Archive this formulation…' })).toBeVisible();
   });

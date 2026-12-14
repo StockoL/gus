@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from './app';
-import { restoreFixture, openApp, setTextSize } from './helpers';
+import { internalOverflow, restoreFixture, openApp, setTextSize } from './helpers';
 
 /**
  * W7a (F2-13): the composition across the continuous range. On a synthetic notebook with
@@ -9,6 +9,7 @@ import { restoreFixture, openApp, setTextSize } from './helpers';
  * same recipe in the editor are measured at every 20 px from 600 to 1600 px, and either side
  * of every structural transition (found by bisection to the pixel). At each width:
  *   - no horizontal overflow, no overlap between regions or recipe columns;
+ *   - nothing past its region, record or dialog, and no box scrolling sideways (W7b);
  *   - controls at least 48 px and inside their region;
  *   - list names wrap rather than clip;
  *   - the method's line length stays within the reading measure (GUS_DESIGN §7);
@@ -235,6 +236,8 @@ test.describe('composition across the continuous range (W7a, F2-13)', () => {
       await page.setViewportSize({ width, height: HEIGHT });
       await settle(page);
       const m = await measure(page, screen, text);
+      // Inside the page too: nothing past its region, record or dialog, and nothing scrolling sideways (W7b §9).
+      m.problems.push(...(await page.evaluate(internalOverflow)));
       m.problems.push(...ruleProblems(m));
       results.push(m);
       if (shot) await page.screenshot({ path: join(OUT!, `${screen}-${text}-${String(width).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 70, scale: 'css' });
