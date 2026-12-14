@@ -185,11 +185,23 @@ With larger text everything is in rem, so the same compositions fold and stack s
 - Ingredients and method sit **side by side when the record's content is at least 40.75 rem** (a container query on the record: ingredients 15 + gap 1.75 + method 24); otherwise they stack.
 - 600 × 960 portrait stacks; 744 × 1,133 (iPad mini portrait) and 960 × 600 keep them side by side.
 
-**Phone and narrow record header**: the page title steps back to a small label, and the kitchen chooser stays in view beside it. "Back to library" sits close above the record.
+**Phone and narrow record header** (W7b): "Back to library" says where the chef is, so the page title stays only for screen readers (still the page's heading) and the kitchen chooser keeps the row. "Back to library" sits close above the record, inside its region.
+
+**The collection leads** (W7b, with a working kitchen's notebook of sixteen drafts):
+- The order is search with "New …" beside it, the list switch, drafts, the list, and "Show archived (n)" at the list's end, where archived records appear.
+- **"New …" shares the search row**: it reads "New preparation…" where the list has room and "New" in a narrow list (under 26 rem), its full name kept for screen readers. The search field's placeholder is "Search" so it stays whole beside it; its label names the Library. At large text the two wrap rather than squeeze the search.
+- **The list switch**: each segment's name and count on one line, the segments wrapping by their own widths with every row filled: two rows on a phone rather than three. Hidden while searching (the results cover every kind).
+- **Drafts in progress** fold into one row with their count (a disclosure). It opens by itself while there are three or fewer; otherwise the chef opens it, and Gus remembers the choice. Each draft is a record row (name, when it was saved) that opens the editor where it was left.
+
+**Searching uses the room** (W7b): with nothing chosen, the search results take the composition alone, up to the width the list and a record would share (71 rem), and set long result lists in columns of at least 22 rem, so a wide window shows more results rather than an empty record pane. Choosing a result brings the record beside the results where both have their comfortable width, with the chosen result kept in view in the list; narrower, the record shows alone and "Back to library" returns to the results as they were. One search, one set of results: only the composition changes. Going alone or back beside the record is a change of composition like a resize, and keeps what's in view, the focus and the caret the same way.
+
+**Side by side, the screen is a frame** (W7b): when a screen's own composition sits side by side, the screen is the height of the main area and only the regions scroll. There is no outer scroll bar around theirs, and anything after the regions (the editor's draft bar) stays below them. A screen holding more than one composition (the layouts check) keeps sticky regions inside a scrolling page.
+
+**Verification** (W7b): the composition sweep and the W7b journey also look inside the page: nothing may reach past its region, record or dialog, and nothing may scroll sideways, at every width and text size checked.
 
 ## 8. Culinary patterns
 
-- **Recipe identity**: kind (small), then the name (Newsreader), then one summary line, for example "Makes 2 kg · In force in Example Kitchen", or with several formulations "… : its own formulation".
+- **Recipe identity**: kind (small), then the name (Newsreader), then one summary line, for example "Makes 2 kg · In force in Example Kitchen", or with several formulations "… : its own formulation". An archived formulation kept in force says so: "In force in Example Kitchen: Blender (archived)" (W7b), so it is never mistaken for one in ordinary use, nor for one retired.
 - **Formulation chooser**:
   - **Layout**: one grouped surface with a radio-like marker for the formulation **being read**. The name comes first; beneath it, smaller, only what tells it apart (kitchen, your practice, experimental, no adopted revision, a copy, or the Mep category).
   - **In force**: shown separately, as a badge with a check ("In force in Example Kitchen"), and in the summary line.
@@ -207,6 +219,9 @@ With larger text everything is in rem, so the same compositions fold and stack s
 - **Recipe lines**: ingredient names as text with a faint underline (WCAG 1.4.1); the state muted; notes small.
 - **Nested preparations**: "What goes in" opens across the whole line into a recessed well.
 - **Method**: numbered steps with hanging Newsreader numerals in the action colour and hairline separators. The list keeps `role="list"` (Safari).
+- **Reading first, editing close by** (W7b): a record reads cleanly. A section that can be changed (a dish's "Per portion", a menu's dishes, an ingredient's products) has a quiet "Edit" right after its heading; it shows the section's change controls and "Add …" until "Done". A preparation's formulations work the same way: choosing which one to read, and "Use this one in …", stay in reading; "New formulation…", "Edit details…", archiving and deleting come with Edit (or straight away when there is none). Nothing global changes, no other screen opens, and the section's name is read with the button ("Edit what goes on the dish"). An empty section offers its "Add …" straight away.
+- **Unrecorded amounts on a narrow record**: where the record is under 19 rem, a line with no amount drops the "—" rather than give it a line of its own (screen readers never heard it).
+- **A refused deletion leads with what can be done**: "Butter is still in use", the relationships listed, and "Archive instead…" as the main action; no disabled Delete.
 - **Wordmark**: lowercase **gus.** in Newsreader 500, the full stop in the action colour. Screen readers hear "Gus".
 
 ## 9. Accessibility rules
