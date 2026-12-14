@@ -6,6 +6,7 @@
  * folders, so they can never open the production notebook (F1_PLAN §5.6).
  */
 
+import { refuseUnverifiedImport, settleImportRuns } from './recovery/unfinishedImport';
 import { resumeJobs } from '../data/jobs';
 import { ensureNotebook } from '../data/records';
 import { GusDatabase, SCHEMA_VERSION } from '../data/schema';
@@ -15,6 +16,11 @@ import { StoreError } from '../data/store/engine';
 export const NOTEBOOK_NAME = 'gus';
 
 export const notebook = new GusDatabase(NOTEBOOK_NAME);
+
+/** The unverified import run the chef chose to keep, if they have (H; recovery/unfinishedImport.ts). */
+let keepImportRun: string | null = null;
+// Before anything is written, the upgrade included: a notebook an interrupted import left unverified is refused.
+notebook.beforeWrites = refuseUnverifiedImport(NOTEBOOK_NAME, () => keepImportRun);
 
 /** The notebook was last written by a newer Gus: this build won't use it, so it can't misread it (D136). */
 export class NewerNotebookError extends Error {
@@ -37,10 +43,15 @@ export async function openChecked(db: GusDatabase): Promise<void> {
 /**
  * Opens the notebook and makes sure it has its identity. Call once at start-up.
  * A newer notebook is refused by the storage core before anything is read; an
- * older one is upgraded after a checked copy is made (F1-21).
+ * older one is upgraded after a checked copy is made (F1-21). A notebook an
+ * earlier build's import switched in and never verified is refused
+ * (`UnfinishedImportError`) unless the chef has chosen to keep it (`keepImportRun`).
  */
-export async function startNotebook(): Promise<void> {
+export async function startNotebook(options: { keepImportRun?: string } = {}): Promise<void> {
+  keepImportRun = options.keepImportRun ?? null;
   await openChecked(notebook);
+  // Import runs an earlier build left unfinished are ended before anything else writes.
+  await settleImportRuns(notebook, keepImportRun);
   await ensureNotebook(notebook);
   // Background jobs left running when the app last stopped carry on (F1-19).
   await resumeJobs(notebook);

@@ -32,7 +32,7 @@
  * a read is one engine call and a write is its own small transaction.
  */
 
-import { engine, notifyChange, StoreError, type Commit, type Decl, type Query, type TableDecl, type WriteOp } from './engine';
+import { engine, notifyChange, StoreError, type Commit, type Decl, type OpenInfo, type Query, type TableDecl, type WriteOp } from './engine';
 
 /** Repeated conflicts: nothing was written. Try again, or tell the chef something changed. */
 export class ConflictError extends Error {
@@ -303,9 +303,26 @@ export class Database {
     return db;
   }
 
+  /**
+   * Runs once the storage core has opened the file and before anything is
+   * written, the upgrade's copy and the upgrade included. It may read through
+   * the engine (not through tables: the database isn't open yet) and refuse by
+   * throwing, which leaves the database exactly as it was. The working notebook
+   * uses it to refuse a notebook an interrupted import left unverified (H).
+   */
+  beforeWrites?: (info: OpenInfo) => Promise<void>;
+
   private async doOpen(): Promise<void> {
     const info = await engine().open(this.name, this.decl());
     this.onDisk = info.found || info.version;
+    if (this.beforeWrites) {
+      try {
+        await this.beforeWrites(info);
+      } catch (error) {
+        await engine().close(this.name);
+        throw error;
+      }
+    }
     if (info.upgradePending) {
       // The copy is checked by the engine; if it can't be made (no space), nothing is changed.
       await engine().prepareUpgrade(this.name);
