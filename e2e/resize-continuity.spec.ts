@@ -67,6 +67,9 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     await expect(page.locator('.record__name')).toContainText('Slow-roasted heritage carrots');
     expect(await wide(page)).toBe('true');
     const url = page.url();
+    // Choosing from the list alone is a change of composition (W7b): the chef scrolls once it has settled
+    // (a scroll with no input of theirs inside that moment is taken as the layout's).
+    await page.waitForTimeout(450);
 
     // The list scrolled down; the record scrolled to its sixth step.
     const listRegion = page.locator('[data-region="collection"]');
@@ -102,6 +105,7 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     const list = page.getByRole('list', { name: 'Preparations' });
     await list.getByRole('link', { name: LONG }).click();
     await expect(page.locator('.record__name')).toContainText('Slow-roasted heritage carrots');
+    await page.waitForTimeout(450); // choosing from the list alone is a change of composition (W7b); see above
     const listRegion = page.locator('[data-region="collection"]');
     await listRegion.evaluate((el) => el.scrollTo({ top: 400, behavior: 'instant' }));
     // Nothing in the regions holds the focus: reading, not typing. It must not be moved.

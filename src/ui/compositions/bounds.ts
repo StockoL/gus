@@ -62,9 +62,9 @@ export const RECORD: RegionBounds = {
 /** The Library's list and a record side by side: both at their comfortable widths (71 rem). */
 export const LIBRARY_PAIR = COLLECTION.comfortable + REGION_GAP + RECORD.comfortable;
 
-/** Search results with nothing chosen (W7b): the list's region alone, using the room the list and a
- *  record would share, so searching never leaves the record's place empty beside a narrow list. */
-export const SEARCHING: RegionBounds = { ...COLLECTION, alone: LIBRARY_PAIR };
+/** The Library's list with nothing chosen, browsing or searching (W7b): alone, it uses the room the
+ *  list and a record would share, rather than sit narrow beside an empty place for a record. */
+export const LIBRARY_COLLECTION: RegionBounds = { ...COLLECTION, alone: LIBRARY_PAIR };
 
 /** The editor's working side: ingredient lines on one row each (development.css, 34 rem), up to fields that stay near their labels. */
 export const EDIT: RegionBounds = { comfortable: 34, max: 56 };

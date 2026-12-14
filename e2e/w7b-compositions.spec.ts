@@ -146,3 +146,107 @@ test.describe('W7b: compositions with a working notebook', () => {
     });
   }
 });
+
+/**
+ * W7b completion (after review): browsing with nothing chosen uses the room as searching does,
+ * and a section's editing state lasts through consecutive changes and changes of composition.
+ */
+test.describe('W7b: browsing with the room, and editing that lasts', () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== 'desk-1400', 'sizes are set here'));
+  test.use({ actionTimeout: 15_000 });
+
+  const resize = async (page: Page, width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await settle(page);
+  };
+  const regions = (page: Page) => page.locator('.regions').first();
+  /** The element's box inside the visible part of its region and of the main area. */
+  const inView = (_page: Page, el: ReturnType<Page['locator']>) =>
+    el.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const region = node.closest('.regions__region')!.getBoundingClientRect();
+      const main = document.getElementById('main')!.getBoundingClientRect();
+      return box.top >= Math.max(region.top, main.top) - 1 && box.bottom <= Math.min(region.bottom, main.bottom) + 1;
+    });
+
+  test('browsing: the list has the room, a record comes beside it, and the list keeps its place', async ({ page }) => {
+    await restoreFixture(page, 'kitchen');
+    await resize(page, 1400);
+    await openApp(page, '/library');
+    await settle(page);
+    // Nothing chosen: the list alone, in columns, reading across each row.
+    await expect(regions(page)).toHaveAttribute('data-alone', 'collection');
+    const list = page.getByRole('list', { name: 'Preparations' });
+    const columns = await list.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    expect(columns, 'the list sits in columns').toBeGreaterThan(1);
+    expect(await page.evaluate(internalOverflow)).toEqual([]);
+
+    // Choosing a record low in the list: the record comes beside the list, the chosen row in view.
+    // The last row, so the list has to be scrolled to reach it.
+    const row = list.getByRole('link').last();
+    await row.scrollIntoViewIfNeeded();
+    const href = (await row.getAttribute('href'))!;
+    await row.click();
+    const chosen = page.locator(`a[href="${href}"]`);
+    await expect(chosen).toHaveAttribute('aria-current', 'page');
+    await settle(page);
+    await expect(regions(page)).toHaveAttribute('data-wide', 'true');
+    expect(await inView(page, chosen), 'the chosen row is in view beside its record').toBe(true);
+    expect(await page.evaluate(internalOverflow)).toEqual([]);
+
+    // Back: the list alone again, where it was.
+    await page.goBack();
+    await expect(regions(page)).toHaveAttribute('data-alone', 'collection');
+    await settle(page);
+    expect(await inView(page, chosen), 'the list is back where it was').toBe(true);
+
+    // Narrower, the record folds the list away; Back to library returns to it as it was.
+    await resize(page, 1000);
+    await chosen.click();
+    await expect(page.getByRole('button', { name: 'Back to library' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to library' }).click();
+    await expect(regions(page)).toHaveAttribute('data-alone', 'collection');
+    await settle(page);
+    expect(await inView(page, chosen), 'the list is back where it was, narrower').toBe(true);
+    expect(await page.evaluate(internalOverflow)).toEqual([]);
+  });
+
+  test('editing a section: consecutive changes need one Edit, and resizing keeps it and the focus', async ({ page }) => {
+    await restoreFixture(page, 'kitchen');
+    await resize(page, 1400);
+    await openApp(page, '/library');
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Dishes/ }).click();
+    await page.getByRole('list', { name: 'Dishes' }).getByRole('link', { name: /Grilled leeks/ }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Grilled leeks, romesco' })).toBeVisible();
+    await expect(regions(page)).toHaveAttribute('data-wide', 'true');
+
+    // Read: no change controls. One Edit shows them all.
+    await expect(page.getByRole('button', { name: /^Change / })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit what goes on the dish' }).click();
+    const done = page.getByRole('button', { name: 'Done what goes on the dish' });
+    await expect(done).toBeVisible();
+
+    // Two changes in a row, with no Edit between them.
+    for (const name of ['Romesco sauce', 'Soda bread']) {
+      await page.getByRole('button', { name: `Change ${name}` }).click();
+      await page.getByRole('dialog', { name }).getByRole('button', { name: 'Cancel' }).click();
+      await expect(done).toBeVisible();
+    }
+
+    // Folding and unfolding keep the editing state and the focus on the control being used.
+    const change = page.getByRole('button', { name: 'Change Leeks' });
+    await change.focus();
+    for (const width of [1000, 1400, 1000]) {
+      await resize(page, width);
+      // 1000 px folds the list away (the record alone); 1400 puts them side by side again.
+      await expect(regions(page), `${width} px`).toHaveAttribute('data-wide', width === 1400 ? 'true' : 'false');
+      await expect(done, `${width} px`).toBeVisible();
+      await expect(change, `${width} px`).toBeFocused();
+    }
+    expect(await page.evaluate(internalOverflow)).toEqual([]);
+
+    // Done returns to reading.
+    await done.click();
+    await expect(page.getByRole('button', { name: /^Change / })).toHaveCount(0);
+  });
+});

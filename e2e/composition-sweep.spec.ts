@@ -187,7 +187,7 @@ function ruleProblems(m: Measure): string[] {
   }
   // The record's region is 51.25 rem; the region's own scroll bar (15 px on Windows) comes out of the record inside it.
   if (m.wide && m.screen === 'reading' && m.record !== null && m.record < 51.25 - 15 / 17 - 0.05) p.push(`record under its comfortable width beside the list: ${m.record} rem`);
-  if (m.wide === false && m.screen === 'list' && m.collection !== null && m.collection > 44.05) p.push(`list alone wider than its useful maximum: ${m.collection} rem`);
+  if (m.wide === false && m.screen === 'list' && m.collection !== null && m.collection > 71.05) p.push(`list alone wider than its useful maximum: ${m.collection} rem`);
   if (m.editorParallel && m.editPane !== null && m.editPane < 33.95) p.push(`edit pane under its comfortable width: ${m.editPane} rem`);
   if (m.editPane !== null && m.editPane > 56.05 && m.editorParallel) p.push(`edit pane over its maximum: ${m.editPane} rem`);
   // The full sidebar only where the Library still sits side by side beside it.

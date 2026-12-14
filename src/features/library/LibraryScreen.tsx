@@ -16,9 +16,10 @@
  * names and aliases, then contents, each result saying why. While it holds
  * words the results take the lists' place; emptied, the lists come back as
  * they were. The search belongs to this window: another window keeps its own.
- * W7b: searching with nothing chosen, the results take the room the list and a
- * record would share; choosing one puts the results beside it where both fit
- * (and, where they don't, "Back to library" returns to them as they were).
+ * W7b: with nothing chosen, browsing or searching, the list or the results take
+ * the room the list and a record would share, in columns of at least 22 rem;
+ * choosing a record puts it beside them where both fit (and, where they don't,
+ * "Back to library" returns to them as they were).
  *
  * Tap counts: Library → a preparation = 2; switch list = +1;
  * new preparation = 1 + name + 1 (or +1 to answer the workplace question);
@@ -34,7 +35,7 @@ import { kitchensList, libraryIndex, type LibraryIndex } from '../../data/librar
 import { searchNotebook } from '../../data/search';
 import { readQuery } from '../../domain/search/rank';
 import { CollectionDetail } from '../../ui/compositions/Compositions';
-import { COLLECTION, RECORD, SEARCHING } from '../../ui/compositions/bounds';
+import { LIBRARY_COLLECTION, RECORD } from '../../ui/compositions/bounds';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { useStored } from '../../ui/hooks/useStored';
 import { Icon } from '../../ui/primitives/Icon';
@@ -274,8 +275,10 @@ export function LibraryScreen() {
           // (bounds.ts: COLLECTION and RECORD, the composition's defaults); otherwise the list
           // folds away while a record is open (D124, W7a).
           active={id ? 'detail' : 'collection'}
-          bounds={[searching ? SEARCHING : COLLECTION, RECORD]}
-          alone={searching && !id ? 'collection' : null}
+          bounds={[LIBRARY_COLLECTION, RECORD]}
+          // Nothing chosen, browsing or searching: the list has the room to itself (W7b); choosing
+          // a record brings it beside the list, where both fit.
+          alone={id ? null : 'collection'}
           onActiveChange={(region) => {
             if (region === 'collection') location.route('/library');
           }}
