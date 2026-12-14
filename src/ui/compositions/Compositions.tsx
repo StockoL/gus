@@ -129,6 +129,19 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   const [held, setHeld] = useState<string | null>(null);
   const kept = useRef<Kept | null>(null);
   const wideNow = useRef(true);
+  // What the chef was looking at in each region shown, noted when the page was last scrolled or
+  // composed: by the time a resize is noticed the shell may already have changed around it.
+  const looking = useRef(new Map<string, { el: Element; y: number }>());
+  const noteLooking = () => {
+    const root = container.current;
+    if (!root) return;
+    for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
+      if (section.hidden) continue;
+      const scroller = wideNow.current ? section : scrollContainer();
+      const el = anchorIn(section, Math.max(section.getBoundingClientRect().top, scroller.getBoundingClientRect().top));
+      if (el) looking.current.set(section.dataset.region!, { el, y: el.getBoundingClientRect().top });
+    }
+  };
 
   const fits = useRoomFor(container, bounds[0].comfortable + REGION_GAP + bounds[1].comfortable, (next) => {
     const root = container.current!;
@@ -140,9 +153,13 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       if (focused && section.contains(focused)) focus = id;
       if (section.hidden) continue;
       const scroller = wideNow.current ? section : scrollContainer();
-      const top = Math.max(section.getBoundingClientRect().top, scroller.getBoundingClientRect().top);
-      const el = focused && section.contains(focused) && focused.matches(TEXT_ENTRY) ? focused : anchorIn(section, top);
-      if (el) anchors.set(id, { el, y: el.getBoundingClientRect().top, ownScroll: section.scrollTop });
+      const seen = looking.current.get(id);
+      if (focused && section.contains(focused) && focused.matches(TEXT_ENTRY)) anchors.set(id, { el: focused, y: focused.getBoundingClientRect().top, ownScroll: section.scrollTop });
+      else if (seen && seen.el.isConnected && section.contains(seen.el)) anchors.set(id, { ...seen, ownScroll: section.scrollTop });
+      else {
+        const el = anchorIn(section, Math.max(section.getBoundingClientRect().top, scroller.getBoundingClientRect().top));
+        if (el) anchors.set(id, { el, y: el.getBoundingClientRect().top, ownScroll: section.scrollTop });
+      }
     }
     kept.current = { focus, anchors };
     // Folding: the region being worked in stays shown (one update with the fold: never hidden, not even for a frame).
@@ -170,6 +187,25 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     if (onActiveChange) onActiveChange(id);
     else setUncontrolled(id);
   };
+
+  // Note what's in view whenever the page or a region is scrolled (scroll events don't bubble: listen in the capture phase).
+  useEffect(() => {
+    const root = container.current!;
+    const main = scrollContainer();
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(noteLooking);
+    };
+    main.addEventListener('scroll', onScroll, { passive: true });
+    root.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    noteLooking();
+    return () => {
+      cancelAnimationFrame(frame);
+      main.removeEventListener('scroll', onScroll);
+      root.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, []);
 
   // Record where the shown region is scrolled to, however the switch happens
   // (a tab, "Back to…", or the parent choosing an item).
@@ -227,6 +263,8 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       // The caret stays in view; nothing else about the field changes.
       document.activeElement.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     }
+    looking.current.clear();
+    noteLooking();
   }, [wide]);
 
   const onTabKey = (event: KeyboardEvent, index: number) => {
