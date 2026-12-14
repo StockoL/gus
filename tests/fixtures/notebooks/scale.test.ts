@@ -11,6 +11,12 @@
  *
  * GUS_SCALE_OUT keeps the backup (outside the repository), for the memory
  * journey (e2e/memory.spec.ts, GUS_MEASURE_JOURNEY=restore-file). Synthetic only.
+ *
+ * GUS_SCALE_BUILD=bulk builds it with the checked native generator (bulk.ts:
+ * the first preparation through the real operations, the rest cloned from it,
+ * then the deep integrity check), which takes about a minute at 5,000 where
+ * building every preparation through adoption is quadratic. The default
+ * builds everything through the data layer.
  */
 import { mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,9 +29,10 @@ import { engine } from '../../../src/data/store/engine';
 import { freshNotebook } from '../../../src/data/testing';
 import type { CliEngine } from '../../setup/cliEngine';
 import { buildNotebook } from './build';
-import { largeSpec } from './bulk';
+import { bulkNotebook, largeSpec } from './bulk';
 
 const SCALE = Number(process.env.GUS_SCALE ?? 0);
+const BULK = process.env.GUS_SCALE_BUILD === 'bulk';
 const MB = (b: number) => Math.round(b / 1_000_000);
 
 describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', () => {
@@ -41,7 +48,13 @@ describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', (
     };
 
     const db = await freshNotebook();
-    const built = await stage('build (seconds)', () => buildNotebook(db, largeSpec(SCALE)));
+    const built = await stage('build (seconds)', async () => {
+      if (!BULK) return buildNotebook(db, largeSpec(SCALE));
+      await bulkNotebook(db, largeSpec(SCALE));
+      const counts: Record<string, number> = {};
+      for (const table of ['preparations', 'formulations', 'formulationRevisions', 'ingredients', 'dishes', 'dishLines']) counts[table] = await db.table(table).count();
+      return { counts };
+    });
     await stage('back up (seconds)', () => writeBackupFile(db, out, { appVersion: 'scale' }));
     db.close();
 
@@ -58,7 +71,7 @@ describe.skipIf(!SCALE)('a large structured notebook (synthetic, on request)', (
     }
 
     const memory = await core.testPrivateMemory();
-    const report = { preparations: SCALE, counts: built.counts, backupMb: MB(statSync(out).size), stages, corePeakPrivateMb: MB(memory.peakPrivateBytes), pageHeapMb: MB(process.memoryUsage().heapUsed), backup: process.env.GUS_SCALE_OUT ? out : '(temporary)' };
+    const report = { preparations: SCALE, builder: BULK ? 'bulk' : 'data layer', counts: built.counts, backupMb: MB(statSync(out).size), stages, corePeakPrivateMb: MB(memory.peakPrivateBytes), pageHeapMb: MB(process.memoryUsage().heapUsed), backup: process.env.GUS_SCALE_OUT ? out : '(temporary)' };
     console.log(JSON.stringify(report, null, 2));
     if (process.env.GUS_SCALE_REPORT) writeFileSync(process.env.GUS_SCALE_REPORT, `${JSON.stringify(report, null, 2)}\n`);
   });

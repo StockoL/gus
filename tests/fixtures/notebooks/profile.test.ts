@@ -20,9 +20,9 @@ import { writeFileSync } from 'node:fs';
 import { describe, it } from 'vitest';
 import { adoptDraft } from '../../../src/app/formulations/adopt';
 import { createPreparation } from '../../../src/app/formulations/create';
-import { updatePreparation } from '../../../src/data/culinary';
+import { loadCulinaryDataFor, updatePreparation } from '../../../src/data/culinary';
 import { openDraft, saveDraft } from '../../../src/data/drafts';
-import { libraryIndex, preparationView } from '../../../src/data/library';
+import { dishView, libraryIndex, preparationView } from '../../../src/data/library';
 import type { GusDatabase } from '../../../src/data/schema';
 import { engine, setEngine, type Engine } from '../../../src/data/store/engine';
 import { freshNotebook } from '../../../src/data/testing';
@@ -147,8 +147,18 @@ async function operations(db: GusDatabase, kitchenId: string, n: number) {
     const draft = (await db.formulationDrafts.get(id))!;
     return saveDraft(db, id, { content: edited(draft) });
   });
+  // The formulation editor's preview: what it reads when the draft names something new.
+  out.previewDraft = await profile(async (i) => {
+    const id = formulationOf(target(i).id);
+    const draft = (await db.formulationDrafts.get(id))!;
+    const preview = { id: 'draft-preview', formulationId: id, number: 0, parentRevisionId: null, changeKind: 'revision', changeNote: '', adoptedAt: '', adoptedBy: null, uncertainties: [], content: draft.content, yield: draft.yield ?? null } as never;
+    return loadCulinaryDataFor(db, { preparationIds: [target(i).id], revisions: [preview] }, [kitchenId]);
+  });
   out.adoptFormulation = await profile((i) => adoptDraft(db, formulationOf(target(i).id), { kind: 'revision', note: 'profiled' }));
   out.renamePreparation = await profile((i) => updatePreparation(db, target(i).id, { name: `${target(i).name} (renamed)` }));
+  // The dish page.
+  const dishes = (await db.dishes.toArray()).sort((a, b) => a.name.localeCompare(b.name));
+  out.readDish = await profile((i) => dishView(db, dishes[Math.floor(dishes.length / 2) + i]!.id, kitchenId));
   out.readCollection = await profile(() => libraryIndex(db));
   return out;
 }
