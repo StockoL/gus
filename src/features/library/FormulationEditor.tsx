@@ -759,7 +759,6 @@ function Preview({ view, working, kitchenId }: { view: EditorView; working: Work
       formulations: data.formulations,
       revisions: [...data.revisions.values(), preview],
       choices: data.choices,
-      suggestions: data.suggestions,
       ingredients: [...data.ingredients.values()],
       products: data.products,
     });

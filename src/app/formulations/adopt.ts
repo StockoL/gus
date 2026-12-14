@@ -101,7 +101,6 @@ export function cycleWith(formulation: Formulation, candidate: FormulationRevisi
     formulations,
     revisions: [...data.revisions.values(), candidate],
     choices: data.choices,
-    suggestions: data.suggestions,
     ingredients: [...data.ingredients.values()],
     products: data.products,
   });

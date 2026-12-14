@@ -25,7 +25,30 @@ export function fixFormulationV3(row: Row): Row {
   return row;
 }
 
-const FIXES: { version: number; table: string; fix: (row: Row) => Row }[] = [{ version: 3, table: 'formulations', fix: fixFormulationV3 }];
+/**
+ * v7 (D169): the retired legacy field. A formulation whose field records
+ * nothing (null, or every part empty) loses it here. One that records
+ * something keeps it for the v7 upgrade (upgrades/v7.ts), which turns it into a
+ * source as a recorded change; this fix never discards information.
+ */
+export function fixFormulationV7(row: Row): Row {
+  if (!('legacy' in row)) return row;
+  const legacy = row.legacy as Record<string, unknown> | null;
+  if (legacy === null || legacy === undefined || Object.values(legacy).every((v) => v === null || v === undefined || v === '')) delete row.legacy;
+  return row;
+}
+
+/** v7 (D169): every choice made before v7 was the chef's. */
+export function fixChoiceV7(row: Row): Row {
+  if (!('madeBy' in row)) row.madeBy = 'chef';
+  return row;
+}
+
+const FIXES: { version: number; table: string; fix: (row: Row) => Row }[] = [
+  { version: 3, table: 'formulations', fix: fixFormulationV3 },
+  { version: 7, table: 'formulations', fix: fixFormulationV7 },
+  { version: 7, table: 'formulationChoices', fix: fixChoiceV7 },
+];
 
 /** Brings rows from a backup at `fromVersion` up to the current schema. Copies; the input is left alone. */
 export function upgradeRows(table: string, rows: readonly unknown[], fromVersion: number): unknown[] {

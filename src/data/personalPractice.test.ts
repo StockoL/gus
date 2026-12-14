@@ -78,10 +78,11 @@ describe('databases and backups', () => {
     await v2.table('formulations').bulkPut(rows);
     await v2.close();
 
-    const v3 = new GusDatabase(name);
+    // Up to v6 only: v7 turns legacy fields into sources as recorded changes (upgradeV7.test.ts).
+    const v3 = new GusDatabase(name, { maxVersion: 6 });
     opened.push(v3);
     await v3.open();
-    expect(v3.verno).toBe(SCHEMA_VERSION);
+    expect(v3.verno).toBe(6);
     const after = await v3.formulations.orderBy('id').toArray();
     expect(after.map((f) => [f.id, f.personalPractice, f.restriction])).toEqual([
       ['house', null, 'unknown'],
@@ -106,7 +107,8 @@ describe('databases and backups', () => {
 
   it('restores a schema 2 backup through the same row fix', async () => {
     const source = await seeded();
-    await source.formulations.update('f-peppers', { legacy: mepLegacy('mine') as Formulation['legacy'] });
+    // A field schema 7 retired (D169): written as an older build held it.
+    await source.formulations.update('f-peppers', { legacy: mepLegacy('mine') } as Partial<Formulation>);
     const files = unzipSync(new Uint8Array(await (await backupToBlob(source, { appVersion: 'test' })).blob.arrayBuffer()));
     // Make it what a schema 2 Gus wrote: no personalPractice, schemaVersion 2.
     const data = JSON.parse(strFromU8(files[DATA_FILE]!)) as { tables: { formulations: Record<string, unknown>[] } };

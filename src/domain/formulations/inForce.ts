@@ -14,15 +14,15 @@
  *   5. several eligible personal formulations: unresolved, the chef chooses;
  *   6. none eligible: unresolved.
  * Several candidates are never decided by ownership, recency, order or priority.
- * A suggestion (Mep's previous resolution) is offered, never treated as a choice.
  *
  * Eligible for automatic resolution (tiers 2 and 4): not archived, not
- * experimental, with an adopted revision, and either recorded as established
- * or covered by the Mep compatibility rule (see `mepCompatible`). Not recorded
- * development is *not* established in general.
+ * experimental, with an adopted revision, and recorded as established. Not
+ * recorded development is *not* established. (Until schema v7 a Mep
+ * compatibility rule also made some imported formulations eligible; the v7
+ * upgrade kept what it resolved as recorded choices, D169.)
  */
 
-import type { Formulation, FormulationChoice, FormulationChoiceSuggestion, Id } from '../culinary/types';
+import type { Formulation, FormulationChoice, Id } from '../culinary/types';
 
 export type InForce =
   | { status: 'resolved'; formulationId: Id; via: 'choice' | 'single-candidate'; contextId: Id | null }
@@ -32,7 +32,6 @@ export type InForce =
       reason: 'several' | 'none-eligible';
       /** Formulations that can be chosen for operational use (not archived, adopted). */
       candidates: Id[];
-      suggestionId: Id | null;
       contextId: Id | null;
     }
   | { status: 'none' };
@@ -40,7 +39,6 @@ export type InForce =
 export interface InForceData {
   formulations: readonly Formulation[];
   choices: readonly FormulationChoice[];
-  suggestions: readonly FormulationChoiceSuggestion[];
 }
 
 /** Can this formulation be in force at all (chosen, or automatically)? Reading and development need neither. */
@@ -48,21 +46,9 @@ export function isOperational(f: Formulation): boolean {
   return !f.archivedAt && f.adoptedRevisionId !== null;
 }
 
-/**
- * The Mep compatibility rule (D100, D-3): a formulation imported from Mep whose
- * development wasn't recorded may resolve automatically, because its adopted
- * revision is Mep's current saved version, which is what Mep used. Not when
- * Mep recorded it as an idea. This is a migration exception only: it never
- * makes not-recorded development "established" for anything made in Gus.
- */
-export function mepCompatible(f: Formulation): boolean {
-  return f.development === null && f.legacy !== null && f.legacy.sourceCategory !== 'idea';
-}
-
 /** Eligible for automatic resolution (tiers 2 and 4). */
 export function isAutoEligible(f: Formulation): boolean {
-  if (!isOperational(f) || f.development === 'experimental') return false;
-  return f.development === 'established' || mepCompatible(f);
+  return isOperational(f) && f.development === 'established';
 }
 
 /** Which formulation of `preparationId` is in force, for the contexts given (most specific first). */
@@ -83,7 +69,5 @@ export function resolveInForce(preparationId: Id, contexts: readonly (Id | null)
     if (candidates.length === 1) return { status: 'resolved', formulationId: candidates[0]!.id, via: 'single-candidate', contextId };
     if (candidates.length > 1 && contextId === ordered[0]) reason = 'several';
   }
-  const contextId = ordered[0] ?? null;
-  const suggestion = data.suggestions.find((s) => s.preparationId === preparationId && s.contextId === contextId && operational.some((f) => f.id === s.formulationId));
-  return { status: 'unresolved', reason, candidates: operational.map((f) => f.id), suggestionId: suggestion?.formulationId ?? null, contextId };
+  return { status: 'unresolved', reason, candidates: operational.map((f) => f.id), contextId: ordered[0] ?? null };
 }

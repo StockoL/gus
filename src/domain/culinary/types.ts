@@ -55,13 +55,6 @@ export interface Derivation {
   note: string;
 }
 
-/** What Gus keeps from Mep that has no Gus meaning, shown as "Recorded in Mep as: …". */
-export interface FormulationLegacy {
-  sourceCategory: 'house' | 'mine' | 'book' | 'idea' | null;
-  readiness: 'draft' | 'ready' | null;
-  attributionText: string | null;
-}
-
 export interface Formulation {
   id: Id;
   preparationId: Id;
@@ -87,7 +80,6 @@ export interface Formulation {
   batchLimit: { amount: number; unit: string } | null;
   adoptedRevisionId: Id | null;
   archivedAt: string | null;
-  legacy: FormulationLegacy | null;
   /**
    * The chef's recorded assertion behind a looser restriction (§7.4 rule 5, D130):
    * "Not workplace material" chosen at creation or later. Absent or null when the
@@ -265,15 +257,13 @@ export interface FormulationChoice {
   preparationId: Id;
   formulationId: Id;
   chosenAt: string;
-}
-
-/** A suggestion only; never treated as a choice (directive §10, §36). */
-export interface FormulationChoiceSuggestion {
-  id: Id;
-  contextId: Id;
-  preparationId: Id;
-  formulationId: Id;
-  origin: 'mep-import';
+  /**
+   * Who made it (schema v7, D169): the chef, or the v7 upgrade, which recorded
+   * a choice only to keep the formulation that was already in force when the
+   * rule that resolved it was retired. An upgrade's choice is never presented
+   * as the chef's decision.
+   */
+  madeBy: 'chef' | 'upgrade';
 }
 
 export interface Ingredient {

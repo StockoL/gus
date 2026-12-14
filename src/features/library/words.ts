@@ -14,13 +14,6 @@ export const RESTRICTION_TEXT: Record<Restriction, string> = {
 /** Personal practice (D123). Not recorded says nothing: it isn't a "no". */
 export const PERSONAL_PRACTICE_TEXT = { yes: 'Your personal practice', no: 'Not your personal practice' } as const;
 
-export const MEP_CATEGORY_TEXT: Record<string, string> = {
-  house: 'a house recipe',
-  mine: '“Mine”',
-  book: 'from a book',
-  idea: 'an idea',
-};
-
 export const SCALE_NOTE_TEXT: Record<ScaleNote, string> = {
   fixed: 'same at any batch size',
   adjust: 'scaled; adjust to taste',
@@ -41,7 +34,7 @@ export const CHANGE_KIND_TEXT: Record<string, string> = {
   correction: 'correction',
   revision: 'revision',
   restore: 'restored',
-  import: 'from Mep',
+  import: 'imported',
 };
 
 export function formatDate(iso: string): string {
@@ -62,7 +55,7 @@ export const CHANGE_KIND_LONG: Record<string, string> = {
   correction: 'Corrected (it was recorded wrongly)',
   revision: 'Revised (the recipe changed)',
   restore: 'Restored from an earlier revision',
-  import: 'Carried over from Mep',
+  import: 'Imported from an earlier notebook',
 };
 
 export const SCALING_TEXT: Record<string, string> = {

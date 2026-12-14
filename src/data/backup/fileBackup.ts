@@ -8,7 +8,7 @@
  */
 
 import { ensureNotebook } from '../records';
-import { RECORD_TABLES, SCHEMA_VERSION, type GusDatabase } from '../schema';
+import { RECORD_TABLES, RETIRED_TABLES_V7, SCHEMA_VERSION, type GusDatabase } from '../schema';
 import { engine, StoreError } from '../store/engine';
 import { BackupError, type BackupData, type BackupManifest, type BackupProblem } from './format';
 import { assertEmpty, finishRestore, type RestoreResult } from './restoreBackup';
@@ -59,7 +59,8 @@ export async function restoreBackupFile(target: GusDatabase, path: string, optio
   await assertEmpty(target);
   let read: { manifest: unknown; data: unknown; mediaRestored: number };
   try {
-    read = await engine().readBackup({ path, maxSchema: SCHEMA_VERSION, tables: RECORD_TABLES });
+    // An older backup may hold tables v7 retired: read, then discarded by finishRestore (D169).
+    read = await engine().readBackup({ path, maxSchema: SCHEMA_VERSION, tables: [...RECORD_TABLES, ...RETIRED_TABLES_V7] });
   } catch (error) {
     throw asBackupError(error);
   }

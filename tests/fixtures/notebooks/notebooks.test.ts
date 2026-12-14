@@ -8,6 +8,9 @@
  * Every run checks the committed files: each is a complete Gus backup at the
  * current schema that restores, passes the deep integrity check and holds
  * what its manifest says.
+ *
+ * `v6/` keeps the same fixtures as written at schema 6, before v7 (D169): older
+ * Gus backups, restored through the upgrade path. Never rewritten.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -71,8 +74,7 @@ describe('the committed native fixtures', () => {
         }
         // Only Gus's own kinds of change: nothing in a native fixture came from an import.
         expect((await staging.formulationRevisions.toArray()).every((r) => r.changeKind !== 'import')).toBe(true);
-        expect(await staging.legacyRecords.count()).toBe(0);
-        expect(await staging.importMap.count()).toBe(0);
+        expect((await staging.formulationChoices.toArray()).every((c) => c.madeBy === 'chef')).toBe(true);
       } finally {
         staging.close();
         await GusDatabase.delete(staging.name);
@@ -107,4 +109,30 @@ describe('the committed native fixtures', () => {
       await GusDatabase.delete(staging.name);
     }
   });
+});
+
+describe('older Gus backups (schema 6) restore through the v7 upgrade (D169)', () => {
+  for (const name of Object.keys(FIXTURES)) {
+    it(`v6/${name}.zip restores at the current schema, unchanged in content, with nothing made by the upgrade`, async () => {
+      const manifest = JSON.parse(readFileSync(join(dir, 'v6', `${name}.manifest.json`), 'utf8')) as Manifest;
+      expect(manifest.schemaVersion).toBe(6);
+      const staging = new GusDatabase(`gus-staging-fixture-v6-${name}-${crypto.randomUUID()}`);
+      await staging.open();
+      try {
+        await restoreBackupFile(staging, join(dir, 'v6', `${name}.zip`), { newEpoch: true });
+        expect(await checkIntegrity(staging, { deep: true })).toEqual([]);
+        for (const [table, count] of Object.entries(manifest.counts)) {
+          const live = (await staging.table(table).toArray()).filter((r: { deletedAt?: string | null }) => !r.deletedAt);
+          expect(live.length, table).toBe(count);
+        }
+        // A notebook kept in Gus had nothing for the retired rule to decide: the upgrade makes no records.
+        expect((await staging.formulationChoices.toArray()).every((c) => c.madeBy === 'chef')).toBe(true);
+        expect((await staging.sources.toArray()).some((s) => s.id.startsWith('v7-'))).toBe(false);
+        expect((await staging.formulations.toArray()).some((f) => 'legacy' in f)).toBe(false);
+      } finally {
+        staging.close();
+        await GusDatabase.delete(staging.name);
+      }
+    }, 60_000);
+  }
 });

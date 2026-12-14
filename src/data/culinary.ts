@@ -17,12 +17,11 @@ const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter(
 
 /** Everything the walker reads, from the live records. Read-only (safe in a live query). */
 export async function loadCulinaryData(db: GusDatabase): Promise<CulinaryData> {
-  const [preparations, formulations, revisions, choices, suggestions, ingredients, products] = await Promise.all([
+  const [preparations, formulations, revisions, choices, ingredients, products] = await Promise.all([
     db.preparations.toArray(),
     db.formulations.toArray(),
     db.formulationRevisions.toArray(),
     db.formulationChoices.toArray(),
-    db.formulationChoiceSuggestions.toArray(),
     db.ingredients.toArray(),
     db.products.toArray(),
   ]);
@@ -31,7 +30,6 @@ export async function loadCulinaryData(db: GusDatabase): Promise<CulinaryData> {
     formulations: live(formulations),
     revisions: live(revisions),
     choices: live(choices),
-    suggestions: live(suggestions),
     ingredients: live(ingredients),
     products: live(products),
   });
@@ -52,8 +50,8 @@ export async function chooseFormulation(db: GusDatabase, kitchenId: string, prep
     if (!isOperational(formulation)) throw new ChoiceError(formulation.archivedAt ? 'That formulation is archived.' : 'That formulation has no adopted revision yet, so it can’t be used in a kitchen.');
     const existing = (await db.formulationChoices.where('[contextId+preparationId]').equals([kitchenId, preparationId]).toArray()).find((c) => !c.deletedAt);
     const chosenAt = new Date().toISOString();
-    if (existing) await updateRecord<FormulationChoice>(db, 'formulationChoices', existing.id, { formulationId, chosenAt });
-    else await createRecord<FormulationChoice>(db, 'formulationChoices', { contextKind: 'kitchen', contextId: kitchenId, preparationId, formulationId, chosenAt });
+    if (existing) await updateRecord<FormulationChoice>(db, 'formulationChoices', existing.id, { formulationId, chosenAt, madeBy: 'chef' });
+    else await createRecord<FormulationChoice>(db, 'formulationChoices', { contextKind: 'kitchen', contextId: kitchenId, preparationId, formulationId, chosenAt, madeBy: 'chef' });
   });
 }
 

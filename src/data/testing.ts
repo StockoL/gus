@@ -118,7 +118,7 @@ export function syntheticImage(seed: number, size = 64): Blob {
 /**
  * Loads the S1 difficult-case fixtures (src/domain/culinary/difficultCases.ts)
  * as real records: kitchens, ingredients, products, preparations,
- * formulations, revisions, a suggestion, two dishes and their lines.
+ * formulations, revisions, two dishes and their lines.
  */
 export async function seedDifficultCases(db: import('./schema').GusDatabase): Promise<void> {
   const fx = await import('../domain/culinary/difficultCases');
@@ -136,7 +136,6 @@ export async function seedDifficultCases(db: import('./schema').GusDatabase): Pr
     ['preparations', fx.preparations],
     ['formulations', fx.formulations],
     ['formulationRevisions', fx.revisions.map((r) => ({ ...r, aggregateId: r.formulationId }))],
-    ['formulationChoiceSuggestions', fx.suggestions],
     ['dishes', [fx.dish, fx.unresolvedDish]],
     ['dishLines', [...fx.dishLines, ...fx.unresolvedDishLines].map((l) => ({ ...l, aggregateId: l.dishId }))],
   ];

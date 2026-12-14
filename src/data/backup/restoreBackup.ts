@@ -15,8 +15,9 @@ import { strFromU8 } from 'fflate';
 import { rebuildIndexes } from '../indexes';
 import { checkIntegrity } from '../integrity';
 import { sha256Hex } from '../mediaStore';
-import { RECORD_TABLES, SCHEMA_VERSION, type GusDatabase } from '../schema';
+import { RECORD_TABLES, RETIRED_TABLES_V7, SCHEMA_VERSION, type GusDatabase } from '../schema';
 import { upgradeRows } from '../rowFixes';
+import { applyV7, planV7, UPGRADE_REPORT, upgradeReport } from '../upgrades/v7';
 import {
   BACKUP_FORMAT,
   BACKUP_FORMAT_VERSION,
@@ -74,7 +75,8 @@ export async function restoreBackup(target: GusDatabase, source: BackupSource, o
         throw new BackupError('data-hash-mismatch', 'The backup’s records don’t match its manifest: it may be damaged.');
       data = parseJson(bytes) as BackupData;
       if (!data?.notebook?.notebookId || !data.tables) throw new BackupError('malformed-data', 'The backup’s records are incomplete.');
-      const unknown = Object.keys(data.tables).filter((t) => !(RECORD_TABLES as readonly string[]).includes(t));
+      const known: readonly string[] = [...RECORD_TABLES, ...RETIRED_TABLES_V7];
+      const unknown = Object.keys(data.tables).filter((t) => !known.includes(t));
       if (unknown.length) throw new BackupError('malformed-data', `The backup holds tables this Gus doesn’t know (${unknown.join(', ')}).`);
       for (const [table, count] of Object.entries(manifest.counts)) {
         const rows = (data.tables as Record<string, unknown[]>)[table];
@@ -125,8 +127,15 @@ export async function finishRestore(
   media: { mediaRestored: number; blobRows: { hash: string; size: number; type: string }[] },
   options: { newEpoch?: boolean } = {},
 ): Promise<RestoreResult> {
+  // Tables schema v7 retired (D169): only an older backup may hold them, and they're discarded.
+  const from = finalManifest.schemaVersion;
+  const retired = Object.keys(finalData.tables).filter((t) => (RETIRED_TABLES_V7 as readonly string[]).includes(t));
+  if (retired.length && from >= 7) throw new BackupError('malformed-data', `The backup holds tables this Gus doesn’t know (${retired.join(', ')}).`);
+  const raw = finalData.tables as Record<string, unknown[] | undefined>;
+  // The v7 upgrade's plan is made from the rows as they were, before the row fixes (upgrades/v7.ts).
+  const v7 = from < 7 ? planV7({ kitchens: (raw.kitchens ?? []) as Record<string, unknown>[], formulations: (raw.formulations ?? []) as Record<string, unknown>[], choices: (raw.formulationChoices ?? []) as Record<string, unknown>[] }) : null;
   // A backup from an earlier schema gets the same row fixes as a database upgrade.
-  const tables = Object.fromEntries(Object.entries(finalData.tables).map(([name, rows]) => [name, upgradeRows(name, rows ?? [], finalManifest.schemaVersion)]));
+  const tables = Object.fromEntries(Object.entries(raw).filter(([name]) => !retired.includes(name)).map(([name, rows]) => [name, upgradeRows(name, rows ?? [], from)]));
 
   // Records, media descriptions, then identity, in one transaction.
   const notebook = { ...finalData.notebook, epoch: options.newEpoch ? crypto.randomUUID() : finalData.notebook.epoch };
@@ -140,6 +149,11 @@ export async function finishRestore(
     for (const b of media.blobRows) await target.table('blobs').put({ hash: b.hash, size: b.size, type: b.type, createdAt });
     await target.meta.put({ key: 'notebook', value: notebook });
     // This installation's device identity is its own, never the backup's (CONTINUITY.md §4).
+    // The v7 upgrade's changes are this installation's, made after the notebook's identity is in place.
+    if (v7) {
+      if (v7.choices.length || v7.sources.length) await applyV7(target, v7);
+      await target.meta.put({ key: UPGRADE_REPORT, value: upgradeReport(v7) });
+    }
   });
 
   // Derived indexes are never in a backup: rebuilt from the records (§8.5).

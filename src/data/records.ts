@@ -139,26 +139,28 @@ export async function stampNew<T extends RecordBase>(
  * Changes a record: new dot, vector moved forward. Refuses a tombstoned record
  * unless `revive` is set, in which case the record comes back as a new change
  * in the same history (never a fresh record that forgets it was deleted).
+ * `keepDeleted` changes a tombstoned record and leaves it deleted (schema
+ * upgrades only: provenance moved on a deleted record, D169).
  */
 export async function updateRecord<T extends RecordBase>(
   db: GusDatabase,
   name: RecordTableName,
   id: string,
   changes: Partial<Fields<T>>,
-  options: { revive?: boolean } = {},
+  options: { revive?: boolean; keepDeleted?: boolean } = {},
 ): Promise<void> {
   await db.transaction(async (db) => {
     const current = await table<T>(db, name).get(id);
     if (!current) throw new RecordError(`No ${name} record ${id}`);
-    if (current.deletedAt && !options.revive) throw new RecordError(`${name} record ${id} was deleted`);
+    if (current.deletedAt && !options.revive && !options.keepDeleted) throw new RecordError(`${name} record ${id} was deleted`);
     const { dot, epoch } = await nextDot(db);
     const protectedFields = ['id', 'aggregateId', 'createdAt', 'deletedAt', 'deletedBy', 'epoch', 'vv', 'dot'];
     const safe = Object.fromEntries(Object.entries(changes).filter(([key]) => !protectedFields.includes(key)));
     await table<T>(db, name).put({
       ...current,
       ...safe,
-      deletedAt: null,
-      deletedBy: null,
+      deletedAt: options.keepDeleted ? current.deletedAt : null,
+      deletedBy: options.keepDeleted ? current.deletedBy : null,
       updatedAt: now(),
       epoch,
       vv: { ...current.vv, [dot.deviceId]: dot.counter },

@@ -20,18 +20,17 @@ describe('formulation in force (D100)', () => {
     expect(resolveInForce('prep-romesco', [null], data)).toMatchObject({ status: 'resolved', formulationId: 'f-romesco-own' });
   });
 
-  it('several formulations stay unresolved, listing all of them and offering the suggestion', () => {
+  it('several formulations stay unresolved, listing all of them', () => {
     expect(resolveInForce('prep-hollandaise', [fx.KITCHEN], data)).toEqual({
       status: 'unresolved',
       reason: 'several',
       candidates: ['f-hollandaise-classic', 'f-hollandaise-brown', 'f-hollandaise-lemon'],
-      suggestionId: 'f-hollandaise-classic',
       contextId: fx.KITCHEN,
     });
   });
 
-  it('a deliberate choice decides, and a suggestion never does', () => {
-    const chosen = culinaryData({ ...fx, choices: [{ id: 'c1', contextKind: 'kitchen', contextId: fx.KITCHEN, preparationId: 'prep-hollandaise', formulationId: 'f-hollandaise-lemon', chosenAt: '2026-12-01' }] });
+  it('a deliberate choice decides', () => {
+    const chosen = culinaryData({ ...fx, choices: [{ id: 'c1', contextKind: 'kitchen', contextId: fx.KITCHEN, preparationId: 'prep-hollandaise', formulationId: 'f-hollandaise-lemon', chosenAt: '2026-12-01', madeBy: 'chef' }] });
     expect(resolveInForce('prep-hollandaise', [fx.KITCHEN], chosen)).toMatchObject({ status: 'resolved', formulationId: 'f-hollandaise-lemon', via: 'choice' });
   });
 });

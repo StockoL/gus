@@ -14,7 +14,7 @@
 
 import { readLine } from '../quantity/read';
 import type { LineScaling } from '../quantity/types';
-import type { Dish, DishLine, Formulation, FormulationChoiceSuggestion, FormulationRevision, Id, Ingredient, IngredientLine, LineTarget, Preparation, Product } from './types';
+import type { Dish, DishLine, Formulation, FormulationRevision, Id, Ingredient, IngredientLine, LineTarget, Preparation, Product } from './types';
 
 export const KITCHEN = 'kitchen-example';
 export const BISTRO = 'kitchen-bistro';
@@ -98,14 +98,13 @@ function formulation(id: Id, preparationId: Id, extra: Partial<Formulation>): Fo
     personalPractice: null,
     sourceRefs: [],
     derivedFrom: null,
-    // Recorded as established: not-recorded development is eligible only under the Mep rule (D100, D-3).
+    // Recorded as established: not-recorded development is never eligible automatically (D100, D169).
     development: 'established',
     labelIds: [],
     note: '',
     batchLimit: null,
     adoptedRevisionId: `${id}-r1`,
     archivedAt: null,
-    legacy: null,
     ...extra,
   };
 }
@@ -196,10 +195,6 @@ export const revisions: FormulationRevision[] = [
   revision('f-hollandaise-lemon-r1', 'f-hollandaise-lemon', [line('l-hl-butter', 'butter 200g', ingredient('ing-butter')), line('l-hl-lemon', 'lemon ½', ingredient('ing-lemon'))], '250ml'),
   revision('f-brown-r1', 'f-brown', [line('l-br-demi', '100ml', prep('prep-demi'))], '1l'),
   revision('f-demi-r1', 'f-demi', [line('l-de-brown', '500ml', prep('prep-brown'))], '1l'),
-];
-
-export const suggestions: FormulationChoiceSuggestion[] = [
-  { id: 'sug-hollandaise', contextId: KITCHEN, preparationId: 'prep-hollandaise', formulationId: 'f-hollandaise-classic', origin: 'mep-import' },
 ];
 
 export const dish: Dish = { id: 'dish-leeks', name: 'Grilled leeks, romesco', description: '', kitchenId: KITCHEN, restriction: 'workplace', platingPhotoId: null, platingSpec: '', tagIds: [] };

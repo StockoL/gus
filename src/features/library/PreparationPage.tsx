@@ -4,11 +4,11 @@
  * - formulations as a compact chooser: the name, then only what tells it apart,
  *   beneath it; the one in force carries a badge and the one being read is the
  *   selected row; the full metadata is in one "About this formulation" disclosure;
- * - an unresolved formulation in force is stated plainly, and Mep's earlier pick
- *   is offered only as a suggestion, never as a choice;
+ * - an unresolved formulation in force is stated plainly; a choice the v7
+ *   upgrade made (D169) says so, and is never shown as the chef's;
  * - the recipe as ingredients and method, side by side where the record is wide
  *   enough (a container query in library.css), quantities set apart from units.
- * Reading pages hold no inputs (Mep's rule, kept).
+ * Reading pages hold no inputs.
  *
  * S2 adds the ways into development, all leading off the page (reading pages
  * hold no inputs): Edit (the whole formulation, or one section), a "Draft not
@@ -34,7 +34,7 @@ import { AllergenSummary } from './AllergenSummary';
 import { AboutDialog, NewFormulationDialog } from './FormulationDialogs';
 import { GuidanceSections, MethodSteps } from './Reading';
 import type { WalkedLine } from '../../domain/formulations/walk';
-import { CHANGE_KIND_LONG, CHANGE_KIND_TEXT, formatDate, MEP_CATEGORY_TEXT, PERSONAL_PRACTICE_TEXT, RESTRICTION_TEXT, SCALE_NOTE_TEXT, UNSCALED_TEXT } from './words';
+import { CHANGE_KIND_LONG, CHANGE_KIND_TEXT, formatDate, PERSONAL_PRACTICE_TEXT, RESTRICTION_TEXT, SCALE_NOTE_TEXT, UNSCALED_TEXT } from './words';
 
 export const FACTORS: [number, string][] = [
   [0.5, '×½'],
@@ -125,7 +125,6 @@ function distinguishing(s: FormulationSummary, all: FormulationSummary[]): strin
   if (f.development === 'experimental') parts.push('experimental');
   if (!f.adoptedRevisionId) parts.push('no adopted revision');
   if (f.derivedFrom) parts.push('a copy');
-  if (parts.length === 0 && f.legacy?.sourceCategory) parts.push(`recorded in Mep as ${MEP_CATEGORY_TEXT[f.legacy.sourceCategory]}`);
   return parts.join(' · ');
 }
 
@@ -242,10 +241,6 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
                     : 'None has an adopted revision yet.'}
               </>
             )}
-            {view.inForce.suggestionId &&
-              (view.inForce.suggestionId === reading?.formulation.id
-                ? ' Mep used this one here: a suggestion, not a choice.'
-                : ` Mep used ${view.formulations.find((s) => s.formulation.id === (view.inForce as { suggestionId: string }).suggestionId)?.kitchenName ?? 'another one'}’s: a suggestion, not a choice.`)}
           </Notice>
         )}
         {kitchenId && reading && inForceId !== reading.formulation.id && isOperational(reading.formulation) && (
@@ -258,6 +253,18 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
         {kitchenId && reading && !isOperational(reading.formulation) && !reading.formulation.archivedAt && (
           <p class="text-muted">This formulation can be read, but it can’t be used in {kitchenName} until a revision of it is adopted.</p>
         )}
+        {chosenHere && kitchenId && view.choiceMadeBy === 'upgrade' && (
+          <div class="flow">
+            <p class="text-muted">
+              Kept in force in {kitchenName} by an update to Gus, so it stayed as it was when an older rule was retired. You haven’t chosen it.
+            </p>
+            <p>
+              <button type="button" class="button" data-variant="ghost" onClick={() => void choose()}>
+                Choose this one for {kitchenName}
+              </button>
+            </p>
+          </div>
+        )}
         {chosenHere && kitchenId && (
           <p>
             <button
@@ -269,7 +276,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
                 setStatus(`No longer chosen for ${kitchenName}. The usual rules apply again.`);
               }}
             >
-              Stop choosing this one in {kitchenName}
+              {view.choiceMadeBy === 'upgrade' ? `Stop using this one in ${kitchenName}` : `Stop choosing this one in ${kitchenName}`}
             </button>
           </p>
         )}
@@ -299,19 +306,13 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
               {reading.sources.length > 0 && (
                 <>
                   <dt>Source</dt>
-                  <dd>{reading.sources.map((src) => src.title).join('; ')}</dd>
+                  <dd>{reading.sources.map((src) => (src.note ? `${src.title}. ${src.note}` : src.title)).join('; ')}</dd>
                 </>
               )}
               {reading.labels.length > 0 && (
                 <>
                   <dt>Labels</dt>
                   <dd>{reading.labels.join(', ')}</dd>
-                </>
-              )}
-              {f.legacy?.sourceCategory && (
-                <>
-                  <dt>From Mep</dt>
-                  <dd>Recorded as {MEP_CATEGORY_TEXT[f.legacy.sourceCategory]}</dd>
                 </>
               )}
               {f.derivedFrom && (
@@ -355,7 +356,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
             <p class="recipe__note">
               {[
                 factor !== 1 ? `Working quantities at ${FACTORS.find(([v]) => v === factor)?.[1] ?? `×${factor}`}; times and temperatures aren’t scaled.` : null,
-                view.revision.yield?.provenance === 'mep-variation-level' ? 'Yield from Mep, which recorded it for the recipe rather than each version.' : null,
+                view.revision.yield?.provenance === 'mep-variation-level' ? 'Yield recorded for the recipe as a whole rather than this revision.' : null,
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -427,8 +428,8 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
                 <a href={here({ r: r.id === reading.formulation.adoptedRevisionId ? null : r.id })} aria-current={view.revision?.id === r.id ? 'true' : undefined}>
                   Revision {r.number}
                 </a>{' '}
-                · <span title={CHANGE_KIND_LONG[r.changeKind]}>{CHANGE_KIND_TEXT[r.changeKind]}</span> · {r.changeKind === 'import' ? `saved in Mep ${formatDate(r.adoptedAt)}` : formatDate(r.adoptedAt)}
-                {r.id === reading.formulation.adoptedRevisionId ? (r.changeKind === 'import' ? ' · current, carried over from Mep' : ' · current') : ''}
+                · <span title={CHANGE_KIND_LONG[r.changeKind]}>{CHANGE_KIND_TEXT[r.changeKind]}</span> · {formatDate(r.adoptedAt)}
+                {r.id === reading.formulation.adoptedRevisionId ? ' · current' : ''}
                 {r.changeNote ? ` · ${r.changeNote}` : ''}
               </li>
             ))}

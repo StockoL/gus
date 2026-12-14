@@ -9,7 +9,7 @@ import type { LineTarget } from '../domain/culinary/types';
 import { contentProblems } from '../domain/formulations/editing';
 import { isAtLeastAsStrict, type Restriction } from '../domain/restriction/restriction';
 import { checkBlobFiles } from './mediaStore';
-import { RECORD_TABLES, TERMINAL_RUN_STATES, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationChoiceSuggestion, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product } from './schema';
+import { RECORD_TABLES, TERMINAL_RUN_STATES, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product } from './schema';
 import { engine } from './store/engine';
 
 export interface IntegrityProblem {
@@ -42,7 +42,7 @@ export async function checkIntegrity(db: GusDatabase, options: { deep?: boolean 
   if (!notebook) report('meta', 'notebook', 'missing notebook identity');
 
   // Every record's change metadata (D121), checked by the core where the rows are stored: only
-  // problems come back, so a large notebook's rows (legacy, the import map) don't travel (F2-6).
+  // problems come back, so a large notebook's rows don't travel (F2-6).
   for (const name of RECORD_TABLES) for (const p of await engine().checkRecords(db.name, name)) report(name, p.id, p.problem);
 
   const blobs = new Map<string, number>();
@@ -146,6 +146,8 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
     }
     if (f.derivedFrom && !formulationById.has(f.derivedFrom.formulationId)) report('formulations', f.id, 'derived from a formulation that is missing');
     for (const ref of f.sourceRefs) if (!sourceIds.has(ref.sourceId)) report('formulations', f.id, `source ${ref.sourceId} is missing`);
+    // Schema v7 (D169) turned the retired legacy field into sources; none is left behind.
+    if ('legacy' in f) report('formulations', f.id, 'still carries the retired legacy field');
   });
 
   await each<FormulationRevision>('formulationRevisions', (r) => {
@@ -223,10 +225,7 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
   await each<FormulationChoice>('formulationChoices', (c) => {
     const f = formulationById.get(c.formulationId);
     if (!f || f.preparationId !== c.preparationId) report('formulationChoices', c.id, 'chosen formulation is missing or belongs to another preparation');
-  });
-  await each<FormulationChoiceSuggestion>('formulationChoiceSuggestions', (s) => {
-    const f = formulationById.get(s.formulationId);
-    if (!f || f.preparationId !== s.preparationId) report('formulationChoiceSuggestions', s.id, 'suggested formulation is missing or belongs to another preparation');
+    if (c.madeBy !== 'chef' && c.madeBy !== 'upgrade') report('formulationChoices', c.id, `unknown maker "${String(c.madeBy)}"`);
   });
   return problems;
 }

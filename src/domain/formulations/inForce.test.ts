@@ -1,29 +1,27 @@
 /**
  * Regression fixtures for the D100 resolution hierarchy as amended by D122
- * (eligibility: not archived, not experimental, adopted, and established or the
- * Mep compatibility rule) and D123 (tier 4 reads personal practice, never the
+ * (eligibility: not archived, not experimental, adopted, and established; the
+ * Mep compatibility rule was retired at schema v7, D169) and D123 (tier 4 reads personal practice, never the
  * disclosure restriction).
  */
 import { describe, expect, it } from 'vitest';
-import type { Formulation, FormulationChoice, FormulationChoiceSuggestion, FormulationLegacy } from '../culinary/types';
-import { isAutoEligible, isOperational, mepCompatible, resolveInForce, type InForceData } from './inForce';
+import type { Formulation, FormulationChoice } from '../culinary/types';
+import { isAutoEligible, isOperational, resolveInForce, type InForceData } from './inForce';
 
 const KITCHEN = 'kitchen-a';
 const OTHER = 'kitchen-b';
 
 function f(id: string, extra: Partial<Formulation> = {}): Formulation {
-  return { id, preparationId: 'prep', name: '', restriction: 'personal', kitchenId: null, personalPractice: null, sourceRefs: [], derivedFrom: null, development: 'established', labelIds: [], note: '', batchLimit: null, adoptedRevisionId: `${id}-r1`, archivedAt: null, legacy: null, ...extra };
+  return { id, preparationId: 'prep', name: '', restriction: 'personal', kitchenId: null, personalPractice: null, sourceRefs: [], derivedFrom: null, development: 'established', labelIds: [], note: '', batchLimit: null, adoptedRevisionId: `${id}-r1`, archivedAt: null, ...extra };
 }
-const fromMep = (sourceCategory: FormulationLegacy['sourceCategory'], readiness: FormulationLegacy['readiness'] = null): Partial<Formulation> => ({ development: null, legacy: { sourceCategory, readiness, attributionText: null } });
-const choose = (formulationId: string, contextId = KITCHEN, preparationId = 'prep'): FormulationChoice => ({ id: `c-${formulationId}`, contextKind: 'kitchen', contextId, preparationId, formulationId, chosenAt: '2026-12-01' });
-const suggest = (formulationId: string, contextId = KITCHEN): FormulationChoiceSuggestion => ({ id: `s-${formulationId}`, contextId, preparationId: 'prep', formulationId, origin: 'mep-import' });
-const data = (formulations: Formulation[], choices: FormulationChoice[] = [], suggestions: FormulationChoiceSuggestion[] = []): InForceData => ({ formulations, choices, suggestions });
+const choose = (formulationId: string, contextId = KITCHEN, preparationId = 'prep'): FormulationChoice => ({ id: `c-${formulationId}`, contextKind: 'kitchen', contextId, preparationId, formulationId, chosenAt: '2026-12-01', madeBy: 'chef' });
+const data = (formulations: Formulation[], choices: FormulationChoice[] = []): InForceData => ({ formulations, choices });
 const inKitchen = (d: InForceData) => resolveInForce('prep', [KITCHEN], d);
 /** Established as the chef's personal practice (D123). */
 const mine: Partial<Formulation> = { personalPractice: true };
 
 describe('eligibility (D-1, D-2, D-3)', () => {
-  it('needs: not archived, not experimental, an adopted revision, established or the Mep rule', () => {
+  it('needs: not archived, not experimental, an adopted revision, and established', () => {
     expect(isAutoEligible(f('ok'))).toBe(true);
     expect(isAutoEligible(f('archived', { archivedAt: '2026-11-30' }))).toBe(false);
     expect(isAutoEligible(f('trial', { development: 'experimental' }))).toBe(false);
@@ -31,20 +29,8 @@ describe('eligibility (D-1, D-2, D-3)', () => {
     expect(isAutoEligible(f('made in Gus, development not recorded', { development: null }))).toBe(false);
   });
 
-  it('the Mep compatibility rule covers imported recipes with unknown development, never ideas, never Gus’s own', () => {
-    expect(mepCompatible(f('house', fromMep('house')))).toBe(true);
-    expect(mepCompatible(f('mine', fromMep('mine')))).toBe(true);
-    expect(mepCompatible(f('book', fromMep('book')))).toBe(true);
-    expect(mepCompatible(f('unrecorded category', fromMep(null)))).toBe(true);
-    expect(mepCompatible(f('idea', fromMep('idea')))).toBe(false);
-    expect(mepCompatible(f('gus', { development: null }))).toBe(false);
-    // Recorded development wins over the rule: a recorded experiment stays an experiment.
-    expect(isAutoEligible(f('mep-experiment', { ...fromMep('house'), development: 'experimental' }))).toBe(false);
-  });
-
-  it('Mep’s “ready” is not evidence of anything: an idea marked ready is still not automatic', () => {
-    expect(isAutoEligible(f('idea', fromMep('idea', 'ready')))).toBe(false);
-    expect(isAutoEligible(f('house', fromMep('house', 'draft')))).toBe(true);
+  it('not-recorded development is never automatic, whatever the formulation’s history (D169)', () => {
+    expect(isAutoEligible(f('imported, development not recorded', { development: null, sourceRefs: [{ sourceId: 'v7-source:x', locator: null }] }))).toBe(false);
   });
 
   it('operational use needs only an adopted revision and no archive; an experiment can be operational', () => {
@@ -90,12 +76,12 @@ describe('the hierarchy', () => {
 
   it('2. an unadopted formulation is never in force, and isn’t a candidate for choosing', () => {
     const result = inKitchen(data([f('unadopted', { kitchenId: KITCHEN, adoptedRevisionId: null })]));
-    expect(result).toEqual({ status: 'unresolved', reason: 'none-eligible', candidates: [], suggestionId: null, contextId: KITCHEN });
+    expect(result).toEqual({ status: 'unresolved', reason: 'none-eligible', candidates: [], contextId: KITCHEN });
   });
 
   it('3. several eligible kitchen formulations alongside a personal one need an explicit choice', () => {
-    const d = data([f('a', { kitchenId: KITCHEN, restriction: 'workplace' }), f('b', { kitchenId: KITCHEN, restriction: 'personal' }), f('own', mine)], [], [suggest('b')]);
-    expect(inKitchen(d)).toMatchObject({ status: 'unresolved', reason: 'several', suggestionId: 'b' });
+    const d = data([f('a', { kitchenId: KITCHEN, restriction: 'workplace' }), f('b', { kitchenId: KITCHEN, restriction: 'personal' }), f('own', mine)]);
+    expect(inKitchen(d)).toMatchObject({ status: 'unresolved', reason: 'several' });
   });
 
   it('4. with no eligible kitchen formulation, the sole eligible personal one resolves; workplace from elsewhere is never assumed', () => {
@@ -106,9 +92,9 @@ describe('the hierarchy', () => {
     expect(inKitchen(data([f('trial', { development: 'experimental', ...mine })]))).toMatchObject({ status: 'unresolved', reason: 'none-eligible' });
   });
 
-  it('5. several eligible personal formulations need a choice; Mep’s pick stays a suggestion', () => {
-    const result = inKitchen(data([f('one', mine), f('two', mine)], [], [suggest('two')]));
-    expect(result).toMatchObject({ status: 'unresolved', reason: 'several', suggestionId: 'two', candidates: ['one', 'two'] });
+  it('5. several eligible personal formulations need a choice', () => {
+    const result = inKitchen(data([f('one', mine), f('two', mine)]));
+    expect(result).toMatchObject({ status: 'unresolved', reason: 'several', candidates: ['one', 'two'] });
   });
 
   it('6. nothing eligible: unresolved; no formulation at all: none', () => {
@@ -117,23 +103,9 @@ describe('the hierarchy', () => {
     expect(inKitchen(data([]))).toEqual({ status: 'none' });
   });
 
-  it('a suggestion of a formulation that can’t be chosen isn’t offered', () => {
-    expect(inKitchen(data([f('a', mine), f('b', mine), f('unadopted', { adoptedRevisionId: null, ...mine })], [], [suggest('unadopted')]))).toMatchObject({ status: 'unresolved', suggestionId: null });
-  });
-});
-
-describe('imported Mep formulations', () => {
-  it('a current version with unknown development resolves under the compatibility rule', () => {
-    expect(inKitchen(data([f('house', { kitchenId: KITCHEN, restriction: 'unknown', ...fromMep('house') })]))).toMatchObject({ status: 'resolved', formulationId: 'house', via: 'single-candidate' });
-  });
-
-  it('an idea never becomes the default; Mep’s pick is offered as a suggestion', () => {
-    const d = data([f('idea', { kitchenId: KITCHEN, ...fromMep('idea') })], [], [suggest('idea')]);
-    expect(inKitchen(d)).toMatchObject({ status: 'unresolved', reason: 'none-eligible', candidates: ['idea'], suggestionId: 'idea' });
-  });
-
-  it('an empty imported recipe (no adopted revision) can be read but is never in force', () => {
-    expect(inKitchen(data([f('empty', { kitchenId: KITCHEN, adoptedRevisionId: null, ...fromMep('house') })]))).toMatchObject({ status: 'unresolved', candidates: [] });
+  it('a choice the v7 upgrade made decides as a choice does (D169)', () => {
+    const kept: FormulationChoice = { ...choose('b'), madeBy: 'upgrade' };
+    expect(inKitchen(data([f('a', { kitchenId: KITCHEN }), f('b', { kitchenId: KITCHEN, development: null })], [kept]))).toMatchObject({ status: 'resolved', formulationId: 'b', via: 'choice' });
   });
 });
 

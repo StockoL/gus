@@ -19,6 +19,7 @@ import { Database, type EntityTable } from './store/database';
 import type * as C from '../domain/culinary/types';
 import type { Restriction } from '../domain/restriction/restriction';
 import { fixFormulationV3 } from './rowFixes';
+import { upgradeToV7 } from './upgrades/v7';
 
 /**
  * The current schema version. Separate from the app version and the backup-format version (§8.5).
@@ -31,12 +32,16 @@ import { fixFormulationV3 } from './rowFixes';
  *      earlier builds refuse this database and its backups instead of misreading them.
  *   6  F2 (F2-Q1, W4): menus, menuDishes, menuSectionAssignments (additive). An earlier
  *      build would drop menus from backups it made of this notebook, so it refuses it.
+ *   7  H (D169): Mep compatibility retired. Removes formulationChoiceSuggestions,
+ *      legacyRecords and importMap; formulations lose `legacy` (kept as sources);
+ *      choices gain `madeBy`. What the retired rule kept in force is kept as
+ *      choices made by the upgrade (upgrades/v7.ts).
  *
  * The principle (D136): this version advances whenever an older build could interpret
  * newer records in a materially misleading or unsafe way, even when the stored
  * structure is still physically compatible.
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** A change by one device: its id and its counter at that change (CONTINUITY.md §4). */
 export interface Dot {
@@ -67,8 +72,9 @@ export interface RecordBase {
 }
 
 export interface MetaRow {
-  key: 'notebook' | 'device';
-  value: NotebookMeta | DeviceMeta;
+  /** `upgrade-v7`: what the v7 upgrade did here (upgrades/v7.ts); local, never backed up. */
+  key: 'notebook' | 'device' | 'upgrade-v7';
+  value: NotebookMeta | DeviceMeta | Record<string, unknown>;
 }
 
 export interface NotebookMeta {
@@ -154,7 +160,6 @@ export type FormulationRevision = C.FormulationRevision & RecordBase;
 /** S2: developing work, one per formulation (id = the formulation's id). Its own aggregate. */
 export type FormulationDraft = C.FormulationDraft & RecordBase;
 export type FormulationChoice = C.FormulationChoice & RecordBase;
-export type FormulationChoiceSuggestion = C.FormulationChoiceSuggestion & RecordBase;
 export type Ingredient = C.Ingredient & RecordBase;
 /** Products and suppliers are always workplace material (DECISION 72). */
 export type Product = C.Product & RecordBase;
@@ -165,42 +170,12 @@ export type Menu = C.Menu & RecordBase;
 export type MenuDish = C.MenuDish & RecordBase;
 export type MenuSectionAssignment = C.MenuSectionAssignment & RecordBase;
 
-/** A source (§6.3). From Mep: one per formulation with `sourceDetail`, kind unknown, the text kept. */
+/** A source (§6.3). Kind unknown for text kept as recorded (an earlier import's `sourceDetail`, v7's earlier-notebook provenance). */
 export interface Source extends RecordBase {
   kind: 'unknown' | 'book' | 'person' | 'workplace' | 'website' | 'other';
   title: string;
   restriction: Restriction;
   note: string;
-}
-
-/** Something from Mep with no Gus equivalent yet, kept readable (GUS_MIGRATION §7). */
-export interface LegacyRecord extends RecordBase {
-  importRunId: string;
-  sourceTable: string;
-  sourceId: string | null;
-  reason: 'unexpected-table' | 'unmapped-field' | 'orphan' | 'superseded-setting' | 'no-equivalent';
-  /** True when the record waits for a feature still to be built (named in every report). */
-  temporary: boolean;
-  /** The step planned to map it (F2-Q3: F3, F4, F8, FPU, after FPU, undecided); null for permanent legacy. Absent before F2. */
-  plannedFor?: string | null;
-  /** Its references, resolved to Gus records where their targets were mapped (F2 W4.3). Absent before F2. */
-  links?: { field: string; mepTable: string; mepId: string; to: { kind: string; id: string } | null; resolution: string }[];
-  data: unknown;
-  related: { kind: string; id: string } | null;
-  restriction: Restriction;
-  state: 'unreviewed' | 'kept' | 'resolved' | 'archived';
-  resolution: string;
-}
-
-/** For every Mep row, what it became in Gus (GUS_MIGRATION §4). */
-export interface ImportMapEntry extends RecordBase {
-  importRunId: string;
-  mepTable: string;
-  mepId: string;
-  gusKind: string;
-  gusId: string;
-  /** For lines and steps: the revision and element they became. */
-  element: { revisionId: string; elementId: string } | null;
 }
 
 /** Derived (§8.4): rebuilt from adopted revisions and dish lines; never in a backup. */
@@ -234,7 +209,6 @@ export const RECORD_TABLES = [
   'formulationRevisions',
   'formulationDrafts',
   'formulationChoices',
-  'formulationChoiceSuggestions',
   'ingredients',
   'products',
   'suppliers',
@@ -244,9 +218,10 @@ export const RECORD_TABLES = [
   'menuDishes',
   'menuSectionAssignments',
   'sources',
-  'legacyRecords',
-  'importMap',
 ] as const;
+
+/** Tables schema v7 retired (D169): accepted in an older backup and discarded. */
+export const RETIRED_TABLES_V7 = ['formulationChoiceSuggestions', 'legacyRecords', 'importMap'] as const;
 
 /** Derived tables: rebuilt, never backed up (§8.4). */
 export const DERIVED_TABLES = ['ingredientUses', 'preparationUses'] as const;
@@ -265,7 +240,6 @@ export class GusDatabase extends Database {
   declare formulationRevisions: EntityTable<FormulationRevision, 'id'>;
   declare formulationDrafts: EntityTable<FormulationDraft, 'id'>;
   declare formulationChoices: EntityTable<FormulationChoice, 'id'>;
-  declare formulationChoiceSuggestions: EntityTable<FormulationChoiceSuggestion, 'id'>;
   declare ingredients: EntityTable<Ingredient, 'id'>;
   declare products: EntityTable<Product, 'id'>;
   declare suppliers: EntityTable<Supplier, 'id'>;
@@ -275,8 +249,6 @@ export class GusDatabase extends Database {
   declare menuDishes: EntityTable<MenuDish, 'id'>;
   declare menuSectionAssignments: EntityTable<MenuSectionAssignment, 'id'>;
   declare sources: EntityTable<Source, 'id'>;
-  declare legacyRecords: EntityTable<LegacyRecord, 'id'>;
-  declare importMap: EntityTable<ImportMapEntry, 'id'>;
   declare ingredientUses: EntityTable<IngredientUse, 'id'>;
   declare preparationUses: EntityTable<PreparationUse, 'id'>;
 
@@ -329,6 +301,11 @@ export class GusDatabase extends Database {
       menuDishes: 'id, aggregateId, menuId, dishId',
       menuSectionAssignments: 'id, aggregateId, menuDishId, dishLineId',
     });
+    // H (D169): Mep compatibility retired. The upgrade keeps what was in force and where
+    // formulations came from; the three tables are removed after it, in the same commit.
+    this.version(7)
+      .stores({ formulationChoiceSuggestions: null, legacyRecords: null, importMap: null })
+      .upgrade(upgradeToV7);
   }
 
   protected override isRecordTable(table: string): boolean {

@@ -58,7 +58,6 @@ function formulationFields(preparationId: string, restriction: Restriction, kitc
     batchLimit: null,
     adoptedRevisionId: null,
     archivedAt: null,
-    legacy: null,
     restrictionAssertion: assertion,
     ...extra,
   } satisfies Omit<Formulation, 'id' | 'aggregateId' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'deletedBy' | 'epoch' | 'vv' | 'dot'>;

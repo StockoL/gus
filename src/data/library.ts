@@ -9,7 +9,7 @@ import { formulationAllergens, dishAllergens, type RecipeAllergens } from '../do
 import { resolveInForce, type InForce } from '../domain/formulations/inForce';
 import { walkFormulation, type FormulationWalk } from '../domain/formulations/walk';
 import { loadCulinaryData } from './culinary';
-import type { Dish, DishLine, Formulation, FormulationRevision, GusDatabase, Ingredient, Kitchen, ListValue, Product, Source } from './schema';
+import type { Dish, DishLine, Formulation, FormulationChoice, FormulationRevision, GusDatabase, Ingredient, Kitchen, ListValue, Product, Source } from './schema';
 
 const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' });
@@ -56,8 +56,10 @@ export interface FormulationSummary {
 export interface PreparationView {
   preparation: { id: string; name: string; aliases: string[]; type: string | null };
   formulations: FormulationSummary[];
-  /** The formulation in force in the current kitchen (or unresolved, with candidates and suggestion). */
+  /** The formulation in force in the current kitchen (or unresolved, with candidates). */
   inForce: InForce;
+  /** Who made the choice in force here, when a choice decides it: the chef, or the v7 upgrade (D169). */
+  choiceMadeBy: FormulationChoice['madeBy'] | null;
   /** The formulation being read: the one asked for, else the one in force, else the first. */
   reading: FormulationSummary | null;
   revision: FormulationRevision | null;
@@ -98,9 +100,10 @@ export async function preparationView(db: GusDatabase, preparationId: string, ki
       .map((r) => ({ id: r.id, number: r.number, changeKind: r.changeKind, changeNote: r.changeNote, adoptedAt: r.adoptedAt })),
   }));
   const inForce = resolveInForce(preparationId, [kitchenId], data);
+  const choice = inForce.status === 'resolved' && inForce.via === 'choice' ? data.choices.find((c) => c.contextId === kitchenId && c.preparationId === preparationId) : undefined;
   const wanted = options.formulationId ?? (inForce.status === 'resolved' ? inForce.formulationId : null);
   const reading = summaries.find((s) => s.formulation.id === wanted) ?? summaries[0] ?? null;
-  // Without an adopted revision (nothing chosen as current in Mep), the latest is read, marked as not adopted.
+  // Without an adopted revision, the latest is read, marked as not adopted.
   const revisionId = options.revisionId ?? reading?.formulation.adoptedRevisionId ?? reading?.revisions[0]?.id ?? null;
   const revision = revisionId ? ((data.revisions.get(revisionId) as FormulationRevision | undefined) ?? null) : null;
   const walk = reading && revision ? walkFormulation(reading.formulation.id, [kitchenId], data, { factor: options.factor ?? 1, revisionId: revision.id }) : null;
@@ -120,6 +123,7 @@ export async function preparationView(db: GusDatabase, preparationId: string, ki
     preparation: { id: preparation.id, name: preparation.name, aliases: preparation.aliases, type: preparation.typeId ? (listValue.get(preparation.typeId) ?? null) : null },
     formulations: summaries,
     inForce,
+    choiceMadeBy: choice?.madeBy ?? null,
     reading,
     revision,
     isAdoptedRevision: Boolean(revision && reading && revision.id === reading.formulation.adoptedRevisionId),

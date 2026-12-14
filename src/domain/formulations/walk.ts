@@ -18,7 +18,7 @@
 import { convertAmount } from '../scaling/scaling';
 import { scaleLine, type ScaledLine } from '../quantity/format';
 import type { LineReading } from '../quantity/types';
-import type { Formulation, FormulationChoice, FormulationChoiceSuggestion, FormulationRevision, Id, Ingredient, IngredientLine, Preparation, Product } from '../culinary/types';
+import type { Formulation, FormulationChoice, FormulationRevision, Id, Ingredient, IngredientLine, Preparation, Product } from '../culinary/types';
 import { resolveInForce, type InForce } from './inForce';
 
 /** Everything the walker reads, indexed. Built once per screen or calculation. */
@@ -28,7 +28,6 @@ export interface CulinaryData {
   formulationById: ReadonlyMap<Id, Formulation>;
   revisions: ReadonlyMap<Id, FormulationRevision>;
   choices: readonly FormulationChoice[];
-  suggestions: readonly FormulationChoiceSuggestion[];
   ingredients: ReadonlyMap<Id, Ingredient>;
   products: readonly Product[];
 }
@@ -38,7 +37,6 @@ export function culinaryData(rows: {
   formulations: readonly Formulation[];
   revisions: readonly FormulationRevision[];
   choices?: readonly FormulationChoice[];
-  suggestions?: readonly FormulationChoiceSuggestion[];
   ingredients: readonly Ingredient[];
   products?: readonly Product[];
 }): CulinaryData {
@@ -48,7 +46,6 @@ export function culinaryData(rows: {
     formulationById: new Map(rows.formulations.map((f) => [f.id, f])),
     revisions: new Map(rows.revisions.map((r) => [r.id, r])),
     choices: rows.choices ?? [],
-    suggestions: rows.suggestions ?? [],
     ingredients: new Map(rows.ingredients.map((i) => [i.id, i])),
     products: rows.products ?? [],
   };
