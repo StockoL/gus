@@ -33,9 +33,15 @@ const readingAt = (page: Page) =>
     const top = Math.max(scroller.getBoundingClientRect().top, record.getBoundingClientRect().top);
     const steps = [...document.querySelectorAll('.record .method-steps > li')];
     // More than a sliver showing (as Compositions.tsx judges it).
-    const index = steps.findIndex((li) => { const b = li.getBoundingClientRect(); return b.bottom > top + Math.min(24, b.height / 2); });
+    const index = steps.findIndex((li) => {
+      const b = li.getBoundingClientRect();
+      return b.bottom > top + Math.min(24, b.height / 2);
+    });
     return { index, y: Math.round(steps[index]!.getBoundingClientRect().top) };
   });
+
+/** Where a method step is on screen now. */
+const stepY = (page: Page, index: number) => page.locator('.record .method-steps > li').nth(index).evaluate((el) => Math.round(el.getBoundingClientRect().top));
 
 test.describe('resizing keeps the working context (W7a, F2-14)', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'sets its own viewports');
@@ -67,10 +73,8 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
       expect(page.url()).toBe(url);
       await expect(page.locator('.record__name')).toBeVisible();
       await expect(listRegion).toBeHidden();
-      // The same step is still where reading had got to, near where it was on screen.
-      const now = await readingAt(page);
-      expect(now.index, `reading position at ${width} px`).toBe(before.index);
-      expect(Math.abs(now.y - before.y), `step ${before.index + 1} on screen at ${width} px`).toBeLessThan(80);
+      // The step reading had got to is where it was on screen (the main area's top may move, as the heading steps back).
+      expect(Math.abs((await stepY(page, before.index)) - before.y), `step ${before.index + 1} on screen at ${width} px`).toBeLessThan(40);
     }
     await expect(page.getByRole('button', { name: 'Back to library' })).toBeVisible();
 
@@ -80,9 +84,7 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     expect(page.url()).toBe(url);
     expect(Math.abs((await listRegion.evaluate((el) => el.scrollTop)) - 400)).toBeLessThan(40);
     await expect(list.getByRole('link', { name: LONG })).toHaveAttribute('aria-current', 'page');
-    const back = await readingAt(page);
-    expect(back.index, 'reading position on the way back').toBe(before.index);
-    expect(Math.abs(back.y - before.y), 'on screen on the way back').toBeLessThan(80);
+    expect(Math.abs((await stepY(page, before.index)) - before.y), 'on screen on the way back').toBeLessThan(40);
   });
 
   test('searching the list while a record is open: folding keeps the field, its text, focus and caret', async ({ page }) => {

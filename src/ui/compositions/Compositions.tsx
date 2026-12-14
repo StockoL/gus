@@ -21,10 +21,12 @@
  * the screen's size or the device.
  *
  * Resizing is not navigation (W7a): crossing the threshold changes no route and
- * remounts nothing. The reading position is kept (the element at the top of the
- * region, or the field being typed in, stays where it was on screen), and a region
- * that holds the keyboard focus stays shown when the composition folds, so typing,
- * an IME composition, the caret and the selection are never interrupted.
+ * remounts nothing. The reading position is kept through any change of width, with
+ * or without a change of composition: what the chef was looking at when they last
+ * scrolled (the element at the top of the region, or the field being typed in) goes
+ * back where it was on screen, whichever element scrolls it now. A region that holds
+ * the keyboard focus stays shown when the composition folds, so typing, an IME
+ * composition, the caret and the selection are never interrupted.
  */
 
 import type { ComponentChildren } from 'preact';
@@ -44,13 +46,16 @@ const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSi
 /**
  * Whether `ref`'s element is at least `rem` wide, following resizes and text size.
  * `beforeChange` runs just before the answer changes, while the page still shows the
- * old composition (to note what must be kept across the change).
+ * old composition (to note what must be kept across the change); `resized` runs after
+ * any other change of its width, before the page is painted.
  */
-export function useRoomFor(ref: { current: HTMLElement | null }, rem: number | null, beforeChange?: (next: boolean) => void): boolean {
+export function useRoomFor(ref: { current: HTMLElement | null }, rem: number | null, beforeChange?: (next: boolean) => void, resized?: () => void): boolean {
   const [fits, setFits] = useState(true);
   const current = useRef(fits);
   const before = useRef(beforeChange);
   before.current = beforeChange;
+  const after = useRef(resized);
+  after.current = resized;
   useLayoutEffect(() => {
     const el = ref.current;
     if (rem === null || !el) {
@@ -58,9 +63,16 @@ export function useRoomFor(ref: { current: HTMLElement | null }, rem: number | n
       setFits(true);
       return;
     }
+    let width = el.clientWidth;
     const measure = () => {
       const next = el.clientWidth >= rem * remPx() - 0.5;
-      if (next === current.current) return;
+      // Only a change of width: content growing or shrinking is left to the browser.
+      const widthChanged = el.clientWidth !== width;
+      width = el.clientWidth;
+      if (next === current.current) {
+        if (widthChanged) after.current?.();
+        return;
+      }
       before.current?.(next);
       current.current = next;
       setFits(next);
@@ -135,11 +147,26 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   const noteLooking = () => {
     const root = container.current;
     if (!root) return;
+    const focused = document.activeElement;
     for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
       if (section.hidden) continue;
       const scroller = wideNow.current ? section : scrollContainer();
-      const el = anchorIn(section, Math.max(section.getBoundingClientRect().top, scroller.getBoundingClientRect().top));
+      // The field being typed in, else what's at the top of the view.
+      const el = focused && section.contains(focused) && focused.matches(TEXT_ENTRY) ? focused : anchorIn(section, Math.max(section.getBoundingClientRect().top, scroller.getBoundingClientRect().top));
       if (el) looking.current.set(section.dataset.region!, { el, y: el.getBoundingClientRect().top });
+    }
+  };
+  // After a resize that keeps the composition (text reflowing, the navigation changing around it):
+  // what the chef was looking at goes back where it was on screen.
+  const keepLooking = () => {
+    const root = container.current;
+    if (!root) return;
+    for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
+      const seen = looking.current.get(section.dataset.region!);
+      if (section.hidden || !seen || !seen.el.isConnected || !section.contains(seen.el)) continue;
+      const scroller = wideNow.current ? section : scrollContainer();
+      const delta = seen.el.getBoundingClientRect().top - seen.y;
+      if (Math.abs(delta) >= 1) scroller.scrollTop += delta;
     }
   };
 
@@ -169,7 +196,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       else setUncontrolled(focus);
     }
     if (next) setHeld(null);
-  });
+  }, keepLooking);
   const wide = fits;
   const shownId = !wide && held ? held : active;
   const scrollPositions = useRef(new Map<string, number>());
@@ -199,11 +226,13 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     };
     main.addEventListener('scroll', onScroll, { passive: true });
     root.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    root.addEventListener('focusin', onScroll);
     noteLooking();
     return () => {
       cancelAnimationFrame(frame);
       main.removeEventListener('scroll', onScroll);
       root.removeEventListener('scroll', onScroll, { capture: true });
+      root.removeEventListener('focusin', onScroll);
     };
   }, []);
 
