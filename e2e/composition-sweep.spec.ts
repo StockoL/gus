@@ -46,6 +46,10 @@ interface Measure {
   editPane: number | null;
   previewPane: number | null;
   overflow: number;
+  /** How far the page around the regions is scrolled (px): side by side, the regions own the scrolling. */
+  pageScroll: number;
+  /** The bottom bar's rows (1 when the five places fit in one). */
+  navRows: number;
   problems: string[];
 }
 
@@ -117,6 +121,21 @@ function measure(page: Page, screen: Screen, text: number): Promise<Measure> {
       const overflow = document.documentElement.scrollWidth - vw;
       if (overflow > 0) problems.push(`horizontal overflow ${overflow}px`);
 
+      // Navigation: every place's label whole and on screen (never shortened, hidden or icons alone),
+      // and the places in their order, left to right then down (W7a correction B).
+      const places = [...document.querySelectorAll<HTMLElement>('.shell-nav__list > li')].filter((li) => li.offsetParent);
+      for (const li of places) {
+        const label = li.querySelector<HTMLElement>('.shell-nav__label')!;
+        const b = label.getBoundingClientRect();
+        const style = getComputedStyle(label);
+        if (b.width < 2 || style.clipPath !== 'none' || style.visibility === 'hidden' || label.scrollWidth > label.clientWidth + 1 || b.right > vw + 0.5 || b.left < -0.5)
+          problems.push(`navigation label not whole: ${label.textContent}`);
+      }
+      const tops = places.map((li) => Math.round(li.getBoundingClientRect().top));
+      const reading = places.map((li, i) => ({ i, top: tops[i]!, left: li.getBoundingClientRect().left })).sort((a, b) => (Math.abs(a.top - b.top) > 4 ? a.top - b.top : a.left - b.left));
+      if (navMode === 'bar' && reading.some((p, k) => p.i !== k)) problems.push('navigation places out of order');
+      const navRows = navMode === 'bar' ? new Set(places.map((li) => Math.round(li.getBoundingClientRect().bottom / 8))).size : 0;
+
       return {
         width: vw,
         text,
@@ -135,6 +154,8 @@ function measure(page: Page, screen: Screen, text: number): Promise<Measure> {
         editPane: edit ? r(edit.width) : null,
         previewPane: preview && editorParallel ? r(preview.width) : null,
         overflow,
+        pageScroll: Math.round(main.scrollTop),
+        navRows,
         problems,
       } as Measure;
     },
@@ -169,6 +190,9 @@ function ruleProblems(m: Measure): string[] {
   // The full sidebar only where the Library still sits side by side beside it.
   if (m.nav === 'sidebar' && m.screen === 'reading' && m.text === 100 && !m.wide) p.push('sidebar shown while the Library folds');
   if (m.nav === 'sidebar' && m.navWidth > 14) p.push(`sidebar wider than 14 rem: ${m.navWidth} rem`);
+  // Side by side, each region scrolls on its own: the page around them stays at its top, its heading
+  // in view (W7a correction A; the sweep itself never scrolls the page).
+  if ((m.wide || m.editorParallel) && m.pageScroll > 1) p.push(`page scrolled ${m.pageScroll}px around side-by-side regions`);
   return p;
 }
 

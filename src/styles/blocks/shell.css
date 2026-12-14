@@ -48,9 +48,11 @@
 .shell__header {
   grid-area: header;
   display: flex;
+  /* At the largest text sizes Settings goes below the wordmark rather than off the screen. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-s);
+  gap: 0 var(--space-s);
   padding: var(--safe-top) max(var(--space-s), var(--safe-right)) 0 max(var(--space-s), var(--safe-left));
   background-color: var(--color-surface-raised);
   border-block-end: 1px solid var(--color-rule);
@@ -179,6 +181,13 @@
 
 /* Phones: one bar of five equal places, labels at one baseline; Capture's circle sits in the bar, never over the page. */
 @media (width < 56.25em) {
+  /* The bar is a container measured in its labels' own size (em of --step--2), so whether the
+     five places fit in one row follows the text size and the bar's width, never the device. */
+  .shell-nav {
+    container: nav / inline-size;
+    font-size: var(--step--2);
+  }
+
   .shell-nav__list {
     align-items: end;
   }
@@ -196,14 +205,6 @@
 
   .shell-nav__link[aria-current='page'] {
     color: var(--color-action);
-  }
-
-  /* At the largest text sizes a label shortens within its fifth of the bar rather than widen the page. */
-  .shell-nav__list .shell-nav__label {
-    max-inline-size: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .shell-nav__capture {
@@ -239,15 +240,37 @@
   }
 }
 
-/* At large text sizes the labels would crowd: keep the icons, hide the words visually. */
-@media (max-width: 22em) {
-  .shell-nav__list .shell-nav__label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+/* Where five whole labels don't fit in one row (large text on a narrow screen): the places wrap
+   into an even grid, in the same order, every word whole, each place a stacked icon and word as
+   in the rail, Capture filled with the action colour. Never shortened, never icons alone.
+   22em of the labels' size: five places of 4.4em, the widest label (Capture, 3.8em) with room
+   either side. The rows keep the 48 px target without the phone circle's extra height. */
+@container nav (width < 22em) {
+  .shell-nav__list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.4em), 1fr));
+    gap: var(--space-3xs);
+    padding: var(--space-3xs) var(--space-3xs) 0;
+    align-items: stretch;
+  }
+
+  .shell-nav__link,
+  .shell-nav__capture {
+    justify-content: center;
+    min-block-size: var(--tap);
+    padding-block: 0.3em;
+    border-radius: var(--radius-control);
+  }
+
+  .shell-nav__capture {
+    background-color: var(--color-action);
+    color: var(--color-action-text);
+    box-shadow: var(--edge-highlight), 0 1px 2px rgb(0 0 0 / 0.2);
+  }
+
+  .shell-nav__capture .icon {
+    padding: 0;
+    background: none;
+    box-shadow: none;
   }
 }
 

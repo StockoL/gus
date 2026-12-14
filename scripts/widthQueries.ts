@@ -29,11 +29,6 @@ export const WIDTH_QUERIES: ListedWidthQuery[] = [
   },
   {
     file: 'src/styles/blocks/shell.css',
-    query: '(max-width: 22em)',
-    reason: 'The shell: at 320 px or very large text the bottom bar keeps its icons and hides its words visually (they stay in the accessible name).',
-  },
-  {
-    file: 'src/styles/blocks/shell.css',
     query: '(width >= 56.25em)',
     reason: 'The shell: navigation beside the content.',
   },

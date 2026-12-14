@@ -90,4 +90,16 @@ describe('the composition rules agree with bounds.ts (W7a)', () => {
     const libraryNeeds = COLLECTION.comfortable + REGION_GAP + RECORD.comfortable;
     expect(railEnds * 16).toBeGreaterThanOrEqual((libraryNeeds + MAIN + SIDEBAR) * 17);
   });
+
+  it('navigation labels are never shortened or hidden: the bar wraps by its labels’ own size instead (W7a correction B)', () => {
+    // The rule, planted and found, then the shell.
+    const hides = (css: string) => /\.shell-nav__label\s*\{[^}]*(text-overflow|clip-path|display:\s*none)/.test(css);
+    expect(hides('.shell-nav__list .shell-nav__label { text-overflow: ellipsis; }')).toBe(true);
+    expect(hides('.shell-nav__list .shell-nav__label { clip-path: inset(50%); }')).toBe(true);
+    const shell = read('src/styles/blocks/shell.css');
+    expect(hides(shell)).toBe(false);
+    // Whether five places fit is decided on the bar, in the labels' em, never by the window.
+    expect(shell).toMatch(/container: nav \/ inline-size;\s*font-size: var\(--step--2\);/);
+    expect(shell).toContain('@container nav (width < 22em)');
+  });
 });
