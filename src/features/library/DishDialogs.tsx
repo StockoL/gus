@@ -49,7 +49,7 @@ export function NewDishDialog({ open, onClose, kitchenId, kitchenName, onDone }:
       onConfirm={async () => {
         const id = await createDish(notebook, { name, classification, kitchenId });
         onClose();
-        onDone({ text: 'Dish added. Add what goes on it with “Add a line…”.' });
+        onDone({ text: 'Dish added. Put what goes on it with “Add to the dish…”.' });
         location.route(`/library/dish/${id}`);
       }}
     >
@@ -144,7 +144,7 @@ export function AddDishLineDialog({ open, onClose, dishId, onDone }: { open: boo
       id="add-line"
       open={open}
       onClose={onClose}
-      title="Add a line"
+      title="Add to the dish"
       confirm="Add"
       disabled={!chosen}
       onConfirm={async () => {

@@ -6,8 +6,9 @@
  * apply.
  *
  * S2: "New preparation…" (name, then the one workplace question; D130) opens
- * the editor; drafts not adopted are listed above the lists, so unfinished
- * work is never hidden. W5: each list has its own New…; archived records
+ * the editor; drafts in progress (not adopted yet) are one row above the list,
+ * opened to list them, so unfinished work is never hidden (W7b: folded, they
+ * no longer push the collection down). W5: each list has its own New…; archived records
  * are listed only with Show archived, marked (W5.7); a deletion's Undo is
  * offered here, where the chef lands afterwards.
  *
@@ -15,6 +16,9 @@
  * names and aliases, then contents, each result saying why. While it holds
  * words the results take the lists' place; emptied, the lists come back as
  * they were. The search belongs to this window: another window keeps its own.
+ * W7b: searching with nothing chosen, the results take the room the list and a
+ * record would share; choosing one puts the results beside it where both fit
+ * (and, where they don't, "Back to library" returns to them as they were).
  *
  * Tap counts: Library → a preparation = 2; switch list = +1;
  * new preparation = 1 + name + 1 (or +1 to answer the workplace question);
@@ -30,6 +34,7 @@ import { kitchensList, libraryIndex, type LibraryIndex } from '../../data/librar
 import { searchNotebook } from '../../data/search';
 import { readQuery } from '../../domain/search/rank';
 import { CollectionDetail } from '../../ui/compositions/Compositions';
+import { COLLECTION, RECORD, SEARCHING } from '../../ui/compositions/bounds';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { useStored } from '../../ui/hooks/useStored';
 import { Icon } from '../../ui/primitives/Icon';
@@ -50,7 +55,8 @@ type Item = LibraryIndex[ListKind][number];
 const LIST_LABEL: Record<ListKind, string> = { preparations: 'Preparations', dishes: 'Dishes', ingredients: 'Ingredients', menus: 'Menus', suppliers: 'Suppliers' };
 const KIND_OF: Record<RecordKind, ListKind> = { preparation: 'preparations', dish: 'dishes', ingredient: 'ingredients', menu: 'menus', supplier: 'suppliers' };
 const RECORD_OF: Record<ListKind, RecordKind> = { preparations: 'preparation', dishes: 'dish', ingredients: 'ingredient', menus: 'menu', suppliers: 'supplier' };
-const NEW_LABEL: Record<ListKind, string> = { preparations: 'New preparation…', dishes: 'New dish…', ingredients: 'New ingredient…', menus: 'New menu…', suppliers: 'New supplier…' };
+/** What "New …" makes in each list: the button reads "New preparation…", or just "New" where the list is narrow (its name stays whole). */
+const NEW_WHAT: Record<ListKind, string> = { preparations: 'preparation', dishes: 'dish', ingredients: 'ingredient', menus: 'menu', suppliers: 'supplier' };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -71,6 +77,7 @@ export function LibraryScreen() {
   const [showArchived, setShowArchived] = useStored<boolean>('library.archived', false);
   const [kitchenId, setKitchenId] = useStored<string | null>('kitchen', null);
   const [filter, setFilter] = useState('');
+  const [draftsOpen, setDraftsOpen] = useStored<boolean | null>('library.drafts', null);
   const [creating, setCreating] = useState<ListKind | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const drafts = useLiveQuery(() => draftsWaiting(notebook), []);
@@ -114,22 +121,48 @@ export function LibraryScreen() {
     </p>
   );
 
+  // Drafts: one compact row, opened by the chef (remembered); open by itself only while there are few.
+  const draftsShown = draftsOpen ?? (drafts !== undefined && drafts.length <= 3);
+  const search = (
+    <p class="library-search">
+      <label class="visually-hidden" for="library-filter">
+        Search the Library
+      </label>
+      <Icon name="search" />
+      <input
+        id="library-filter"
+        class="input"
+        type="search"
+        value={filter}
+        // Short, so it's whole beside "New" in a narrow list; the label names the Library (W7b).
+        placeholder="Search"
+        onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)}
+        onKeyDown={(e) => {
+          // Escape empties the search and brings the lists back.
+          if (e.key === 'Escape' && filter) {
+            e.preventDefault();
+            setFilter('');
+          }
+        }}
+        autocomplete="off"
+        spellcheck={false}
+      />
+    </p>
+  );
+
+  // W7b: the collection leads. Search with "New …" beside it, then which list; drafts fold into one row;
+  // showing archived records sits at the list's end, where they appear.
   const collection = (
     <div class="flow library-list">
-      {!searching && drafts && drafts.length > 0 && (
-        <details class="library-drafts" open={drafts.length <= 3}>
-          <summary>
-            Drafts not adopted <span class="library-list__count">{drafts.length}</span>
-          </summary>
-          <ul class="link-list" role="list">
-            {drafts.map((d) => (
-              <li key={d.formulationId}>
-                <a href={`/library/edit/${d.formulationId}`}>{d.name}</a> <span class="text-muted">· saved {formatDate(d.updatedAt)}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <div class="library-list__find">
+        {search}
+        <button type="button" class="button library-list__new" data-variant="ghost" onClick={() => setCreating(shownList)}>
+          {/* One span, so the button's flex gap doesn't come between the words. */}
+          <span>
+            New<span class="library-list__new-what"> {NEW_WHAT[shownList]}…</span>
+          </span>
+        </button>
+      </div>
       <div class="segmented library-list__lists" role="group" aria-label="Show" hidden={searching}>
         {(Object.keys(LIST_LABEL) as ListKind[]).map((k) => (
           <button key={k} type="button" class="button" aria-pressed={shownList === k ? 'true' : 'false'} onClick={() => chooseList(k)}>
@@ -137,44 +170,27 @@ export function LibraryScreen() {
           </button>
         ))}
       </div>
-      <p class="library-search">
-        <label class="visually-hidden" for="library-filter">
-          Search the Library
-        </label>
-        <Icon name="search" />
-        <input
-          id="library-filter"
-          class="input"
-          type="search"
-          value={filter}
-          placeholder="Search the Library"
-          onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)}
-          onKeyDown={(e) => {
-            // Escape empties the search and brings the lists back.
-            if (e.key === 'Escape' && filter) {
-              e.preventDefault();
-              setFilter('');
-            }
-          }}
-          autocomplete="off"
-          spellcheck={false}
-        />
-      </p>
       {searching ? (
         <SearchResults view={results} query={filter} archived={showArchived} onArchived={setShowArchived} current={kind && id ? `${kind}:${id}` : null} />
       ) : (
         <>
-          <div class="cluster">
-            <button type="button" class="button" data-variant="ghost" onClick={() => setCreating(shownList)}>
-              {NEW_LABEL[shownList]}
-            </button>
-            {(archivedCount > 0 || showArchived) && (
-              <label class="choice">
-                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)} />
-                <span>Show archived ({archivedCount})</span>
-              </label>
-            )}
-          </div>
+          {drafts && drafts.length > 0 && (
+            <details class="library-drafts" open={draftsShown} onToggle={(e) => setDraftsOpen((e.currentTarget as HTMLDetailsElement).open)}>
+              <summary>
+                Drafts in progress <span class="library-list__count">{drafts.length}</span>
+              </summary>
+              <ul class="record-list" role="list" aria-label="Drafts in progress">
+                {drafts.map((d) => (
+                  <li key={d.formulationId}>
+                    <a class="record-row" href={`/library/edit/${d.formulationId}`}>
+                      <span class="record-row__name">{d.name}</span>
+                      <span class="record-row__detail">saved {formatDate(d.updatedAt)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {index === undefined ? (
             <p>Opening…</p>
           ) : items.length === 0 ? (
@@ -193,6 +209,12 @@ export function LibraryScreen() {
                 );
               })}
             </ul>
+          )}
+          {(archivedCount > 0 || showArchived) && (
+            <label class="choice">
+              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)} />
+              <span>Show archived ({archivedCount})</span>
+            </label>
           )}
         </>
       )}
@@ -252,6 +274,8 @@ export function LibraryScreen() {
           // (bounds.ts: COLLECTION and RECORD, the composition's defaults); otherwise the list
           // folds away while a record is open (D124, W7a).
           active={id ? 'detail' : 'collection'}
+          bounds={[searching ? SEARCHING : COLLECTION, RECORD]}
+          alone={searching && !id ? 'collection' : null}
           onActiveChange={(region) => {
             if (region === 'collection') location.route('/library');
           }}

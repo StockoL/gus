@@ -15,14 +15,15 @@
   margin: 0;
 }
 
-/* Phones (or a folded list) with a record open: the title steps back to a label; the kitchen stays in view. */
+/* Phones (or a folded list) with a record open: "Back to library" says where the chef is, so the
+   title stays only for screen readers (still the page's heading) and the kitchen keeps the row (W7b). */
 .flow:has(> .regions[data-wide='false'] .regions__region:not([hidden]) .record) > .library-head > .page-heading {
-  font-family: var(--font-ui);
-  font-size: var(--step--1);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .library-head + .regions {
@@ -59,23 +60,27 @@
   --flow-space: var(--space-2xs);
 }
 
-/* The list switch: name with its count beneath, quieter. */
+/* The list switch: name and count on one line, quieter count. Five lists (W5) wrap by their own
+   widths, each row filled, so on a phone they take two rows rather than three (W7b); every segment
+   is still a full tap target. */
 .library-list__lists {
-  grid-auto-flow: row;
-  /* Five lists (W5): one row where they fit, otherwise wrapped, every segment still a full tap target. */
-  grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   max-inline-size: 36rem;
 }
 
 .library-list__lists > .button {
   display: inline-flex;
-  flex-direction: column;
-  align-items: center;
+  flex: 1 1 auto;
+  align-items: baseline;
   justify-content: center;
-  gap: 0;
-  padding-inline: 0.35em;
+  flex-wrap: wrap;
+  gap: 0 0.35em;
+  padding-inline: 0.6em;
   line-height: 1.15;
   font-size: var(--step--1);
+  /* At the largest text a name and its count may take two lines, never the edge of the screen. */
+  white-space: normal;
 }
 
 .library-list__count {
@@ -90,6 +95,35 @@
 .library-search {
   position: relative;
   margin: 0;
+}
+
+/* Search and "New …" share a row (W7b), and wrap at large text rather than squeeze the search. */
+.library-list__find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3xs) var(--space-2xs);
+}
+
+.library-list__find > .library-search {
+  /* "Search" and its icon fit in 10 rem; beside "New" on a 320 px phone. */
+  flex: 1 1 10rem;
+}
+
+.library-list__find > .library-list__new {
+  flex: none;
+}
+
+/* In a narrow list the button reads "New"; its name stays whole for screen readers ("New preparation…"). */
+@container region (width < 26rem) {
+  .library-list__new-what {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .library-search > .icon {
@@ -624,4 +658,95 @@ li.record-row:has(> .button) {
   background-color: color-mix(in oklab, var(--color-action) 16%, transparent);
   color: var(--color-text);
   font-weight: var(--weight-medium);
+}
+
+/* W7b: results with the room to themselves (nothing chosen) run on in columns, rank order reading
+   down each; in the list beside a record there's room for one. Intrinsic: no width query. */
+.search-results .record-list {
+  columns: 22rem;
+  column-gap: 0;
+  column-rule: 1px solid var(--color-rule);
+}
+
+.search-results .record-list > li {
+  break-inside: avoid;
+}
+
+.search-results__summary,
+.search-results > .text-muted {
+  max-inline-size: var(--measure);
+}
+
+/* ---------- W7b: reading and changing a record's sections ---------- */
+
+/* A section's heading with its Edit beside it: the heading leads, Edit is quiet and at the end. */
+/* The section's Edit follows its label, so it reads as the section's own at any width (W7b). */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3xs) var(--space-xs);
+}
+
+.section-head > .section-label {
+  margin: 0;
+}
+
+.section-head__edit {
+  font-size: var(--step--1);
+}
+
+/* Editing a menu's dishes: the dish's name (a link, styled as every list's names) and its Change. */
+.record-row--editing {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.record-row--editing > .record-row__name {
+  color: var(--color-text);
+  text-decoration-color: color-mix(in oklab, currentColor 22%, transparent);
+}
+
+/* A line with no quantity: in a narrow record, where the quantity has a line of its own, no empty line. */
+@container record (max-width: 19rem) {
+  .recipe-line__quantity[data-none] {
+    display: none;
+  }
+}
+
+/* A list where no line has an amount (a dish whose lines are all "a portion of"): no column of
+   dashes at any width; the names start at the edge (W7b). The Change button keeps its column. */
+.recipe-lines:not(:has(.recipe-line__quantity:not([data-none]))) .recipe-line__quantity {
+  display: none;
+}
+
+.recipe-lines:not(:has(.recipe-line__quantity:not([data-none]))) > .recipe-line {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.recipe-lines:not(:has(.recipe-line__quantity:not([data-none]))) > .recipe-line:has(> .button) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* At the largest text on a phone, formulations and a record's actions wrap inside the record rather
+   than reach past it (found by the W7b journey's internal-overflow check at 320 px, 200 %). */
+.formulation-list,
+.formulation-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:is(.formulation-card__name, .formulation-card__facts, .formulation-card__badge) {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.formulation-card__badge {
+  flex-wrap: wrap;
+}
+
+.record .cluster > .button {
+  max-inline-size: 100%;
+  white-space: normal;
 }

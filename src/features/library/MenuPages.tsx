@@ -10,8 +10,9 @@
  * A supplier is a name, how to reach them and a kitchen; it lists the
  * products that name it. No ordering administration (F2 scope).
  *
- * Tap counts: new menu = 1 + name + 1; add a dish = 1 + find + 1 (+ course) + 1;
- * change a dish's course or place = 1 + change + 1; take a dish off = 2 (+1 Undo).
+ * Tap counts: new menu = 1 + name + 1; add a dish = 1 + 1 + find + 1 (+ course) + 1;
+ * change a dish's course or place = 1 + 1 + change + 1 (Edit first, W7b); take a
+ * dish off = 1 + 2 (+1 Undo). Read, each dish is a row that opens it, as in every list.
  */
 
 import { useLocation } from 'preact-iso';
@@ -29,7 +30,7 @@ import { Notice } from '../../ui/primitives/Page';
 import { ListValueField, RestrictionField } from './Fields';
 import { WorkplaceQuestion } from './FormulationDialogs';
 import { SupplierDialog } from './IngredientDialogs';
-import { ActionDialog, ArchiveDialog, ArchivedNotice, DeleteDialog, errorText, leaveMessage, MessageNotice, restoreSimple, type Message } from './RecordActions';
+import { ActionDialog, ArchiveDialog, ArchivedNotice, DeleteDialog, errorText, leaveMessage, MessageNotice, restoreSimple, SectionHead, useSectionEditing, type Message } from './RecordActions';
 import { RESTRICTION_TEXT } from './words';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -277,6 +278,7 @@ export function MenuPage({ id }: { id: string }) {
   const view = useLiveQuery(() => menuView(notebook, id), [id]);
   const [message, setMessage] = useState<Message | null>(null);
   const [dialog, setDialog] = useState<'details' | 'add' | 'archive' | 'delete' | { menuDishId: string } | null>(null);
+  const [editing, setEditing] = useSectionEditing(id);
   useEffect(() => setMessage(null), [id]);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This menu isn’t in the notebook.</Notice>;
@@ -301,33 +303,52 @@ export function MenuPage({ id }: { id: string }) {
       </header>
       <MessageNotice message={message} onDone={() => setMessage(null)} />
       <section class="flow" aria-labelledby="menu-dishes">
-        <h3 id="menu-dishes" class="section-label">
-          Dishes
-        </h3>
+        <SectionHead id="menu-dishes" title="Dishes" what="the menu’s dishes" editing={editing} onEditing={view.courses.length > 0 ? setEditing : undefined} />
         {view.courses.length === 0 && <p>No dishes on this menu yet.</p>}
         {view.courses.map((c) => (
           <div key={c.courseId ?? 'none'} class="flow">
             {(view.courses.length > 1 || c.courseId) && <h4 class="record__kind">{c.name}</h4>}
             <ul class="record-list" role="list" aria-label={c.name}>
               {c.dishes.map((d) => (
-                <li key={d.menuDishId} class="record-row">
-                  <a class="record-row__name" href={`/library/dish/${d.dishId}`}>
-                    {d.name}
-                    {d.archived ? ' (archived)' : ''}
-                  </a>
-                  <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ menuDishId: d.menuDishId })}>
-                    Change<span class="visually-hidden"> {d.name}</span>
-                  </button>
+                <li key={d.menuDishId}>
+                  {/* Read, each dish is a row that opens it, as in every list; editing, its name and Change. */}
+                  {editing ? (
+                    <div class="record-row record-row--editing">
+                      <a class="record-row__name" href={`/library/dish/${d.dishId}`}>
+                        {d.name}
+                        {d.archived ? ' (archived)' : ''}
+                      </a>
+                      <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ menuDishId: d.menuDishId })}>
+                        Change<span class="visually-hidden"> {d.name}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <a class="record-row" href={`/library/dish/${d.dishId}`} data-archived={d.archived ? 'true' : undefined}>
+                      <span class="record-row__name">{d.name}</span>
+                      {d.archived && <span class="record-row__detail">archived</span>}
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
         ))}
-        <p>
-          <button type="button" class="button" data-variant="ghost" disabled={Boolean(m.archivedAt)} onClick={() => setDialog('add')}>
-            Add a dish…
-          </button>
-        </p>
+        {(editing || view.courses.length === 0) && (
+          <p>
+            <button
+              type="button"
+              class="button"
+              data-variant="ghost"
+              disabled={Boolean(m.archivedAt)}
+              onClick={() => {
+                setEditing(true);
+                setDialog('add');
+              }}
+            >
+              Add a dish…
+            </button>
+          </p>
+        )}
         {view.assignments > 0 && <p class="text-muted">Sections are given {view.assignments} line{view.assignments === 1 ? '' : 's'} of these dishes (kept from Mep; changed later, with sections).</p>}
       </section>
       <section class="flow" aria-labelledby="this-menu">

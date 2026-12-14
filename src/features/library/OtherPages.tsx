@@ -3,8 +3,12 @@
  * pages (DECISION 54). Reading pages hold no inputs: every change is made in
  * a dialog, and confirmed on the page where the chef acted.
  *
- * Tap counts: change a dish's details = 1 + changes + 1; change a line = 1 +
- * changes + 1; edit an ingredient = 1 + changes + 1; new product = 1 + fields + 1.
+ * W7b: read, a dish's lines and an ingredient's products are shown and nothing
+ * else; the section's Edit shows each one's Change and the section's Add.
+ *
+ * Tap counts: change a dish's details = 1 + changes + 1; change a line = 1 + 1 +
+ * changes + 1 (Edit first); add a line = 1 + 1 + find + 1; edit an ingredient =
+ * 1 + changes + 1; new product = 1 + 1 + fields + 1.
  */
 
 import { useEffect, useState } from 'preact/hooks';
@@ -18,7 +22,7 @@ import { Notice } from '../../ui/primitives/Page';
 import { AllergenSummary } from './AllergenSummary';
 import { AddDishLineDialog, DishDetailsDialog, DishLineDialog, quantityText } from './DishDialogs';
 import { IngredientDialog, ProductDialog } from './IngredientDialogs';
-import { ArchiveDialog, ArchivedNotice, DeleteDialog, leaveMessage, MessageNotice, restoreSimple, type Message } from './RecordActions';
+import { ArchiveDialog, ArchivedNotice, DeleteDialog, leaveMessage, MessageNotice, restoreSimple, SectionHead, useSectionEditing, type Message } from './RecordActions';
 import { RESTRICTION_TEXT } from './words';
 
 /** The plating photo, read from the media store; says so if its bytes can't be shown. */
@@ -49,6 +53,7 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
   const view = useLiveQuery(() => dishView(notebook, id, kitchenId), [id, kitchenId]);
   const [message, setMessage] = useState<Message | null>(null);
   const [dialog, setDialog] = useState<'details' | 'add' | 'archive' | 'delete' | { lineId: string } | null>(null);
+  const [editing, setEditing] = useSectionEditing(id);
   useEffect(() => setMessage(null), [id]);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This dish isn’t in the notebook.</Notice>;
@@ -70,16 +75,17 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
       </header>
       <MessageNotice message={message} onDone={() => setMessage(null)} />
       <section class="flow" aria-labelledby="dish-lines">
-        <h3 id="dish-lines" class="section-label">
-          Per portion
-        </h3>
+        <SectionHead id="dish-lines" title="Per portion" what="what goes on the dish" editing={editing} onEditing={view.lines.length > 0 ? setEditing : undefined} />
         {view.lines.length === 0 ? (
           <p>Nothing recorded on this dish yet.</p>
         ) : (
           <ul class="recipe-lines" role="list">
             {view.lines.map((l) => (
               <li key={l.id} class="recipe-line">
-                <span class="recipe-line__quantity">{quantityText(l.quantityPerPortion) || '—'}</span>
+                {/* No quantity: a quiet dash where quantities line up; on its own line in a narrow record it's left out. */}
+                <span class="recipe-line__quantity" data-none={quantityText(l.quantityPerPortion) ? undefined : 'true'}>
+                  {quantityText(l.quantityPerPortion) || <span aria-hidden="true">—</span>}
+                </span>
                 <span class="recipe-line__what">
                   <a href={l.target.kind === 'ingredient' ? `/library/ingredient/${l.target.ingredientId}` : `/library/preparation/${l.target.preparationId}`}>
                     {l.name}
@@ -90,18 +96,31 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
                   {l.productName && <span class="recipe-line__note">{l.productName}</span>}
                   {l.pinnedName && <span class="recipe-line__note">always {l.pinnedName}</span>}
                 </span>
-                <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ lineId: l.id })}>
-                  Change<span class="visually-hidden"> {l.name}</span>
-                </button>
+                {editing && (
+                  <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ lineId: l.id })}>
+                    Change<span class="visually-hidden"> {l.name}</span>
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         )}
-        <p>
-          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('add')}>
-            Add a line…
-          </button>
-        </p>
+        {(editing || view.lines.length === 0) && (
+          <p>
+            <button
+              type="button"
+              class="button"
+              data-variant="ghost"
+              onClick={() => {
+                // Adding is changing the dish: the lines stay ready for more.
+                setEditing(true);
+                setDialog('add');
+              }}
+            >
+              Add to the dish…
+            </button>
+          </p>
+        )}
       </section>
       {(d.platingSpec || view.platingPhotoHash) && (
         <section class="flow" aria-labelledby="plating">
@@ -168,6 +187,7 @@ export function IngredientPage({ id, kitchenId }: { id: string; kitchenId: strin
   const view = useLiveQuery(() => ingredientView(notebook, id), [id]);
   const [message, setMessage] = useState<Message | null>(null);
   const [dialog, setDialog] = useState<IngredientDialogKind | null>(null);
+  const [editing, setEditing] = useSectionEditing(id);
   useEffect(() => setMessage(null), [id]);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This ingredient isn’t in the notebook.</Notice>;
@@ -217,9 +237,7 @@ export function IngredientPage({ id, kitchenId }: { id: string; kitchenId: strin
         </section>
       )}
       <section class="flow" aria-labelledby="products">
-        <h3 id="products" class="section-label">
-          Products
-        </h3>
+        <SectionHead id="products" title="Products" what="products" editing={editing} onEditing={view.products.length > 0 ? setEditing : undefined} />
         {view.products.length === 0 && <p>No products recorded.</p>}
         <ul class="flow" role="list">
           {view.products.map((p) => (
@@ -245,17 +263,21 @@ export function IngredientPage({ id, kitchenId }: { id: string; kitchenId: strin
                   {p.checkedOn ? '; label checked' : '; label not checked'}
                 </span>
               </span>
-              <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ product: p.id })}>
-                Change<span class="visually-hidden"> {p.brand || 'Unbranded'}</span>
-              </button>
+              {editing && (
+                <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ product: p.id })}>
+                  Change<span class="visually-hidden"> {p.brand || 'Unbranded'}</span>
+                </button>
+              )}
             </li>
           ))}
         </ul>
-        <p>
-          <button type="button" class="button" data-variant="ghost" disabled={Boolean(i.archivedAt)} onClick={() => setDialog('new-product')}>
-            New product…
-          </button>
-        </p>
+        {(editing || view.products.length === 0) && (
+          <p>
+            <button type="button" class="button" data-variant="ghost" disabled={Boolean(i.archivedAt)} onClick={() => setDialog('new-product')}>
+              New product…
+            </button>
+          </p>
+        )}
       </section>
       {view.usedIn.length > 0 && (
         <section class="flow" aria-labelledby="used-in">

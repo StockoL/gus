@@ -41,7 +41,7 @@ import { Notice } from '../../ui/primitives/Page';
 import { AllergenSummary } from './AllergenSummary';
 import { AboutDialog, NewFormulationDialog } from './FormulationDialogs';
 import { FormulationArchiveDialog, FormulationRestoreDialog, PreparationArchiveDialog, PreparationDetailsDialog } from './PreparationDialogs';
-import { ArchivedNotice, DeleteDialog, leaveMessage, MessageNotice, type Message } from './RecordActions';
+import { ArchivedNotice, DeleteDialog, leaveMessage, MessageNotice, SectionHead, useSectionEditing, type Message } from './RecordActions';
 import { GuidanceSections, MethodSteps } from './Reading';
 import type { WalkedLine } from '../../domain/formulations/walk';
 import { CHANGE_KIND_LONG, CHANGE_KIND_TEXT, formatDate, PERSONAL_PRACTICE_TEXT, RESTRICTION_TEXT, SCALE_NOTE_TEXT, UNSCALED_TEXT } from './words';
@@ -145,6 +145,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
   const [message, setMessage] = useState<Message | null>(null);
   const setStatus = (text: string) => setMessage({ text });
   const [dialog, setDialog] = useState<'new' | 'about' | 'details' | 'archive' | 'archive-formulation' | 'restore-formulation' | 'delete' | 'delete-formulation' | null>(null);
+  const [editingFormulations, setEditingFormulations] = useSectionEditing(id);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This preparation isn’t in the notebook.</Notice>;
 
@@ -166,13 +167,15 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
   };
   const yieldText = view.revision?.yield ? displayQuantity({ name: '', state: null, basis: null, quantity: view.revision.yield.quantity, reference: null, uncertainties: [] }) : null;
   const several = view.formulations.length > 1;
+  // An archived formulation kept in force says so here too: archived, not retired (W7b §10).
+  const archivedInForce = inForce?.formulation.archivedAt ? ' (archived)' : '';
   const summary = [
     yieldText ? `Makes ${yieldText}` : null,
     kitchenName
       ? inForce
         ? several
-          ? `In force in ${kitchenName}: ${labelOf(inForce) === kitchenName ? 'its own formulation' : labelOf(inForce)}`
-          : `In force in ${kitchenName}`
+          ? `In force in ${kitchenName}: ${labelOf(inForce) === kitchenName ? 'its own formulation' : labelOf(inForce)}${archivedInForce}`
+          : `In force in ${kitchenName}${archivedInForce}`
         : `Nothing in force in ${kitchenName} yet`
       : null,
   ].filter(Boolean);
@@ -224,7 +227,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
       )}
       {view.draft && f && (
         <Notice tone="info">
-          <strong>Draft not adopted.</strong> Changes saved {formatDate(view.draft.updatedAt)} aren’t part of the recipe yet. <a href={editHref()}>Continue editing</a>
+          <strong>Draft in progress.</strong> Changes saved {formatDate(view.draft.updatedAt)} aren’t part of the recipe until you adopt them. <a href={editHref()}>Continue editing</a>
           {view.draft.baseRevisionId && (
             <>
               {' · '}
@@ -235,9 +238,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
       )}
 
       <section class="flow formulations" aria-labelledby="formulations">
-        <h3 id="formulations" class="section-label">
-          {several ? `Formulations · ${view.formulations.length}` : 'Formulation'}
-        </h3>
+        <SectionHead id="formulations" title={several ? `Formulations · ${view.formulations.length}` : 'Formulation'} what={several ? 'the formulations' : 'the formulation'} editing={editingFormulations} onEditing={setEditingFormulations} />
         {view.formulations.length === 0 && <p>No formulation recorded yet.</p>}
         <ul class="formulation-list" role="list">
           {view.formulations.map((s) => {
@@ -252,6 +253,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
                     <span class="formulation-card__badge">
                       <Icon name="check" />
                       In force in {kitchenName}
+                      {s.formulation.archivedAt ? ' · archived' : ''}
                     </span>
                   )}
                 </a>
@@ -312,26 +314,30 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
             </button>
           </p>
         )}
-        <p class="cluster">
-          <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('new')}>
-            New formulation…
-          </button>
-          {f && (
-            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('about')}>
-              Edit details…
+        {/* Managing formulations is authoring: shown by the section's Edit, so reading stays clear (W7b);
+            with none yet, making one is offered straight away. */}
+        {(editingFormulations || view.formulations.length === 0) && (
+          <p class="cluster">
+            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('new')}>
+              New formulation…
             </button>
-          )}
-          {f && !f.archivedAt && (
-            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('archive-formulation')}>
-              Archive this formulation…
-            </button>
-          )}
-          {f && (
-            <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('delete-formulation')}>
-              Delete this formulation…
-            </button>
-          )}
-        </p>
+            {f && (
+              <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('about')}>
+                Edit details…
+              </button>
+            )}
+            {f && !f.archivedAt && (
+              <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('archive-formulation')}>
+                Archive this formulation…
+              </button>
+            )}
+            {f && (
+              <button type="button" class="button" data-variant="ghost" onClick={() => setDialog('delete-formulation')}>
+                Delete this formulation…
+              </button>
+            )}
+          </p>
+        )}
         <MessageNotice message={message} onDone={() => setMessage(null)} />
         {reading && f && (
           <details class="formulation-about">

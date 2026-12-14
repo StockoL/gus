@@ -261,19 +261,23 @@ export function PreparationArchiveDialog(props: { open: boolean; onClose: () => 
       {!plan && !error && <p>Checking where it is used…</p>}
       {plan && (
         <>
-          <p>It stays in the notebook and wherever it’s used, marked archived; it won’t be offered for anything new.</p>
-          {plan.references.length > 0 && (
-            <p>
-              Used in {plan.references.length === 1 ? plan.references[0]!.name : `${plan.references.length} formulations and dishes`}: {plan.references.length === 1 ? 'it' : 'they'} keep{plan.references.length === 1 ? 's' : ''} it.
-            </p>
-          )}
+          <ul class="flow" role="list">
+            <li>It stays in the notebook and reads in full, marked archived.</li>
+            {plan.references.length > 0 && (
+              <li>
+                {plan.references.length === 1 ? plan.references[0]!.name : `The ${plan.references.length} formulations and dishes that use it`} keep{plan.references.length === 1 ? 's' : ''} it as it is.
+              </li>
+            )}
+            <li>It won’t be offered for anything new.</li>
+            <li>Restore brings it back whenever you need it.</li>
+          </ul>
           {plan.formulations.length > 0 && (
             <label class="choice">
               <input type="checkbox" checked={withFormulations} onChange={(e) => setWithFormulations((e.currentTarget as HTMLInputElement).checked)} />
               <span>
                 Archive its {plan.formulations.length === 1 ? 'formulation' : `${plan.formulations.length} formulations`} too ({plan.formulations.map((f) => f.name).join(', ')})
                 <span class="choice__hint">
-                  {plan.formulations.some((f) => f.draftOpen) ? 'Drafts not adopted are kept with them. ' : ''}
+                  {plan.formulations.some((f) => f.draftOpen) ? 'Their drafts in progress are kept with them. ' : ''}
                   {plan.inForce.length > 0 ? `What is in force stays in force, recorded as your choice: ${plan.inForce.map((i) => `${i.formulationName} in ${i.kitchenName}`).join('; ')}. ` : ''}
                   {plan.endsWithoutKitchen ? `With no kitchen chosen, ${plan.endsWithoutKitchen} would no longer be in force (that can’t hold a choice).` : ''}
                 </span>

@@ -22,6 +22,34 @@ import { Dialog } from '../../ui/primitives/Dialog';
 import { Notice } from '../../ui/primitives/Page';
 import { formatDate } from './words';
 
+/**
+ * A section of a record that can be changed in place (W7b): its heading, with Edit beside it.
+ * Read, the section shows what's there and nothing else; Edit shows each item's Change and the
+ * section's Add, and Done puts them away. Local to the section: no mode for the page or the app,
+ * and it ends when another record is opened. Tap counts: change an item = 1 + 1 + changes + 1.
+ */
+export function useSectionEditing(recordId: string): [boolean, (editing: boolean) => void] {
+  const [editing, setEditing] = useState(false);
+  useEffect(() => setEditing(false), [recordId]);
+  return [editing, setEditing];
+}
+
+export function SectionHead({ id, title, what, editing, onEditing }: { id: string; title: string; what: string; editing?: boolean; onEditing?: (editing: boolean) => void }) {
+  return (
+    <div class="section-head">
+      <h3 id={id} class="section-label">
+        {title}
+      </h3>
+      {onEditing && (
+        <button type="button" class="button section-head__edit" data-variant="ghost" onClick={() => onEditing(!editing)}>
+          {editing ? 'Done' : 'Edit'}
+          <span class="visually-hidden"> {what}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -61,7 +89,8 @@ export function MessageNotice({ message, onDone }: { message: Message | null; on
 }
 
 /** A dialog with one deliberate action; what it says is the children. Errors are shown in it. */
-export function ActionDialog(props: { open: boolean; title: string; confirm: string; onClose: () => void; onConfirm: () => Promise<void>; disabled?: boolean; children: ComponentChildren; id: string }) {
+/** A dialog that asks before an action. With no `confirm`, it only informs: its one way out is Close, and `actions` (an alternative) leads. */
+export function ActionDialog(props: { open: boolean; title: string; confirm: string | null; onClose: () => void; onConfirm: () => Promise<void>; disabled?: boolean; children: ComponentChildren; id: string; actions?: ComponentChildren }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -74,8 +103,10 @@ export function ActionDialog(props: { open: boolean; title: string; confirm: str
       {error && <Notice tone="warning">{error}</Notice>}
       <div class="cluster">
         <button type="button" class="button" onClick={props.onClose}>
-          Cancel
+          {props.confirm === null ? 'Close' : 'Cancel'}
         </button>
+        {props.actions}
+        {props.confirm !== null && (
         <button
           type="button"
           class="button"
@@ -94,6 +125,7 @@ export function ActionDialog(props: { open: boolean; title: string; confirm: str
         >
           {props.confirm}
         </button>
+        )}
       </div>
     </Dialog>
   );
@@ -172,14 +204,31 @@ export function DeleteDialog(props: { open: boolean; onClose: () => void; kind: 
     deletionBlockers(notebook, props.kind, props.id).then(setBlockers, (e) => setBlockers([errorText(e)]));
   }, [props.open, props.id]);
   const can = blockers !== null && blockers.length === 0;
+  const refused = blockers !== null && !can;
+  // Refused (W7b): what can be done leads (archiving), not a Delete that can't be pressed.
   return (
     <ActionDialog
       id="delete"
       open={props.open}
       onClose={props.onClose}
-      title={blockers === null || can ? `Delete ${props.name}?` : `${props.name} can’t be deleted`}
-      confirm="Delete"
+      title={refused ? `${props.name} is still in use` : `Delete ${props.name}?`}
+      confirm={refused ? null : 'Delete'}
       disabled={!can}
+      actions={
+        refused && props.onArchiveInstead ? (
+          <button
+            type="button"
+            class="button"
+            data-variant="primary"
+            onClick={() => {
+              props.onClose();
+              props.onArchiveInstead!();
+            }}
+          >
+            Archive instead…
+          </button>
+        ) : undefined
+      }
       onConfirm={async () => {
         const deleted: Deleted = await deleteRecord(notebook, props.kind, props.id);
         props.onClose();
@@ -193,27 +242,13 @@ export function DeleteDialog(props: { open: boolean; onClose: () => void; kind: 
         <p>Nothing relates to it, so it can be deleted. You can undo straight afterwards.</p>
       ) : (
         <>
-          <p>Deleting is only for something nothing relates to. Here:</p>
+          <p>It can’t be deleted while anything relates to it:</p>
           <ul>
             {blockers.map((b) => (
               <li key={b}>{b}</li>
             ))}
           </ul>
-          {props.onArchiveInstead && (
-            <p>
-              Archive it instead: it’s kept, and stops being offered.{' '}
-              <button
-                type="button"
-                class="button"
-                onClick={() => {
-                  props.onClose();
-                  props.onArchiveInstead!();
-                }}
-              >
-                Archive instead…
-              </button>
-            </p>
-          )}
+          <p>{props.onArchiveInstead ? 'Archive it instead: it’s kept, nothing that uses it changes, and it stops being offered for new work.' : 'It’s archived already, so it’s kept and no longer offered.'}</p>
         </>
       )}
     </ActionDialog>

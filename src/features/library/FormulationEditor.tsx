@@ -87,10 +87,10 @@ function startingPoint(view: EditorView): Working & { baseRevisionId: string | n
 const STATUS_TEXT: Record<SaveStatus, string> = {
   unchanged: 'No changes yet',
   saving: 'Saving…',
-  saved: 'Draft saved · not adopted',
+  saved: 'Draft saved · not adopted yet',
   failed: 'Save failed: your changes are still here',
   gone: 'This draft was adopted or discarded elsewhere',
-  elsewhere: 'Saved as this window’s version · not adopted',
+  elsewhere: 'Saved as this window’s version · not adopted yet',
 };
 
 function Editor({ view }: { view: EditorView }) {
@@ -775,7 +775,7 @@ function Preview({ view, working, kitchenId }: { view: EditorView; working: Work
   const makes = working.yield ? displayQuantity({ name: '', state: null, basis: null, quantity: working.yield.quantity, reference: null, uncertainties: [] }) : null;
   return (
     <article class="flow record record--preview" aria-label="The draft as it will read">
-      <p class="record__kind">Draft · not adopted</p>
+      <p class="record__kind">Draft · not adopted yet</p>
       <h2 class="record__name">{view.preparation.name}</h2>
       {makes && <p class="record__summary">Makes {makes}</p>}
       <div class="recipe__body">

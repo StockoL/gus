@@ -61,9 +61,33 @@
   min-block-size: var(--tap);
   display: flex;
   align-items: center;
-  gap: var(--space-3xs);
+  gap: 0.5em;
+  list-style: none;
   font-weight: var(--weight-semibold);
   cursor: pointer;
+}
+
+/* Folded, the drafts are one row: a disclosure like the record's ("About this formulation"). */
+.library-drafts > summary::-webkit-details-marker {
+  display: none;
+}
+
+.library-drafts > summary::before {
+  content: '';
+  inline-size: 0.45em;
+  block-size: 0.45em;
+  margin-inline: 0.15em 0.1em;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.library-drafts[open] > summary::before {
+  transform: rotate(45deg) translate(-0.1em, -0.1em);
+}
+
+.library-drafts > .record-list {
+  margin-block-end: var(--space-xs);
 }
 
 /* ---------- The editor ---------- */

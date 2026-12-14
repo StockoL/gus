@@ -14,8 +14,9 @@
  * plating photo with it, so the photo is never less restricted than the dish;
  * loosening needs the chef's recorded assertion.
  *
- * Tap counts: new dish 3 (New dish…, name, Create); add a line 3 (Add a line,
- * pick, Add); remove a line 2 (Remove, then Undo if wanted); move 1.
+ * Tap counts: new dish 3 (New dish…, name, Create); add a line 3, or 4 with Edit
+ * first (Add to the dish…, pick, Add); remove a line 2 (+1 Edit; then Undo if
+ * wanted); move 1 (+1 Edit).
  */
 
 import { dishLineProblems } from '../domain/dishes/dishLines';
