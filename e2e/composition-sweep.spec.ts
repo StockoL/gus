@@ -131,8 +131,10 @@ function measure(page: Page, screen: Screen, text: number): Promise<Measure> {
         if (b.width < 2 || style.clipPath !== 'none' || style.visibility === 'hidden' || label.scrollWidth > label.clientWidth + 1 || b.right > vw + 0.5 || b.left < -0.5)
           problems.push(`navigation label not whole: ${label.textContent}`);
       }
-      const tops = places.map((li) => Math.round(li.getBoundingClientRect().top));
-      const reading = places.map((li, i) => ({ i, top: tops[i]!, left: li.getBoundingClientRect().left })).sort((a, b) => (Math.abs(a.top - b.top) > 4 ? a.top - b.top : a.left - b.left));
+      // Rows by their bottom edge: the bar aligns its places at the bottom, and Capture's raised circle starts higher.
+      const reading = places
+        .map((li, i) => ({ i, row: Math.round(li.getBoundingClientRect().bottom), left: li.getBoundingClientRect().left }))
+        .sort((a, b) => (Math.abs(a.row - b.row) > 4 ? a.row - b.row : a.left - b.left));
       if (navMode === 'bar' && reading.some((p, k) => p.i !== k)) problems.push('navigation places out of order');
       const navRows = navMode === 'bar' ? new Set(places.map((li) => Math.round(li.getBoundingClientRect().bottom / 8))).size : 0;
 
