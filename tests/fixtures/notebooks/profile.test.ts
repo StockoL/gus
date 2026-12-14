@@ -23,7 +23,7 @@ import { createPreparation } from '../../../src/app/formulations/create';
 import { archiveFormulation, formulationArchivePlan, restoreFormulation, setArchived } from '../../../src/data/archive';
 import { addIngredient, loadCulinaryDataFor, updatePreparation } from '../../../src/data/culinary';
 import { deletionBlockers } from '../../../src/data/deletion';
-import { editorView } from '../../../src/data/development';
+import { draftsWaiting, editorView } from '../../../src/data/development';
 import { addDishLine } from '../../../src/data/dishes';
 import { openDraft, saveDraft } from '../../../src/data/drafts';
 import { dishView, ingredientView, libraryIndex, menuView, pickable, preparationView, supplierView } from '../../../src/data/library';
@@ -188,6 +188,7 @@ async function operations(db: GusDatabase, kitchenId: string, n: number) {
   out.readMenu = await profile((i) => menuView(db, menus[i % menus.length]!));
   const suppliers = (await db.suppliers.toArray()).map((sp) => sp.id);
   out.readSupplier = await profile((i) => supplierView(db, suppliers[i % suppliers.length]!));
+  out.draftsWaiting = await profile(() => draftsWaiting(db));
   out.addLinePicker = await profile(() => Promise.all([pickable(db, 'ingredients'), pickable(db, 'preparations')]));
   return out;
 }

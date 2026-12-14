@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { KITCHEN } from '../domain/culinary/difficultCases';
 import { archiveFormulation, formulationArchivePlan, setArchived } from './archive';
-import { comparisonData } from './development';
+import { comparisonData, draftsWaiting } from './development';
+import { openDraft } from './drafts';
 import { lineChoices, libraryIndex, menuView, pickable, supplierView } from './library';
 import { findOrAddListValue, LISTS } from './lists';
 import { addMenuDish, createMenu } from './menus';
@@ -106,5 +107,17 @@ describe('comparison (W5.7)', () => {
     expect(Object.keys(data.names)).not.toContain('ing-mayo');
     expect(data.b!.label).toMatch(/\(archived\)/);
     expect(data.options.some((o) => /\(archived\)/.test(o.group))).toBe(true);
+  });
+});
+
+describe('drafts waiting (W5.7)', () => {
+  it('lists drafts not adopted, an archived formulation’s marked rather than hidden', async () => {
+    const db = await seeded();
+    await openDraft(db, 'f-romesco-own');
+    expect((await draftsWaiting(db)).map((d) => d.formulationId)).toContain('f-romesco-own');
+    const plan = await formulationArchivePlan(db, 'f-romesco-own');
+    await archiveFormulation(db, 'f-romesco-own', Object.fromEntries(plan.servesIn.flatMap((x) => (x.contextId ? [[x.contextId, { keep: true } as const]] : []))), plan.signature);
+    const waiting = (await draftsWaiting(db)).find((d) => d.formulationId === 'f-romesco-own');
+    expect(waiting?.name).toMatch(/\(archived\)$/);
   });
 });

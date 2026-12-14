@@ -238,9 +238,14 @@ export interface DraftSummary {
   updatedAt: string;
 }
 
-/** Drafts not adopted, newest first, with what they belong to. */
+/**
+ * Drafts not adopted, newest first, with what they belong to; an archived
+ * formulation's or preparation's draft is listed, marked (W5.7). Read as a
+ * field projection: the Library lists these on every change, and a draft's
+ * content isn't needed for its name.
+ */
 export async function draftsWaiting(db: GusDatabase): Promise<DraftSummary[]> {
-  const drafts = live(await db.formulationDrafts.toArray()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const drafts = (await project<{ formulationId: string; updatedAt: string }>(db, 'formulationDrafts', ['formulationId', 'updatedAt'])).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const kitchens = new Map(live(await db.kitchens.toArray()).map((k) => [k.id, k.name]));
   const out: DraftSummary[] = [];
   for (const d of drafts) {
@@ -249,7 +254,7 @@ export async function draftsWaiting(db: GusDatabase): Promise<DraftSummary[]> {
     const p = await db.preparations.get(f.preparationId);
     const all = live(await db.formulations.where('preparationId').equals(f.preparationId).toArray());
     const label = all.length > 1 ? ` (${formulationLabel(f, f.kitchenId ? (kitchens.get(f.kitchenId) ?? null) : null)})` : '';
-    out.push({ formulationId: f.id, preparationId: f.preparationId, name: `${p?.name ?? 'Preparation'}${label}`, updatedAt: d.updatedAt });
+    out.push({ formulationId: f.id, preparationId: f.preparationId, name: shownName(`${p?.name ?? 'Preparation'}${label}`, f.archivedAt ?? p?.archivedAt), updatedAt: d.updatedAt });
   }
   return out;
 }
