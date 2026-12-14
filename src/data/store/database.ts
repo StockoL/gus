@@ -55,6 +55,13 @@ const MAX_ATTEMPTS = 12;
 type Json = Record<string, unknown>;
 type Spec = Record<string, string | null>;
 
+/** What one transaction wrote to one table: cleared, and the keys put or deleted. */
+export interface TableChanges {
+  table: string;
+  cleared: boolean;
+  keys: string[];
+}
+
 interface Step {
   version: number;
   stores: Spec;
@@ -151,10 +158,11 @@ function clone<T>(value: T): T {
 }
 
 /** `id, aggregateId, [a+b]` into the key and indexes. */
-function parseSpec(spec: string): { key: string; indexes: string[] } {
-  const [key, ...indexes] = spec.split(',').map((s) => s.trim()).filter(Boolean);
+/** `key, index, [a+b], ~text`: the key, its indexes, and its full-text fields (W6). */
+function parseSpec(spec: string): { key: string; indexes: string[]; text: string[] } {
+  const [key, ...rest] = spec.split(',').map((s) => s.trim()).filter(Boolean);
   if (!key) throw new StoreError('bad-table', `a table needs a key: "${spec}"`);
-  return { key, indexes };
+  return { key, indexes: rest.filter((f) => !f.startsWith('~')), text: rest.filter((f) => f.startsWith('~')).map((f) => f.slice(1)) };
 }
 
 function fieldsOf(index: string): string[] {
@@ -212,6 +220,14 @@ export class Database {
     return false;
   }
 
+  /**
+   * Runs at the end of every transaction's attempt, before it commits, with
+   * the tables it wrote and the keys it put or deleted. What `view` writes here
+   * joins the same commit, so derived rows (W6: search entries) can never be
+   * committed apart from the change they derive from.
+   */
+  protected async beforeCommit(_view: Database, _changes: readonly TableChanges[]): Promise<void> {}
+
   /** Declares a version's tables, as the schema did with Dexie. Released versions are never edited. */
   version(version: number): { stores(spec: Spec): { upgrade(fn: (db: Database) => Promise<void>): void } } {
     const step: Step = { version, stores: {}, retires: [] };
@@ -229,8 +245,8 @@ export class Database {
               if (Object.prototype.hasOwnProperty.call(this, table)) delete (this as unknown as Record<string, unknown>)[table];
               continue;
             }
-            const { key, indexes } = parseSpec(s);
-            this.tableDecls.set(table, { name: table, key, indexes, record: this.isRecordTable(table) });
+            const { key, indexes, text } = parseSpec(s);
+            this.tableDecls.set(table, { name: table, key, indexes, record: this.isRecordTable(table), ...(text.length ? { text } : {}) });
             if (!(table in this)) Object.defineProperty(this, table, { value: new Table(this, table), enumerable: false, configurable: true, writable: true });
           }
         }
@@ -374,6 +390,8 @@ export class Database {
         Object.defineProperty(view, t, { value: table, enumerable: false, configurable: true, writable: true });
       }
       const result = await fn(view);
+      const written = [...view.txState.buffers].map(([table, b]) => ({ table, cleared: b.cleared, keys: [...b.puts.keys(), ...b.deletes] }));
+      if (written.length) await this.beforeCommit(view, written);
       const state = view.txState;
       view.txState = null; // a view kept after its transaction can't be used to write into it
       if (state.empty) return result;

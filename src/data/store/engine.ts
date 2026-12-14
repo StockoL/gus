@@ -18,6 +18,12 @@ export interface TableDecl {
   indexes: string[];
   /** Rows are records: the engine checks their change metadata on every write. */
   record: boolean;
+  /**
+   * Text fields with a full-text index beside the table (W6), declared `~field`.
+   * The engine keeps the index in step with the rows in every commit and rebuilds
+   * it from them when they differ; it decides nothing about what a match means.
+   */
+  text?: string[];
 }
 
 export interface Decl {
@@ -42,6 +48,13 @@ export interface Row {
 /** Rows and the table's revision when they were read. */
 export interface Rows {
   rows: Row[];
+  rev: number;
+}
+
+/** Rows a full-text query found, best first, and how many match in all. */
+export interface TextHits {
+  rows: Row[];
+  total: number;
   rev: number;
 }
 
@@ -109,6 +122,11 @@ export interface Engine {
   pageFields(name: string, table: string, fields: readonly string[], after: string | null, limit: number): Promise<Rows>;
   /** The rows whose stored JSON text contains `needle` (a superset: confirm each), at most `limit`, in key order (W5). */
   rowsContaining(name: string, table: string, needle: string, limit: number): Promise<Rows>;
+  /**
+   * The rows whose text index matches `query` (FTS5 query syntax), best first by
+   * BM25 with one weight per text field (empty: equal), at most `limit` (W6 search).
+   */
+  textSearch(name: string, table: string, query: string, weights: number[], limit: number): Promise<TextHits>;
   /** Every record's change metadata in `table`, checked in the core (integrity.ts's rules); only problems come back (F2-6). */
   checkRecords(name: string, table: string): Promise<{ id: string; problem: string }[]>;
   /** A checked copy of the notebook before an upgrade; its file name. */

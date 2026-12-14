@@ -6,7 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, RecoveryListing, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
+import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, RecoveryListing, Row, Rows, TextHits, WriteBackupRequest } from '../../src/data/store/engine';
 import { StoreError } from '../../src/data/store/engine';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
@@ -147,6 +147,10 @@ export class CliEngine implements Engine {
   }
   rowsContaining(name: string, table: string, needle: string, limit: number): Promise<Rows> {
     return this.call('rowsContaining', { name, table, needle, limit });
+  }
+
+  textSearch(name: string, table: string, query: string, weights: number[], limit: number): Promise<TextHits> {
+    return this.call('textSearch', { name, table, query, weights, limit });
   }
   checkRecords(name: string, table: string): Promise<{ id: string; problem: string }[]> {
     return this.call('checkRecords', { name, table });
