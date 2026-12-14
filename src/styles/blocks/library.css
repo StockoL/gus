@@ -616,11 +616,12 @@ li.record-row:has(> .button) {
   overflow-wrap: anywhere;
 }
 
-/* The searched words: marked by a tint and weight, never by colour alone. */
+/* The searched words: marked by a tint and weight, never by colour alone. In
+   the full text colour, even in muted lines: muted text on the tint falls short of 4.5:1. */
 .search-results mark {
   padding-inline: 0.1em;
   border-radius: 0.2em;
   background-color: color-mix(in oklab, var(--color-action) 16%, transparent);
-  color: inherit;
+  color: var(--color-text);
   font-weight: var(--weight-medium);
 }
