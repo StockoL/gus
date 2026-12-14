@@ -1,6 +1,0 @@
-{
-  "derivedFrom": "mep-v14-synthetic.zip",
-  "madeBy": "tests/mep-fixtures/make-showcase-fixture.ts",
-  "purpose": "S1.1 design review: substantial synthetic recipes",
-  "synthetic": true
-}

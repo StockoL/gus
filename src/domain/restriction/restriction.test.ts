@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   canDisclose,
   effectiveMediaRestriction,
-  fromMepMark,
   inherit,
   isRestricted,
   loosen,
@@ -42,12 +41,6 @@ describe('the rules, ported from Mep', () => {
     expect(inherit('personal', 'unknown')).toBe('unknown');
   });
 
-  it('reads Mep’s marks', () => {
-    expect(fromMepMark(true)).toBe('workplace');
-    expect(fromMepMark(false)).toBe('personal');
-    expect(fromMepMark(null)).toBe('unknown');
-    expect(fromMepMark(undefined)).toBe('unknown');
-  });
 });
 
 describe('automatic operations only preserve or tighten', () => {

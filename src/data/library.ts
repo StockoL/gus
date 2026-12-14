@@ -9,7 +9,7 @@ import { formulationAllergens, dishAllergens, type RecipeAllergens } from '../do
 import { resolveInForce, type InForce } from '../domain/formulations/inForce';
 import { walkFormulation, type FormulationWalk } from '../domain/formulations/walk';
 import { loadCulinaryData } from './culinary';
-import type { Dish, DishLine, Formulation, FormulationRevision, GusDatabase, Ingredient, Kitchen, LegacyRecord, ListValue, Product, Source } from './schema';
+import type { Dish, DishLine, Formulation, FormulationRevision, GusDatabase, Ingredient, Kitchen, ListValue, Product, Source } from './schema';
 
 const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' });
@@ -67,7 +67,6 @@ export interface PreparationView {
   usedIn: { kind: 'formulation' | 'dish'; id: string; name: string; preparationId: string | null }[];
   /** Names for the walker's targets. */
   names: Record<string, string>;
-  legacyNotes: LegacyRecord[];
   /** The draft of the formulation being read, if there is one (S2): "Draft not adopted". */
   draft: { updatedAt: string; baseRevisionId: string | null } | null;
 }
@@ -76,14 +75,13 @@ export async function preparationView(db: GusDatabase, preparationId: string, ki
   const preparation = await db.preparations.get(preparationId);
   if (!preparation || preparation.deletedAt) return null;
   const data = await loadCulinaryData(db);
-  const [kitchens, sources, lists, revisions, uses, dishes, legacy] = await Promise.all([
+  const [kitchens, sources, lists, revisions, uses, dishes] = await Promise.all([
     db.kitchens.toArray(),
     db.sources.toArray(),
     db.listValues.toArray(),
     db.formulationRevisions.where('formulationId').anyOf(data.formulations.filter((f) => f.preparationId === preparationId).map((f) => f.id)).toArray(),
     db.preparationUses.where('preparationId').equals(preparationId).toArray(),
     db.dishes.toArray(),
-    db.legacyRecords.toArray(),
   ]);
   const kitchenName = new Map(kitchens.map((k) => [k.id, k.name]));
   const sourceById = new Map(sources.map((s) => [s.id, s]));
@@ -129,7 +127,6 @@ export async function preparationView(db: GusDatabase, preparationId: string, ki
     allergens,
     usedIn,
     names,
-    legacyNotes: live(legacy).filter((l) => l.related && reading && l.related.id === reading.formulation.id),
     draft: reading ? await draftSummary(db, reading.formulation.id) : null,
   };
 }
@@ -181,30 +178,6 @@ export async function ingredientView(db: GusDatabase, ingredientId: string): Pro
         : { kind: 'formulation' as const, id: u.ownerId, name: prepName.get(prepOf.get(u.ownerId) ?? '') ?? 'A preparation', preparationId: prepOf.get(u.ownerId) ?? null },
     ),
   };
-}
-
-/** A From Mep group: legacy records of one table, reason and planned step. */
-export interface FromMepGroup {
-  table: string;
-  reason: LegacyRecord['reason'];
-  temporary: boolean;
-  /** The step planned to map them (F2-Q3); null when kept permanently or recorded before F2. */
-  plannedFor: string | null;
-  records: LegacyRecord[];
-}
-
-/** The From Mep area (GUS_MIGRATION §7): legacy records grouped by table, reason and planned step. */
-export async function fromMepView(db: GusDatabase): Promise<{ groups: FromMepGroup[] }> {
-  const records = live(await db.legacyRecords.toArray()).filter((l) => l.state !== 'archived');
-  const groups = new Map<string, FromMepGroup>();
-  for (const r of records) {
-    const plannedFor = r.plannedFor ?? null;
-    const key = `${r.sourceTable}|${r.reason}|${plannedFor ?? ''}`;
-    const g = groups.get(key) ?? { table: r.sourceTable, reason: r.reason, temporary: r.temporary, plannedFor, records: [] };
-    g.records.push(r);
-    groups.set(key, g);
-  }
-  return { groups: [...groups.values()].sort((a, b) => Number(a.temporary) - Number(b.temporary) || a.table.localeCompare(b.table)) };
 }
 
 async function draftSummary(db: GusDatabase, formulationId: string): Promise<PreparationView['draft']> {

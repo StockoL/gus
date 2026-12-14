@@ -1,9 +1,10 @@
 /**
  * Does a built asset contain notebook data? (Kept from the web deployment's
- * check 7, for what the app bundles.) It looks for the *shape of data*, not for names: the importer's
- * code legitimately mentions the `mep-export` format in its checks, but a
- * backup carries it as a JSON field, carries a Mep schema version (1–14) as a
- * JSON field, or is a zip (its local-file header, PK\x03\x04).
+ * check 7, for what the app bundles.) It looks for the *shape of data*, not for names: code
+ * may mention the `mep-export` format, but a backup carries it as a JSON field, carries a
+ * schema version (Gus's, or Mep's 1–14) as a JSON field, or is a zip (its local-file
+ * header, PK\x03\x04). Mep, Gus's predecessor, is no longer imported (D168), but its
+ * backups may still be on the developer's disk, so they stay recognised as data.
  *
  * Regression tests: tests/guards/deploymentData.test.ts.
  */

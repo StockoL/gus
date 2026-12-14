@@ -27,22 +27,35 @@ describe('describing a recovery copy (F2 W3)', () => {
 });
 
 describe('recovery copies through the core', () => {
-  it('an import’s copy is listed with what only it uses, kept through cleanup, and removed only by name', async () => {
+  it('a restore’s copy is listed with what only it uses, kept through cleanup, and removed only by name', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
     const { addMedia } = await import('../../data/mediaStore');
-    const { freshNotebook, seedDifficultCases, syntheticImage } = await import('../../data/testing');
-    const { mepFixture } = await import('../../../tests/setup/fixtures');
-    const { importMepBackup } = await import('../migration/importMepBackup');
+    const { setSetting } = await import('../../data/records');
+    const { freshDatabase, freshNotebook, seedDifficultCases, syntheticImage } = await import('../../data/testing');
+    const { backUpNotebook, restoreNotebook } = await import('../backup/backup');
     const { engine } = await import('../../data/store/engine');
     const { listRecoveryCopies, removeRecoveryCopy } = await import('./recoveryCopies');
+
+    // The backup restored over the notebook: another notebook, without its media.
+    const dir = mkdtempSync(join(tmpdir(), 'gus-recovery-copies-'));
+    const other = await freshDatabase();
+    await setSetting(other, 'units', 'metric');
+    const path = join(dir, 'other.zip');
+    await backUpNotebook(other, 'test', async () => path);
+    await other.delete();
 
     const db = await freshNotebook();
     await seedDifficultCases(db);
     await addMedia(db, syntheticImage(42, 50_000), { restriction: 'personal' });
-    const outcome = await importMepBackup(db, mepFixture('14'), { replace: true });
-    if (outcome.kind !== 'imported') throw new Error(outcome.kind);
+    db.close();
+    const outcome = await restoreNotebook(path);
+    if (!outcome.ok) throw new Error(outcome.problem);
+    rmSync(dir, { recursive: true, force: true });
 
     const copy = (await listRecoveryCopies()).copies.find((c) => c.file === outcome.recovery)!;
-    expect(copy).toMatchObject({ reason: 'import', reclaimableFiles: 1 });
+    expect(copy).toMatchObject({ reason: 'restore', reclaimableFiles: 1 });
     expect(copy.reclaimableBytes).toBeGreaterThanOrEqual(50_000);
     await engine().sweep(0);
     expect((await listRecoveryCopies()).copies.map((c) => c.file)).toContain(outcome.recovery);

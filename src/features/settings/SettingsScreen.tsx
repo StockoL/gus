@@ -21,7 +21,6 @@ import { canOpenWindows, openAnotherWindow } from '../../platform/windows';
 import { readStored, removeStored, writeStored } from '../../platform/storage';
 import { hasWebLocks } from '../../platform/locks';
 import { Focused } from '../../ui/compositions/Compositions';
-import { MepImportSection } from './MepImportSection';
 import { RecoveryCopiesSection } from './RecoveryCopiesSection';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Notice, PageHeading } from '../../ui/primitives/Page';
@@ -221,8 +220,6 @@ export function SettingsScreen() {
           {restoreStatus && <Notice tone={restoreStatus.tone}>{restoreStatus.text}</Notice>}
         </div>
       </section>
-
-      <MepImportSection />
 
       <section class="flow settings-section" aria-labelledby="storage">
         <h2 id="storage" class="section-label">Storage on this computer</h2>

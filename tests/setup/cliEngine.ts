@@ -6,7 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, ImportMapRequest, Job, JobKind, KeepWholePart, KeepWholeRequest, MepExportSummary, OpenInfo, Query, ReadBackupRequest, ReadMepExportRequest, RecoveryListing, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
+import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, RecoveryListing, Row, Rows, WriteBackupRequest } from '../../src/data/store/engine';
 import { StoreError } from '../../src/data/store/engine';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
@@ -116,17 +116,8 @@ export class CliEngine implements Engine {
   readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
     return this.call('readBackup', { request });
   }
-  adopt(from: string, reason?: 'restore' | 'import', seal?: string): Promise<{ recovery: string }> {
-    return this.call('adopt', { from, ...(reason ? { reason } : {}), ...(seal ? { seal } : {}) });
-  }
-  seal(name: string): Promise<{ seal: string }> {
-    return this.call('seal', { name });
-  }
-  verifying(): Promise<boolean> {
-    return this.call('verifying', {});
-  }
-  async settleImport(): Promise<void> {
-    await this.call('settleImport', {});
+  adopt(from: string): Promise<{ recovery: string }> {
+    return this.call('adopt', { from });
   }
   /** Test builds only: the core's private bytes now and at their peak (0 where not measured). */
   testPrivateMemory(): Promise<{ privateBytes: number; peakPrivateBytes: number }> {
@@ -145,29 +136,14 @@ export class CliEngine implements Engine {
   async removeRecoveryCopy(file: string): Promise<void> {
     await this.call('removeRecoveryCopy', { file });
   }
-  readMepExport(request: ReadMepExportRequest): Promise<MepExportSummary> {
-    return this.call('readMepExport', { request });
-  }
   pageFields(name: string, table: string, fields: readonly string[], after: string | null, limit: number): Promise<Rows> {
     return this.call('pageFields', { name, table, fields, after, limit });
   }
   checkRecords(name: string, table: string): Promise<{ id: string; problem: string }[]> {
     return this.call('checkRecords', { name, table });
   }
-  mepKeepWhole(request: KeepWholeRequest): Promise<KeepWholePart> {
-    return this.call('mepKeepWhole', { request });
-  }
-  mepImportMap(request: ImportMapRequest): Promise<{ written: number }> {
-    return this.call('mepImportMap', { request });
-  }
-  mepProject(scratch: string, table: string, fields: readonly string[], after: number | null, limit: number): Promise<{ rows: { s: number; v: Record<string, unknown> }[] }> {
-    return this.call('mepProject', { scratch, table, fields, after, limit });
-  }
   addFile(path: string): Promise<{ hash: string; size: number }> {
     return this.call('addFile', { path });
-  }
-  async diskFree(): Promise<number | null> {
-    return ((await this.call('diskFree', {})) as { free: number | null }).free;
   }
   startJob(name: string, kind: JobKind): Promise<Job> {
     return this.call('startJob', { name, kind });

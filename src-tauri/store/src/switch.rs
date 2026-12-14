@@ -5,7 +5,7 @@
 //!
 //! 1. write `switch.json` (from, to, recovery copy), flushed, then renamed in;
 //! 2. move the old notebook to its recovery copy (`gus.before-<reason>-<time>.sqlite`:
-//!    restore, import, or put-back);
+//!    restore or put-back; `import` names copies made by Mep imports before H);
 //! 3. move the staging database to the notebook's name;
 //! 4. remove `switch.json`.
 //!
@@ -88,37 +88,26 @@ impl Store {
         Ok(Some(s))
     }
 
-    /// Makes the staging database `from` the working notebook. The old notebook
-    /// is kept as a recovery copy; its file name is returned. The notebook is
-    /// reopened with the declaration it had, so every window carries on.
+    /// Makes the staging database `from` (a checked restore) the working
+    /// notebook. The old notebook is kept as a recovery copy
+    /// (`gus.before-restore-<time>.sqlite`); its file name is returned. The
+    /// notebook is reopened with the declaration it had, so every window carries on.
     pub fn adopt(&mut self, from: &str) -> Result<String> {
-        self.adopt_for(from, "restore")
-    }
-
-    /// `adopt`, with the reason the recovery copy's name records (F2 W3). An
-    /// import's candidate is switched in only by `adopt_sealed` (seal.rs).
-    pub fn adopt_for(&mut self, from: &str, reason: &str) -> Result<String> {
         valid_name(from)?;
         if !from.starts_with("gus-staging-") {
             return Err(StoreError::new("bad-name", "Only a staging database can replace the notebook."));
         }
-        if reason == "import" {
-            return Err(StoreError::new("unsealed", "An import is switched in only with the seal of the candidate that was checked."));
-        }
-        if reason != "restore" {
-            return Err(StoreError::new("bad-name", "unknown reason for replacing the notebook"));
-        }
-        // Nothing replaces a notebook still waiting to be checked after an import (seal.rs).
-        self.check_gate(NOTEBOOK, [""])?;
         if !self.path(from).exists() {
             return Err(StoreError::new("not-found", format!("no staging database \"{from}\"")));
         }
-        self.switch_in(from, reason)
+        self.switch_in(from, "restore")
     }
 
-    /// Puts a recovery copy back as the notebook (an import whose result
-    /// didn't verify after the switch, F2 W2). The notebook it replaces is kept
-    /// in turn, as `gus.before-put-back-<time>.sqlite`: nothing is lost.
+    /// Puts a recovery copy back as the notebook (made for the Mep import's
+    /// recovery in F2 W2; kept as Gus's own way back to a recovery copy). The
+    /// notebook it replaces is kept in turn, as `gus.before-put-back-<time>.sqlite`:
+    /// nothing is lost. Copies named for an import (`before-import`) were made by
+    /// Mep imports before H and are still accepted.
     pub fn put_back(&mut self, recovery: &str) -> Result<String> {
         let stem = recovery.strip_suffix(".sqlite").unwrap_or(recovery);
         let ok = stem.strip_prefix("gus.before-").and_then(|rest| rest.rsplit_once('-')).is_some_and(|(reason, time)| ["restore", "import", "put-back", "upgrade"].contains(&reason) && !time.is_empty() && time.chars().all(|c| c.is_ascii_digit()));

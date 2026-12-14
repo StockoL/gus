@@ -12,7 +12,6 @@ import { JournalScreen, KitchenScreen, NotFoundScreen, TodayScreen } from './fea
 import { CompareScreen } from './features/library/CompareScreen';
 import { FormulationEditorScreen } from './features/library/FormulationEditor';
 import { LibraryScreen } from './features/library/LibraryScreen';
-import { FromMepScreen } from './features/settings/FromMepScreen';
 import { CompositionsScreen } from './features/dev/CompositionsScreen';
 import { ToolsScreen } from './features/dev/ToolsScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
@@ -82,7 +81,6 @@ function Shell() {
         <Route path="/journal" component={JournalScreen} />
         <Route path="/kitchen" component={KitchenScreen} />
         <Route path="/settings" component={SettingsScreen} />
-        <Route path="/settings/from-mep" component={FromMepScreen} />
         {/* The layout check never exists in production builds. */}
         <Route path="/dev/compositions" component={DEPLOYMENT === 'production' ? NotFoundScreen : CompositionsScreen} />
         <Route path="/dev/tools" component={DEPLOYMENT === 'production' ? NotFoundScreen : ToolsScreen} />

@@ -128,7 +128,7 @@ export function checkTauri(files: { path: string; source: string }[]): Violation
     .map(({ path }) => ({ file: path, problem: 'calls Tauri outside src/platform' }));
 }
 
-/** Dexie is gone from the app: the storage core holds the notebook (Mep's fixture tools may still load Mep's own code). */
+/** Dexie is gone: the storage core holds the notebook. */
 export function checkDexie(files: { path: string; source: string }[]): Violation[] {
   return files
     .filter(({ source }) => /from\s+['"]dexie['"]|import\(\s*['"]dexie['"]|require\(\s*['"]dexie['"]/.test(withoutComments(source)))

@@ -160,9 +160,7 @@ export function LibraryScreen() {
       {empty ? (
         <EmptyState heading="Nothing here yet">
           <p>The Library holds preparations, their formulations, dishes and ingredients.</p>
-          <p>
-            Bring your Mep notebook across from <a href="/settings">Settings → Import from Mep</a>, or start one now.
-          </p>
+          <p>Start with a preparation you make often.</p>
           <p>
             <button type="button" class="button" onClick={() => setCreating(true)}>
               New preparation…

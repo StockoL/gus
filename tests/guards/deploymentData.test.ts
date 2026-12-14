@@ -1,8 +1,9 @@
 /**
- * The deployment check finds notebook data in published assets, and doesn't
- * mistake the importer's own code for data (the S1 false positive, 1 Dec 2026).
+ * The deployment check finds notebook data in published assets (a Gus backup,
+ * or a backup of Mep, Gus's predecessor, which may still be on the developer's
+ * disk), and doesn't mistake code that names the format for data (the S1 false
+ * positive, 1 Dec 2026).
  */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import { looksLikeNotebookData } from '../../scripts/deploymentData.ts';
@@ -23,12 +24,6 @@ describe('deployment data check', () => {
     expect(looksLikeNotebookData('if(r.format!==`mep-export`)throw new e(`not a Mep backup`)')).toBe(false);
     expect(looksLikeNotebookData("if (raw.format !== 'mep-export') throw new MepImportError('not-mep');")).toBe(false);
     expect(looksLikeNotebookData('const s=t.schemaVersion;if(s>14)throw')).toBe(false);
-  });
-
-  it('passes the importer’s real source', () => {
-    const source = readFileSync(new URL('../../src/data/mepImport/legacy/readMepExport.ts', import.meta.url), 'utf8');
-    expect(source).toContain('mep-export');
-    expect(looksLikeNotebookData(source)).toBe(false);
   });
 
   it('does not flag Gus schema versions above Mep’s', () => {

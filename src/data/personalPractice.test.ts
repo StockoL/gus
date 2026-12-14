@@ -12,8 +12,6 @@ import { restoreBackup } from './backup/restoreBackup';
 import { backupToBlob } from './backup/writeBackup';
 import { DATA_FILE, MANIFEST_FILE } from './backup/format';
 import { setPersonalPractice } from './culinary';
-import { readMepExport } from './mepImport/legacy/readMepExport';
-import { mapMepV14 } from './mepImport/map';
 import { sha256Hex } from './mediaStore';
 import { fixFormulationV3, upgradeRows } from './rowFixes';
 import { GusDatabase, SCHEMA_VERSION, type Formulation } from './schema';
@@ -64,13 +62,11 @@ describe('the v3 row fix', () => {
 });
 
 describe('databases and backups', () => {
-  it('a fresh database is at the current schema (3 or later), and imported formulations carry all three states correctly', async () => {
+  it('a fresh database is at the current schema (3 or later)', async () => {
     const db = await freshDatabase();
     opened.push(db);
     expect(db.verno).toBe(SCHEMA_VERSION);
     expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(3);
-    const mapping = await mapMepV14(await readMepExport(new Uint8Array(readFileSync(join(__dirname, 'mepImport', 'fixtures', 'mep-v14-synthetic.zip')))));
-    for (const f of mapping.records.formulations) expect(f.personalPractice).toBe(f.legacy?.sourceCategory === 'mine' ? true : null);
   });
 
   it('a schema 2 notebook upgrades through 3 (and the additive 4): the field added, restrictions and metadata unchanged', async () => {

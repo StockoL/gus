@@ -41,32 +41,16 @@ pub enum Msg {
     Sweep { #[serde(rename = "graceMs")] grace_ms: u64 },
     WriteBackup { request: crate::backup::WriteRequest },
     ReadBackup { request: crate::backup::ReadRequest },
-    /// Switches a staging database in. An import's carries the seal of the candidate that was checked (seal.rs).
-    Adopt { from: String, #[serde(default)] reason: Option<String>, #[serde(default)] seal: Option<String> },
-    /// The seal of a database: a digest of every row but the import's run records (seal.rs, F2 W4 review B1).
-    Seal { name: String },
-    /// Whether the notebook an import switched in is still waiting to be checked.
-    Verifying,
-    /// The import has ended: ordinary writes to the notebook may begin.
-    SettleImport,
-    /// Puts a recovery copy back as the notebook (F2 W2).
+    /// Switches a checked staging database in (a restore, switch.rs).
+    Adopt { from: String },
+    /// Puts a recovery copy back as the notebook, with a renewed identity (switch.rs).
     PutBack { recovery: String },
     /// Every recovery copy, with what removing it would free (F2 W3).
     RecoveryCopies,
     /// Removes one recovery copy, once the chef has confirmed it (F2 W3).
     RemoveRecoveryCopy { file: String },
-    /// A Mep export, read into a scratch database (mep.rs, F2 W2).
-    ReadMepExport { request: crate::mep::MepReadRequest },
-    /// Rows of one table of a Mep scratch database, cut down to the named fields (mep.rs, F2 W4 review B2).
-    MepProject { scratch: String, table: String, fields: Vec<String>, after: Option<i64>, limit: u32 },
-    /// Keeps a piece of one Mep table whole as legacy records, with their import-map entries (mep_legacy.rs, F2-6).
-    MepKeepWhole { request: crate::mep_legacy::KeepWholeRequest },
-    /// Import-map records from compact entries (mep_legacy.rs, F2-6).
-    MepImportMap { request: crate::mep_legacy::ImportMapRequest },
     /// A file the chef chose, streamed into the content store (F2 W2.7).
     AddFile { path: std::path::PathBuf },
-    /// Bytes free on the notebook's disk (F2 W2.6).
-    DiskFree,
     Installation,
     StartJob { name: String, kind: String },
     ResumeJobs { name: String },
@@ -128,35 +112,18 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::Sweep { grace_ms } => json!(store.sweep(Duration::from_millis(grace_ms))?),
         Msg::WriteBackup { request } => crate::backup::write_backup(store, request)?,
         Msg::ReadBackup { request } => crate::backup::read_backup(store, request)?,
-        Msg::Adopt { from, reason, seal } => json!({
-            "recovery": match seal {
-                Some(seal) if reason.as_deref() == Some("import") => store.adopt_sealed(&from, &seal)?,
-                Some(_) => return Err(StoreError::new("bad-message", "only an import is switched in with a seal")),
-                None => store.adopt_for(&from, reason.as_deref().unwrap_or("restore"))?,
-            }
-        }),
-        Msg::Seal { name } => json!({ "seal": store.seal(&name)? }),
-        Msg::Verifying => json!(store.verifying()),
-        Msg::SettleImport => {
-            store.settle_import()?;
-            Value::Null
-        }
+        Msg::Adopt { from } => json!({ "recovery": store.adopt(&from)? }),
         Msg::PutBack { recovery } => json!({ "recovery": store.put_back(&recovery)? }),
         Msg::RecoveryCopies => to_json(store.recovery_copies()?)?,
         Msg::RemoveRecoveryCopy { file } => {
             store.remove_recovery_copy(&file)?;
             Value::Null
         }
-        Msg::ReadMepExport { request } => store.read_mep_export(request)?,
-        Msg::MepProject { scratch, table, fields, after, limit } => json!({ "rows": store.mep_project(&scratch, &table, &fields, after, limit)? }),
-        Msg::MepKeepWhole { request } => to_json(store.mep_keep_whole(request)?)?,
-        Msg::MepImportMap { request } => json!({ "written": store.mep_import_map(request)? }),
         Msg::AddFile { path } => {
             let file = std::fs::File::open(&path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { StoreError::new("not-found", "The file isn't there.") } else { e.into() })?;
             let (hash, size) = store.put_blob_stream(std::io::BufReader::new(file))?;
             json!({ "hash": hash, "size": size })
         }
-        Msg::DiskFree => json!({ "free": store.disk_free() }),
         Msg::StartJob { name, kind } => to_json(store.start_job(&name, &kind)?)?,
         Msg::ResumeJobs { name } => to_json(store.resume_jobs(&name)?)?,
         Msg::Job { name, job } => to_json(store.job(&name, &job)?)?,

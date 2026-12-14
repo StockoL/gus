@@ -460,11 +460,6 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
       <NewFormulationDialog open={dialog === 'new'} onClose={() => setDialog(null)} preparationId={id} preparationName={view.preparation.name} source={f ?? null} kitchenId={kitchenId} kitchenName={kitchenName} />
       {f && <AboutDialog open={dialog === 'about'} onClose={() => setDialog(null)} formulation={f} />}
 
-      {view.legacyNotes.length > 0 && (
-        <p class="text-muted">
-          Mep had more about this formulation than Gus shows yet. <a href="/settings/from-mep">See what came from Mep</a>.
-        </p>
-      )}
     </article>
   );
 }

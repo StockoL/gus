@@ -8,16 +8,14 @@ import { setSetting } from '../../data/records';
 import { GusDatabase } from '../../data/schema';
 import { engine } from '../../data/store/engine';
 import { expectIntegrity, freshDatabase, freshNotebook, seedDifficultCases, syntheticImage } from '../../data/testing';
-import { mepFixture } from '../../../tests/setup/fixtures';
 import { collectGarbage } from '../media/collectGarbage';
-import { importMepBackup } from '../migration/importMepBackup';
 import { backUpNotebook, restoreNotebook, verifyBackupFile } from './backup';
 
 /**
  * Media bytes stay out of the page (F1 correction, media memory): rows of
  * `blobs` carry what's known about a file, never the file. Metadata reads,
  * counts, keys, integrity checks (deep too), garbage collection, backup,
- * verification, restore and the Mep import's recovery copy must not fetch a
+ * verification, restore and putting a recovery copy back must not fetch a
  * single file's bytes; only an explicit getBlob does, one file at a time.
  */
 const dir = mkdtempSync(join(tmpdir(), 'gus-media-memory-'));
@@ -113,7 +111,13 @@ describe('no media bytes in the page unless one file is asked for', () => {
     working.close();
   });
 
-  it('a Mep import replacing a notebook with media fetches no bytes, and putting the recovery copy back gives it whole', async () => {
+  it('a restore replacing a notebook with media fetches no bytes, and putting the recovery copy back gives it whole', async () => {
+    // The backup that replaces it: another notebook, with no media.
+    const other = track(await freshDatabase());
+    await setSetting(other, 'units', 'metric');
+    const path = join(dir, 'replacement.zip');
+    expect(await backUpNotebook(other, 'test', async () => path)).toMatchObject({ kind: 'saved' });
+
     const db = await freshNotebook();
     await seedDifficultCases(db);
     const hashes: string[] = [];
@@ -122,11 +126,15 @@ describe('no media bytes in the page unless one file is asked for', () => {
       hashes.push((await db.mediaRecords.get(id))!.blobHash);
     }
     bytesFetched.mockClear();
-    const outcome = await importMepBackup(db, mepFixture('14'), { replace: true });
-    expect(outcome).toMatchObject({ kind: 'imported', replaced: true });
-    if (outcome.kind !== 'imported') return;
+    db.close();
+    const outcome = await restoreNotebook(path);
+    expect(outcome).toMatchObject({ ok: true });
+    if (!outcome.ok) return;
     expect(bytesFetched).not.toHaveBeenCalled();
+    await db.open();
+    expect(await db.preparations.count()).toBe(0);
     await expectIntegrity(db);
+    db.close();
 
     // The notebook as it was is the recovery copy, its media still there: putting it back fetches nothing.
     await engine().putBack(outcome.recovery);

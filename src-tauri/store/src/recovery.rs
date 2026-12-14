@@ -124,8 +124,6 @@ impl Store {
         if parse_name(file).is_none() {
             return Err(StoreError::new("bad-name", "Only a recovery copy can be removed here."));
         }
-        // While an import waits to be checked, its recovery copy may be needed to put the notebook back (seal.rs).
-        self.check_gate(crate::NOTEBOOK, [""])?;
         let stem = file.strip_suffix(".sqlite").unwrap_or(file);
         if !self.dir.join(file).exists() {
             return Err(StoreError::new("not-found", format!("no recovery copy \"{file}\"")));

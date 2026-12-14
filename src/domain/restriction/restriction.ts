@@ -91,13 +91,6 @@ export function loosen(
   return { restriction: requested, assertion };
 }
 
-/** Mep's marks: true = workplace, false = the chef's own, null = not known (DECISION 76). */
-export function fromMepMark(mark: boolean | null | undefined): Restriction {
-  if (mark === true) return 'workplace';
-  if (mark === false) return 'personal';
-  return 'unknown';
-}
-
 // ─── Disclosure ───────────────────────────────────────────────────────────
 
 /** Each kind of disclosure is checked on its own; enabling one never enables another. */

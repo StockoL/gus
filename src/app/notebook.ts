@@ -7,7 +7,6 @@
  */
 
 import { resumeJobs } from '../data/jobs';
-import { recoverImportRuns } from './migration/importMepBackup';
 import { ensureNotebook } from '../data/records';
 import { GusDatabase, SCHEMA_VERSION } from '../data/schema';
 import { StoreError } from '../data/store/engine';
@@ -42,9 +41,6 @@ export async function openChecked(db: GusDatabase): Promise<void> {
  */
 export async function startNotebook(): Promise<void> {
   await openChecked(notebook);
-  // An import interrupted last time is finished or undone before anything else
-  // writes (GUS_MIGRATION §8.4; F2 W4 review B1): the core refuses other writes until then.
-  await recoverImportRuns(notebook);
   await ensureNotebook(notebook);
   // Background jobs left running when the app last stopped carry on (F1-19).
   await resumeJobs(notebook);

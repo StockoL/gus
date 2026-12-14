@@ -22,9 +22,6 @@
 pub mod backup;
 pub mod identity;
 pub mod jobs;
-pub mod mep;
-pub mod mep_legacy;
-pub mod seal;
 pub mod recovery;
 pub mod protocol;
 pub mod switch;
@@ -148,41 +145,6 @@ pub enum WriteOp {
     Clear { table: String },
 }
 
-/// A commit written row by row (`Store::begin_streamed`).
-pub(crate) struct StreamedCommit<'a> {
-    db: &'a Db,
-    tx: rusqlite::Transaction<'a>,
-    seq: i64,
-    touched: Vec<String>,
-}
-
-impl StreamedCommit<'_> {
-    /// Checks one row as `commit` does and writes it into the open transaction.
-    pub(crate) fn put(&mut self, table: &str, json: &Value) -> Result<()> {
-        let t = Store::table(self.db, table)?;
-        let key = Store::check_row(t, json)?;
-        self.tx.prepare_cached(&format!("insert into \"t_{table}\"(k, rev, json) values(?1, ?2, ?3) on conflict(k) do update set rev = ?2, json = ?3"))?.execute(params![key, self.seq, json.to_string()])?;
-        if !self.touched.iter().any(|x| x == table) {
-            self.touched.push(table.to_string());
-        }
-        Ok(())
-    }
-
-    /// Records the revisions and the sequence and commits: the batch becomes durable at once. Answers the sequence.
-    pub(crate) fn finish(self) -> Result<i64> {
-        if !self.touched.is_empty() {
-            for t in &self.touched {
-                self.tx.execute("insert into _revs(tbl, rev) values(?1, ?2) on conflict(tbl) do update set rev = ?2", params![t, self.seq])?;
-            }
-            self.tx.execute("update _gus set v = ?1 where k = 'seq'", [self.seq])?;
-        }
-        kill_point("commit:written");
-        self.tx.commit()?;
-        kill_point("commit:committed");
-        Ok(self.seq)
-    }
-}
-
 /// A batch of writes and the assumptions behind it (qualification 1).
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct Commit {
@@ -242,10 +204,6 @@ pub struct Store {
     /// Background jobs running in this process (jobs.rs): how to stop each, and its thread.
     cancels: HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
     workers: HashMap<String, std::thread::JoinHandle<()>>,
-    /// Ids per Mep table of a scratch database, for resolving kept rows' references (mep_legacy.rs).
-    mep_ids: HashMap<(String, String), std::collections::HashSet<String>>,
-    /// An import's notebook is waiting to be checked after its switch: only its run records may be written (seal.rs).
-    gated: bool,
 }
 
 /// Test builds only: ends the process abruptly at the named point when
@@ -397,13 +355,6 @@ fn iso_at(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
-/// The time now in UTC with milliseconds, as JavaScript writes it (`2026-12-12T01:02:03.456Z`).
-pub(crate) fn now_iso_ms() -> String {
-    let ms = now_millis();
-    let base = iso_at((ms / 1000) as u64);
-    format!("{}.{:03}Z", &base[..base.len() - 1], ms % 1000)
-}
-
 pub(crate) fn is_hash(h: &str) -> bool {
     h.len() == 64 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
@@ -423,8 +374,7 @@ impl Store {
         let dir = dir.into();
         fs::create_dir_all(dir.join("media").join("tmp"))?;
         Self::recover_switch(&dir)?;
-        let gated = dir.join(seal::GATE).exists();
-        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into(), cancels: HashMap::new(), workers: HashMap::new(), mep_ids: HashMap::new(), gated })
+        Ok(Store { dir, dbs: HashMap::new(), identity: identity.into(), cancels: HashMap::new(), workers: HashMap::new() })
     }
 
     /// This installation's identity, created on first use.
@@ -521,7 +471,6 @@ impl Store {
             return Err(StoreError::new("protected", "The working notebook can't be dropped."));
         }
         self.dbs.remove(name);
-        self.mep_ids.retain(|(db, _), _| db != name);
         for suffix in ["", "-wal", "-shm"] {
             let p = self.dir.join(format!("{name}.sqlite{suffix}"));
             if p.exists() {
@@ -790,13 +739,6 @@ impl Store {
 
     /// Applies the batch if every assumption still holds; otherwise writes nothing.
     pub fn commit(&mut self, name: &str, c: Commit) -> Result<CommitResult> {
-        self.check_gate(name, c.writes.iter().map(|w| match w {
-            WriteOp::Put { table, .. } | WriteOp::Delete { table, .. } | WriteOp::Clear { table } => table.as_str(),
-        }))?;
-        if c.set_version.is_some() {
-            // Changing the storage version changes the notebook as the seal sees it: refused too.
-            self.check_gate(name, [""])?;
-        }
         let db = self.dbs.get_mut(name).ok_or_else(|| StoreError::new("not-open", format!("database \"{name}\" isn't open")))?;
         // A notebook waiting for its upgrade takes only the upgrading commit.
         match c.set_version {
@@ -886,33 +828,6 @@ impl Store {
         Ok(CommitResult::Ok { seq, tables: touched })
     }
 
-    /// A commit whose rows are written as they are made, for a large batch
-    /// the core builds itself (mep_legacy.rs → mep_keep_whole), so the batch
-    /// is never held whole. Otherwise exactly `commit`: one IMMEDIATE
-    /// transaction (one synced write, as before), the same gate, upgrade and
-    /// row checks, the same preconditions, revisions and sequence; any error,
-    /// or dropping it unfinished, rolls the whole batch back. `None`: a
-    /// precondition no longer holds and nothing was written.
-    pub(crate) fn begin_streamed<'a>(&'a self, name: &str, expect_rows: &[(String, String, i64)]) -> Result<Option<StreamedCommit<'a>>> {
-        let db = self.db(name)?;
-        self.check_gate(name, [""])?; // as for any write; only the notebook can be gated
-        if db.on_disk < db.decl.version {
-            return Err(StoreError::new("upgrade-pending", "The notebook must be upgraded before anything else is written."));
-        }
-        let tx = rusqlite::Transaction::new_unchecked(&db.conn, TransactionBehavior::Immediate)?;
-        for (table, key, rev) in expect_rows {
-            if !db.tables.contains_key(table) {
-                return Err(StoreError::new("no-table", format!("no table \"{table}\"")));
-            }
-            let now: i64 = tx.query_row(&format!("select rev from \"t_{table}\" where k = ?1"), [key], |r| r.get(0)).optional()?.unwrap_or(0);
-            if now != *rev {
-                return Ok(None);
-            }
-        }
-        let seq: i64 = tx.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?;
-        Ok(Some(StreamedCommit { db, tx, seq: seq + 1, touched: vec![] }))
-    }
-
     // ─── Upgrades (qualification 5) ─────────────────────────────────────
 
     /// Before an upgrade: a complete copy of the notebook, checked, beside it.
@@ -994,6 +909,46 @@ impl Store {
         fs::rename(&tmp, &path)?;
         kill_point("blob:renamed");
         Ok(BlobInfo { hash, size: bytes.len() as u64, created: true })
+    }
+
+    /// Streams bytes of unknown hash into the content store (a file the chef
+    /// chose, F2 W2.7): written to a temporary name, hashed as they go, then
+    /// renamed to their hash. Never holds the whole file. Returns the hash and size.
+    pub(crate) fn put_blob_stream(&self, reader: impl std::io::Read) -> Result<(String, u64)> {
+        let tmp = self.dir.join("media").join("tmp").join(format!("add-{}-{}.part", std::process::id(), now_millis()));
+        let result = (|| -> Result<(String, u64)> {
+            let mut hasher = Sha256::new();
+            let mut source = reader;
+            let mut out = fs::File::create(&tmp)?;
+            let mut buf = vec![0u8; 64 * 1024];
+            let mut size = 0u64;
+            loop {
+                let n = source.read(&mut buf).map_err(|e| if e.kind() == std::io::ErrorKind::StorageFull { e.into() } else { StoreError::new("damaged", "The file couldn't be read whole.") })?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&buf[..n]);
+                out.write_all(&buf[..n])?;
+                size += n as u64;
+            }
+            out.sync_all()?;
+            Ok((hex(&hasher.finalize()), size))
+        })();
+        let (hash, size) = match result {
+            Ok(r) => r,
+            Err(e) => {
+                let _ = fs::remove_file(&tmp);
+                return Err(e);
+            }
+        };
+        let path = self.blob_path(&hash);
+        if fs::metadata(&path).map(|m| m.len() == size).unwrap_or(false) {
+            let _ = fs::remove_file(&tmp);
+        } else {
+            fs::create_dir_all(path.parent().unwrap())?;
+            fs::rename(&tmp, &path)?;
+        }
+        Ok((hash, size))
     }
 
     pub fn get_blob(&self, hash: &str) -> Result<Vec<u8>> {
