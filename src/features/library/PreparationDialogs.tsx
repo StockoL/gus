@@ -109,7 +109,7 @@ export function FormulationArchiveDialog(props: { open: boolean; onClose: () => 
       id="archive-formulation"
       open={props.open}
       onClose={props.onClose}
-      title={`Archive ${props.label}?`}
+      title={`Archive the formulation “${props.label}”?`}
       confirm="Archive"
       disabled={!plan}
       onConfirm={async () => {
@@ -202,7 +202,7 @@ export function FormulationRestoreDialog(props: { open: boolean; onClose: () => 
       id="restore-formulation"
       open={props.open}
       onClose={props.onClose}
-      title={`Restore ${props.label}?`}
+      title={`Restore the formulation “${props.label}”?`}
       confirm="Restore"
       disabled={!plan}
       onConfirm={async () => {

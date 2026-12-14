@@ -150,9 +150,7 @@ export function LibraryScreen() {
         {(archivedCount > 0 || showArchived) && (
           <label class="choice">
             <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)} />
-            <span>
-              Show archived <span class="library-list__count">{archivedCount}</span>
-            </span>
+            <span>Show archived ({archivedCount})</span>
           </label>
         )}
       </div>
