@@ -362,6 +362,21 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     if (!wide) scrollContainer().scrollTo({ top: scrollPositions.current.get(shownId) ?? 0, behavior: 'instant' });
   }, [shownId, wide]);
 
+  // Side by side as the screen's own composition, the screen is a frame and only the regions scroll
+  // (regions.css, W7b). The main area is marked here rather than found with :has(), which made the
+  // browser match styles across the whole screen each time a long list changed (about 40 ms on the
+  // first keystroke of a search at 5,000 preparations). Before the effect below, which measures.
+  useLayoutEffect(() => {
+    const root = container.current!;
+    const screen = root.parentElement;
+    const main = document.getElementById('main');
+    if (!wide || !main || screen?.parentElement !== main || screen.querySelectorAll(':scope > .regions').length !== 1) return;
+    main.dataset.frame = 'true';
+    return () => {
+      delete main.dataset.frame;
+    };
+  }, [wide]);
+
   // After the composition changed: what was in view is where it was on screen, in whichever
   // element now scrolls it; a region hidden by the change keeps its place for when it's shown.
   // In this order:

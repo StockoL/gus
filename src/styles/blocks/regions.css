@@ -79,30 +79,33 @@
 
 /* W7b: side by side as the screen's own composition, the screen is a frame the height of the main
    area and only the regions scroll: no outer scroll bar around theirs, and the record and the list
-   each keep their place. A screen with more than one composition (the layouts check) keeps the
-   sticky regions above. What comes after the regions (the editor's draft bar) stays below them. */
-.shell__main:has(> * > .regions[data-wide='true']):not(:has(> * > .regions ~ .regions)) {
+   each keep their place. Compositions.tsx marks the main area (data-frame) only when the screen
+   holds that one composition (the layouts check, with several, keeps the sticky regions above).
+   What comes after the regions (the editor's draft bar) stays below them. Dialogs in the main
+   area (Capture) keep their own display. */
+.shell__main[data-frame] {
   display: flex;
   flex-direction: column;
   overflow-y: hidden;
 }
 
-/* The screen only: dialogs rendered in the main area (Capture) keep their own display. */
-.shell__main:has(> * > .regions[data-wide='true']):not(:has(> * > .regions ~ .regions)) > :not(dialog) {
+.shell__main[data-frame] > :not(dialog) {
   display: flex;
-  flex: 1 1 auto;
+  /* Sized from the room there is, never first from the content: a basis of auto would lay a
+     long list out at its full height on every change before shrinking it into the frame. */
+  flex: 1 1 0;
   flex-direction: column;
   min-block-size: 0;
   padding-block-end: 0;
 }
 
-.shell__main:has(> * > .regions[data-wide='true']):not(:has(> * > .regions ~ .regions)) > :not(dialog) > .regions {
-  flex: 1 1 auto;
+.shell__main[data-frame] > :not(dialog) > .regions[data-wide='true'] {
+  flex: 1 1 0;
   align-items: stretch;
   min-block-size: 0;
 }
 
-.shell__main:has(> * > .regions[data-wide='true']):not(:has(> * > .regions ~ .regions)) > :not(dialog) > .regions > .regions__region {
+.shell__main[data-frame] > :not(dialog) > .regions[data-wide='true'] > .regions__region {
   /* Still the containing block for anything positioned inside (visually hidden labels), as the
      sticky region was, so nothing reaches out to lengthen the frame around it. */
   position: relative;

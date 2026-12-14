@@ -660,16 +660,18 @@ li.record-row:has(> .button) {
   font-weight: var(--weight-medium);
 }
 
-/* W7b: results with the room to themselves (nothing chosen) run on in columns, rank order reading
-   down each; in the list beside a record there's room for one. Intrinsic: no width query. */
+/* W7b: results with the room to themselves (nothing chosen) sit in columns of at least 22 rem, rank
+   order reading across each row, the order the keyboard and screen readers meet them; beside a
+   record there's room for one. Intrinsic: no width query. Each result's rule at its start is
+   pulled under the list's edge in the first column. */
 .search-results .record-list {
-  columns: 22rem;
-  column-gap: 0;
-  column-rule: 1px solid var(--color-rule);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
 }
 
 .search-results .record-list > li {
-  break-inside: avoid;
+  margin-inline-start: -1px;
+  border-inline-start: 1px solid var(--color-rule);
 }
 
 .search-results__summary,
