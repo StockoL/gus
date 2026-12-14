@@ -323,3 +323,15 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 ## F2 W4 closed (13 Dec 2026)
 
 - F2-6 accepted as passed, with limited headroom. Final integrity confirmation recorded (`reports/F2-W4-CLOSURE.md`): while an import waits to be checked, the core now also refuses storage-version changes, restore switches and removing a recovery copy.
+
+## F2 W7a: fluid composition foundations (14 Dec 2026)
+
+- **Composition rules** (`GUS_DESIGN.md` §7): each region has a minimum, a comfortable and a maximum width in rem, stated once in `src/ui/compositions/bounds.ts`. Two regions sit side by side only at their comfortable widths, measured on the composition, never the window; beyond that, space goes by each region's room to grow, and past the maximums it is margin.
+- **Library**: the list and a record together from 71 rem of composition (about 1,383 px), so the record always reads ingredients beside a method of comfortable line length; below that, a focused record. 1,133 × 744 now folds (it kept a 17 rem list beside a record whose method lines held about 21 characters).
+- **Recipe**: ingredients beside the method from 40.75 rem of record (15 + 1.75 + 24), sharing the width 18 : 45, so the method's lines lengthen first.
+- **Editor**: its two sides together from 61.75 rem (34 + 1.75 + 26); the working side gets most of the extra width.
+- **Navigation**: a bottom bar below 900 px, a 5 rem rail to 1,480 px, then a sidebar as wide as its labels (10.3 rem, was 14), only where the Library still sits side by side beside it. Widening the window no longer takes the recipe apart (1,200 → 1,300 px did).
+- **Resizing is not navigation**: crossing a transition keeps the route, record, list selection and scroll, reading position, drafts, focus, caret and selection, and an IME composition; a region holding the focus stays shown when the composition folds.
+- **Viewport rules**: outside the shell, they became container queries (main area, region, record); the method comparison measures its own space; `useWide` removed. A guard lists the six remaining width media queries with their reasons and fails on a new one or on code reading the window's size.
+- **Found and fixed**: absolutely positioned content in a long record lengthened the whole page, so it had a second scroll bar beside the main area's (pre-existing); adjacent `max-width`/`min-width` queries left a gap at fractional window widths.
+- **Tests**: the continuous sweep (`e2e/composition-sweep.spec.ts`, 320–1,600 px at 20 px intervals and a pixel either side of every transition, 100 % and 200 % text); resize journeys (`e2e/resize-continuity.spec.ts`); the composition guard; a synthetic fixture with long culinary names and substantial methods. Report: `reports/F2-W7A.md`. No new dependency.

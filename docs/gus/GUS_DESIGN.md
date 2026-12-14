@@ -111,31 +111,70 @@ Status colours are unchanged (ramp-derived). The action colour marks the one dec
 
 ## 7. Composition and responsive behaviour
 
-**Working contexts** (D124): phone, compact tablet and desktop, with the full feature set in each. Layouts respond to space, content and input, never to device identity.
+**Working contexts** (D124): phone, compact tablet and desktop, with the full feature set in each. Gus adapts its **composition to the work and the space available** (W7a), not its appearance to the size of the device. Nothing is decided by device identity.
+
+**Principles** (W7a):
+- **A few deliberate structural transitions**, each stated in content terms: what has to fit for the composition to change. Everything else adapts continuously: intrinsic widths, `minmax`, flex-basis and grow, `clamp`, and container queries where a component decides.
+- **Three widths per region**, in rem, so larger text asks for more room (`src/ui/compositions/bounds.ts`, the single source):
+  - *minimum*: the narrowest it still works at, reflowing inside, nothing cut off;
+  - *comfortable*: what it needs before it shares the space with another region;
+  - *maximum*: past this, more width makes it worse (lines too long to read, fields far from their labels).
+- **A minimum is never a preferred width.** Two regions sit side by side only when both have their comfortable width. Otherwise one shows at a time: an excellent focused composition rather than a cramped one.
+- **Space by purpose.** Side by side, each region starts at its comfortable width, and the space beyond is shared in proportion to the room each still has to grow (maximum − comfortable), so both reach their maximum together. Past that, the space is left as margin; nothing is stretched to fill.
+- **Screens answer to the room they're given**, never the window: the main area, each region and each record are containers. Only the shell decides by the window, because it owns the whole window.
+- **No breakpoint added to compensate.** A guard (`scripts/widthQueries.ts`, `tests/guards/composition.test.ts`) lists every width media query with its reason and fails on a new one, on code that reads the window's size, and when a container query's threshold no longer matches `bounds.ts`.
+
+**Region bounds** (rem; 17 px a rem at the default text size):
+
+| Region | Minimum | Comfortable | Maximum | Why |
+| --- | --- | --- | --- | --- |
+| Collection (the Library list) | 15 | 18 | 28 beside a record, 44 alone | Long culinary names wrap to two lines at most at 18; at 28 a name and its supporting detail sit on one line, with room for F6's search results; alone it's the focus, so it may take more. |
+| Record being read | 15 (a 320 px phone) | 51.25 | 69.25 | Comfortable: ingredients 15 + gap 1.75 + method 30 (about 37 characters a line) + the record's padding 4.5. Maximum: ingredients 18 + method 45 (about 56 characters a line, the method text itself is held to the reading measure) + padding. |
+| Editor, working side | 15 | 34 | 56 | At 34 each ingredient line is one row (input, reading, Details); past 56 fields drift too far from their labels. |
+| Editor, "How it reads" | 15 | 26 | 38 beside the editor; as the record alone | A recipe read stacked at a comfortable measure beside the work; on its own, as wide as the record it will become. |
+| Navigation | – | – | 5 (rail), as its labels need up to 14 (sidebar; 10.3 measured) | Only the room its purpose justifies. |
+
+**Proportions.** Beside a record, the list and record grow 10 : 18 (their room to grow), so about two thirds of any extra width goes to reading, and the list reaches its useful width (28 rem) as the record reaches its own (69.25 rem): at 99 rem of composition, about a 1,950 px window. In a record, ingredients and method share the width 18 : 45 above their minimums, so the ingredients stay at 15 rem, close to their quantities, until the method has about 37 rem; the method's lines lengthen first. The editor's two sides grow 22 : 12, so most extra width goes to the work.
+
+**Structural transitions** (at the default text size; each also tested a pixel either side):
+
+| Width | What changes | Decided by |
+| --- | --- | --- |
+| 744 px of window (a record of 40.75 rem) | A record's ingredients and method stack → side by side | The record (container query: ingredients 15 + gap 1.75 + method 24). |
+| 900 px (56.25em) | Bottom bar → icon rail | The window (shell): below it the main area can't take a second region, so a rail would only take from it. |
+| 1,226 px | Editor: tabs → its two sides together | The editor's width: 34 + 1.75 + 26 = 61.75 rem. |
+| 1,383 px | Library: one region at a time → list and record together | The Library's width: 18 + 1.75 + 51.25 = 71 rem. |
+| 1,480 px (92.5em) | Icon rail → sidebar with full labels | The window (shell), set so the Library still has its 71 rem beside the sidebar: widening never takes a composition apart. |
+
+With larger text everything is in rem, so the same compositions fold and stack sooner; the shell's window queries are in em.
 
 **Shell**:
-- **Phone**:
+- **Phone (below 900 px)**:
   - a compact header (wordmark, Settings) and a bottom bar of five equal places;
   - **Capture** is a raised round action at the bar's centre, in the action colour, inside the bar;
   - the current place takes the action colour;
   - at the largest text sizes, labels shorten with an ellipsis rather than widen the page.
-- **900–1200 px** (at default text size): an **icon rail** with short labels.
-- **Desk (from 1200 px)**: the sidebar with full labels, and Capture first.
+- **900–1,480 px**: an **icon rail** with short labels, 5 rem.
+- **From 1,480 px**: the sidebar with full labels, as wide as its labels need (fit-content, never more than 14 rem), Capture first. It keeps room for its scroll bar, so at large text the bar coming and going can't move the main area.
+- Width queries use the range syntax (`width < 56.25em`, `width >= 56.25em`), so neighbouring ranges meet exactly at fractional window widths.
+- The main area keeps its scroll bar's room (`scrollbar-gutter: stable`), and is the containing block for anything positioned inside a screen, so a long record never gives the whole page a second scroll bar.
 - **Safe-area padding** comes from `env(safe-area-inset-*)` through LooseLeaf's `--safe-*`; the topmost row takes the top inset once.
 - **The top rows are sticky** at the top (D126). There's no visual change; it gives iOS's installed-web-app top edge a solid colour instead of a blur over the top row.
 
 **Collection and detail (the Library)**:
-- The list and the open record sit side by side only when **both fit**: the list at least **15 rem**, the record at least **40 rem**. That's 34 rem of recipe, plus about 4.25 rem of record padding, plus about 1.6 rem of gap; 55 rem of composition width in all.
-- Below that, even on a wide screen, the list **folds away** while a record is open. "Back to library" returns to it with its search, list, kitchen and scroll position intact.
+- The list and the open record sit side by side only when both have their comfortable width (71 rem of composition). Below that, even on a wide screen, the list **folds away** while a record is open. "Back to library" returns to it with its search, list, kitchen and scroll position intact.
 - **Every return path** keeps the place: history back and forward (iOS swipe-back), and "Back to …". Positions are kept per screen and restored before paint, while going forward starts at the top (`src/ui/scrollMemory.ts`).
-- Measured on the composition itself (`Compositions.tsx`, `minWidths`), in rem, so larger text folds sooner.
-- At the default text size this means:
-  - 960 × 600 landscape folds;
-  - 1133 × 744 and the desk keep both.
+- At the default text size: 960 × 600 and 1,133 × 744 fold, with the recipe side by side in the record; 1,400 × 900 and wider keep both. (Changed by W7a: 1,133 × 744 kept a 17 rem list beside a 40 rem record, whose method lines held about 21 characters.)
+
+**Resizing is not navigation** (W7a; `Compositions.tsx`):
+- Crossing a transition changes no route and remounts nothing: the record, the list's selection, drafts, the focus, the caret and selection, and an IME composition all carry on.
+- A region holding the keyboard focus stays shown when the composition folds (searching the list beside a record keeps the search field), until something else is chosen.
+- The reading position is kept through any change of width, with or without a change of composition: what the chef was looking at when they last scrolled (the widest element starting near the top of the view, or the field being typed in) returns to the same place in whatever area scrolls it now. Positions are noted only from the chef's own scrolling, so where a page can't scroll far enough the intended place is kept for later; the browser's own scroll anchoring is left out of compositions.
+- A region hidden by a fold gets its place back if it's beside the other again first.
 
 **Recipe**:
-- Ingredients and method sit **side by side when the record is at least 34 rem wide** (a container query on the record); otherwise they stack.
-- Not lowered for compact tablets: 600 × 960 portrait stacks (33.2 rem), deliberately.
+- Ingredients and method sit **side by side when the record's content is at least 40.75 rem** (a container query on the record: ingredients 15 + gap 1.75 + method 24); otherwise they stack.
+- 600 × 960 portrait stacks; 744 × 1,133 (iPad mini portrait) and 960 × 600 keep them side by side.
 
 **Phone and narrow record header**: the page title steps back to a small label, and the kitchen chooser stays in view beside it. "Back to library" sits close above the record.
 
