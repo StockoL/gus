@@ -40,9 +40,13 @@ test.describe('W6: search the notebook', () => {
   });
 
   test('finds a record by its name, accents folded, and by what its method says', async ({ page }) => {
+    // Both names hold the word, neither at its start: they rank equal, and the
+    // kitchen chosen breaks the tie (the dish is this kitchen's; a preparation is no kitchen's).
     await search(page, 'puree');
-    await expect(results(page).getByRole('link').first()).toContainText('Pommes purée');
-    await expect(results(page).getByRole('link').first().locator('mark')).toHaveText('purée');
+    const leading = results(page).getByRole('list', { name: 'Results' }).getByRole('link');
+    await expect(leading.nth(0)).toContainText('Short rib, pommes purée');
+    await expect(leading.nth(1)).toContainText('Pommes purée');
+    await expect(leading.nth(1).locator('mark')).toHaveText('purée');
 
     await search(page, 'chinois');
     await expect(summary(page)).toHaveText('1 result.');
@@ -56,21 +60,27 @@ test.describe('W6: search the notebook', () => {
     // The result opens where it was found; returning keeps the search.
     await row.click();
     await expect(page.getByRole('heading', { level: 2, name: 'Brown chicken jus' })).toBeVisible();
-    await expect(page.getByText('Pass through a fine chinois without pressing')).toBeVisible();
+    await expect(page.getByText('Pass through a fine chinois without pressing', { exact: true })).toBeVisible();
     await page.goBack();
     await expect(field(page)).toHaveValue('chinois');
     await expect(summary(page)).toHaveText('1 result.');
   });
 
   test('an ambiguous word: the best matches first, the rest grouped, and what uses an ingredient', async ({ page }) => {
+    // Few enough results that they aren't grouped: one list, the ingredient first.
     await search(page, 'butter');
-    const best = results(page).getByRole('list', { name: 'Best matches' });
+    const best = results(page).getByRole('list', { name: 'Results' });
     await expect(best.getByRole('link').first()).toContainText('Butter');
     await expect(best.getByRole('link').first()).toContainText('Ingredient');
     // What uses it, from the recorded relationships, set apart from the text matches.
     const using = results(page).getByRole('list', { name: 'Using Butter' });
     await expect(using.getByRole('link', { name: /Hollandaise/ })).toBeVisible();
     await expect(using.getByRole('link', { name: /Pommes purée/ })).toBeVisible();
+    await shot(page, 'related');
+
+    // Salt is in many lines: the best matches lead, the rest grouped by kind.
+    await search(page, 'salt');
+    await expect(results(page).getByRole('list', { name: 'Best matches' }).getByRole('link').first()).toContainText('Ingredient');
     await expect(results(page).getByRole('list', { name: 'Formulations' })).toBeVisible();
     await shot(page, 'ambiguous');
     await expectNoAxeViolations(page, 'grouped results');
@@ -100,7 +110,7 @@ test.describe('W6: search the notebook', () => {
     const other = await openAnotherWindow(context);
     await openApp(other, '/library');
     await search(other, 'butter');
-    await results(other).getByRole('list', { name: 'Best matches' }).getByRole('link').first().click();
+    await results(other).getByRole('list', { name: 'Results' }).getByRole('link').first().click();
     await expect(other.getByRole('heading', { level: 2, name: 'Butter' })).toBeVisible();
     await other.getByRole('button', { name: 'Name, allergens and weights…' }).click();
     const dialog = other.getByRole('dialog', { name: 'Butter' });
