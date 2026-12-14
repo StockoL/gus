@@ -4,12 +4,12 @@
    - below 56.25em (900 px at the default size): a bottom bar, in reach of the thumb;
      the main area is too narrow for a second region, so a rail would only take from it;
    - from 56.25em: a rail of icons with short labels, 5 rem;
-   - from 92em (1472 px): a sidebar with full labels, as wide as its labels need. It
+   - from 92.5em (1480 px): a sidebar with full labels, as wide as its labels need. It
      appears only where the main area beside it still gives the Library list and record
      their comfortable widths side by side (bounds.ts: 18 + 1.75 + 51.25 = 71 rem, plus
-     the main area's padding and scroll bar, about 5.4 rem, plus the sidebar, 9.4 rem as
-     measured, at 17 px a rem: 1461 px),
-     so widening the window never takes a composition apart.
+     the main area's padding and scroll bar, about 5.4 rem, plus the sidebar with room for
+     its own scroll bar, 10.3 rem as measured, at 17 px a rem: 1474 px), so widening the
+     window never takes a composition apart.
    The shell is the height of the screen and only <main> scrolls, so the navigation never
    covers content or a focused control (WCAG 2.4.11), at any scroll position.
 
@@ -251,7 +251,7 @@
   }
 }
 
-/* From 56.25em: navigation beside the content (a rail, then a sidebar from 92em). */
+/* From 56.25em: navigation beside the content (a rail, then a sidebar from 92.5em). */
 @media (min-width: 56.25em) {
   .shell {
     /* As wide as its labels need, never more than 14 rem. */
@@ -328,9 +328,17 @@
   }
 }
 
-/* 56.25em to 92em (900-1472 px at the default text size): an icon rail with short labels,
+/* 56.25em to 92.5em (900-1480 px at the default text size): an icon rail with short labels,
    so the working composition gets the width (D124, W7a). */
-@media (min-width: 56.25em) and (max-width: 91.9999em) {
+/* The sidebar keeps its scroll bar's room (15 px on Windows), so at large text, where its places
+   may not all fit the window's height, the bar coming and going can't change the main area's width. */
+@media (min-width: 92.5em) {
+  .shell-nav {
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (min-width: 56.25em) and (max-width: 92.4999em) {
   .shell {
     grid-template-columns: 5rem minmax(0, 1fr);
   }

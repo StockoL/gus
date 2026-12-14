@@ -37,8 +37,13 @@ export const WIDTH_QUERIES: ListedWidthQuery[] = [
   },
   {
     file: 'src/styles/blocks/shell.css',
-    query: '(min-width: 56.25em) and (max-width: 91.9999em)',
+    query: '(min-width: 56.25em) and (max-width: 92.4999em)',
     reason: 'The shell: a rail until the main area beside a full sidebar still gives the Library list and record their comfortable widths (bounds.ts).',
+  },
+  {
+    file: 'src/styles/blocks/shell.css',
+    query: '(min-width: 92.5em)',
+    reason: 'The shell: the full sidebar keeps its scroll bar’s room, so the main area’s width never depends on whether the sidebar scrolls.',
   },
   {
     file: 'src/styles/blocks/exceptions.css',
