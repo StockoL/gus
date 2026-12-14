@@ -1,7 +1,5 @@
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './app';
-import { chooseMepExport, openApp } from './helpers';
+import { restoreFixture, openApp } from './helpers';
 
 /**
  * Library continuity on every return path (D104, D124): browser history back
@@ -10,12 +8,9 @@ import { chooseMepExport, openApp } from './helpers';
  * position, search, list and kitchen, with no visible jump to the top first.
  * Uses the longest list in the showcase notebook (45 ingredients).
  */
-const SHOWCASE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'mepImport', 'fixtures', 'mep-v14-showcase-synthetic.zip');
 
 async function importShowcase(page: Page) {
-  await openApp(page, '/settings');
-  await chooseMepExport(page, SHOWCASE);
-  await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 30_000 });
+  await restoreFixture(page, 'library');
 }
 
 /** The element the Library scrolls in: the main area, or the list's own region beside a record. */

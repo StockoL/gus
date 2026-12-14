@@ -1,7 +1,5 @@
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './app';
-import { chooseMepExport, keysArrive, openApp } from './helpers';
+import { restoreFixture, keysArrive, openApp } from './helpers';
 
 /**
  * Resizing is not navigation (W7a, F2-14): across every structural transition (the list
@@ -10,13 +8,10 @@ import { chooseMepExport, keysArrive, openApp } from './helpers';
  * position, drafts, the focus, the caret and selection, and an IME composition are kept.
  * Windows WebView2 at emulated sizes: never device evidence.
  */
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'mepImport', 'fixtures', 'mep-v14-composition-synthetic.zip');
 const LONG = /Slow-roasted heritage carrots/;
 
 async function importFixture(page: Page) {
-  await openApp(page, '/settings');
-  await chooseMepExport(page, FIXTURE);
-  await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 30_000 });
+  await restoreFixture(page, 'composition');
 }
 
 async function resize(page: Page, width: number) {

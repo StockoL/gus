@@ -1,8 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { expect, test, type Page } from './app';
-import { chooseMepExport, openApp, setTextSize } from './helpers';
+import { restoreFixture, openApp, setTextSize } from './helpers';
 
 /**
  * W7a (F2-13): the composition across the continuous range. On a synthetic notebook with
@@ -19,7 +18,6 @@ import { chooseMepExport, openApp, setTextSize } from './helpers';
  * SWEEP_OUT=<folder> writes the measurements (sweep.json) and, with SHOTS=1, a screenshot
  * of each screen at each width.
  */
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'mepImport', 'fixtures', 'mep-v14-composition-synthetic.zip');
 const OUT = process.env.SWEEP_OUT;
 const SHOTS = Boolean(OUT && process.env.SHOTS);
 const HEIGHT = 900;
@@ -225,9 +223,7 @@ test.describe('composition across the continuous range (W7a, F2-13)', () => {
     test.setTimeout(1_800_000);
     if (OUT) mkdirSync(OUT, { recursive: true });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await openApp(page, '/settings');
-    await chooseMepExport(page, FIXTURE);
-    await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 30_000 });
+    await restoreFixture(page, 'composition');
     await openApp(page, '/library');
     const reading = (await page.getByRole('list', { name: 'Preparations' }).getByRole('link', { name: LONG }).getAttribute('href'))!;
     await openApp(page, reading);

@@ -1,7 +1,5 @@
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, overlayScrollbars, test, type Locator, type Page } from './app';
-import { chooseMepExport, expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
+import { restoreFixture, expectNoAxeViolations, expectNoHorizontalOverflow, openApp, setTextSize } from './helpers';
 
 /**
  * The canonical design (D125) and compact tablets (D124), on the synthetic showcase
@@ -9,12 +7,9 @@ import { chooseMepExport, expectNoAxeViolations, expectNoHorizontalOverflow, ope
  * tap latency, reduced motion, focus, and axe at phone, compact tablet and desk sizes.
  * Responsive emulation in Chrome: never device evidence (DEVICE_CHECKS.md).
  */
-const SHOWCASE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'mepImport', 'fixtures', 'mep-v14-showcase-synthetic.zip');
 
 async function importShowcase(page: Page) {
-  await openApp(page, '/settings');
-  await chooseMepExport(page, SHOWCASE);
-  await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 30_000 });
+  await restoreFixture(page, 'library');
 }
 
 const preparations = (page: Page) => page.getByRole('list', { name: 'Preparations' });
@@ -52,12 +47,12 @@ test.describe('the canonical design', () => {
     await expect(page.locator('.recipe-line__quantity').first()).toHaveText('2.5kg');
     await expect(page.locator('.recipe-line__quantity .quantity__unit').first()).toHaveText('kg');
 
-    // An unresolved formulation in force is unmistakable; Mep's pick is only a suggestion.
+    // An unresolved formulation in force is unmistakable: an experimental one is never in force by default.
     await openApp(page, '/library');
     await preparations(page).getByRole('link', { name: /Shaved fennel salad/ }).click();
     const notice = page.locator('.formulations .alert[data-variant="warning"]');
     await expect(notice).toContainText('Not in force in Example Kitchen.');
-    await expect(notice).toContainText('a suggestion, not a choice');
+    await expect(notice).toContainText('None can be used here automatically');
     await expect(page.locator('.formulation-card__badge')).toHaveCount(0);
   });
 

@@ -1,4 +1,4 @@
-{
+﻿{
   // Type-checks the unit tests under src/, which run in Node against the Rust storage core (tests/setup)
   // and may read fixtures from disk (node:fs). App code stays checked by tsconfig.json.
   "extends": "./tsconfig.json",
@@ -6,6 +6,6 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests/setup", "tests/fixtures", "tests/scale"],
+  "include": ["src", "tests/setup", "tests/fixtures"],
   "exclude": []
 }

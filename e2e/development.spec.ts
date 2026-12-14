@@ -1,7 +1,5 @@
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './app';
-import { chooseMepExport, expectNoAxeViolations, expectNoHorizontalOverflow, openApp } from './helpers';
+import { restoreFixture, expectNoAxeViolations, expectNoHorizontalOverflow, openApp } from './helpers';
 
 /**
  * S2 journeys: formulation development. Editing, saving a draft and adopting
@@ -10,12 +8,9 @@ import { chooseMepExport, expectNoAxeViolations, expectNoHorizontalOverflow, ope
  * with "Not sure yet" chosen (D130); comparison shows differences without a
  * verdict. Synthetic data only.
  */
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'mepImport', 'fixtures', 'mep-v14-synthetic.zip');
 
 async function importFixture(page: Page) {
-  await openApp(page, '/settings');
-  await chooseMepExport(page, FIXTURE);
-  await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 20_000 });
+  await restoreFixture(page, 'library');
 }
 
 const status = (page: Page) => page.locator('.editor-bar__status');

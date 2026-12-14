@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { invoke } from './app';
 
 /** Runs axe (WCAG 2.x A and AA rules). A clean run is not a conformance claim (directive §25). */
@@ -24,14 +26,24 @@ export async function setTextSize(page: Page, percent: number): Promise<void> {
   }, percent);
 }
 
+/** The native notebook fixtures (tests/fixtures/notebooks): synthetic Gus backups made by Gus's own data layer. */
+export type NotebookFixture = 'library' | 'composition' | 'states';
+export const fixturePath = (name: NotebookFixture): string => join(dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'fixtures', 'notebooks', `${name}.zip`);
+
 /**
- * Imports a Mep export through Settings as the chef does (F2 W2): the native
- * dialog is answered by the test build's queue, and the core reads the file.
- * The page must be on Settings.
+ * Restores a native fixture through Settings → Restore from a backup, as the
+ * chef restores one: the native dialog is answered by the test build's queue,
+ * the app starts again and says what it restored. The kitchen is then chosen in
+ * the Library (a restore brings the notebook, not this computer's choice of kitchen).
  */
-export async function chooseMepExport(page: Page, path: string): Promise<void> {
-  await invoke(page, 'test_choose_next', { path });
-  await page.getByRole('button', { name: 'Choose a Mep backup' }).click();
+export async function restoreFixture(page: Page, name: NotebookFixture): Promise<void> {
+  await openApp(page, '/settings');
+  await page.getByRole('button', { name: 'Restore from a backup' }).click();
+  await invoke(page, 'test_choose_next', { path: fixturePath(name) });
+  await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), page.getByRole('button', { name: 'Choose backup and restore' }).click()]);
+  await expect(page.getByRole('status').filter({ hasText: `Restored from ${name}.zip` })).toBeVisible({ timeout: 30_000 });
+  await openApp(page, '/library');
+  await page.getByLabel('Kitchen').selectOption({ label: 'Example Kitchen' });
 }
 
 /** Opens the app fresh, waiting for the shell. */

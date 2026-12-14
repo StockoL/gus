@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+﻿import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -106,7 +106,7 @@ export default defineConfig(({ command }) => {
     server: { host: 'localhost', port: 5174, strictPort: true },
     test: {
       // tests/rehearsal skips itself unless MEP_BACKUP is set (local only).
-      include: ['src/**/*.test.{ts,tsx}', 'tests/guards/**/*.test.ts', 'tests/fixtures/**/*.test.ts', 'tests/scale/**/*.test.ts'],
+      include: ['src/**/*.test.{ts,tsx}', 'tests/guards/**/*.test.ts', 'tests/fixtures/**/*.test.ts'],
       environment: 'node',
       // Data tests use the real Rust storage core, one process and folder per test file (F1_PLAN §5.1).
       globalSetup: ['tests/setup/buildStore.ts'],

@@ -1,8 +1,7 @@
 import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from './app';
-import { chooseMepExport, openApp } from './helpers';
+import { join } from 'node:path';
+import { test, type Page } from './app';
+import { restoreFixture, openApp } from './helpers';
 
 /**
  * Review screenshots of the canonical design on the synthetic showcase notebook:
@@ -20,12 +19,9 @@ const DEVICES = [
   { name: 'tablet-landscape', width: 1133, height: 744 },
   { name: 'desk', width: 1400, height: 900 },
 ].filter((d) => !process.env.SHOTS_DEVICES || process.env.SHOTS_DEVICES.split(',').includes(d.name));
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'mepImport', 'fixtures', 'mep-v14-showcase-synthetic.zip');
 
 async function importFixture(page: Page) {
-  await openApp(page, '/settings');
-  await chooseMepExport(page, FIXTURE);
-  await expect(page.getByRole('status').filter({ hasText: 'Imported:' })).toBeVisible({ timeout: 30_000 });
+  await restoreFixture(page, 'library');
 }
 
 test.describe('design screenshots', () => {

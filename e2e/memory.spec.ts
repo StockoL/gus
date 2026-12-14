@@ -126,17 +126,18 @@ test('memory of the whole app while backing up, checking and restoring 100 media
 });
 
 /**
- * F2 W2.8: the whole app's memory while importing a Mep export and adding files
+ * F2 W2.8: the whole app's memory while restoring a large backup and adding files
  * from disk, both read by the core, never passed through the page. The page's
  * own JavaScript heap is sampled too (WebView2's Performance metrics), to show
- * that no export, JSON text, parsed export or media is held whole in it.
+ * that no backup, JSON text, parsed rows or media is held whole in it. (Until
+ * D168 the first journey imported a Mep export; that journey is retired.)
  *
- *   $env:GUS_MEASURE_MEMORY = '1'; $env:GUS_MEASURE_JOURNEY = 'import'; $env:GUS_MEASURE_FILE = '<a Mep export>'
+ *   $env:GUS_MEASURE_MEMORY = '1'; $env:GUS_MEASURE_JOURNEY = 'restore-file'; $env:GUS_MEASURE_FILE = '<a Gus backup>'
  *   $env:GUS_MEASURE_MEMORY = '1'; $env:GUS_MEASURE_JOURNEY = 'add-files'; $env:GUS_MEASURE_FILES = '<a folder of files>'
  *
- * Fixtures: scripts/mep-fixture-large.mjs (synthetic, generated; never real data).
+ * Fixtures: tests/fixtures/notebooks/scale.test.ts (GUS_WRITE_LARGE, synthetic, generated; never real data).
  */
-test('memory of the whole app while importing a Mep export or adding files from disk', async ({ app, page }, testInfo) => {
+test('memory of the whole app while restoring a backup file or adding files from disk', async ({ app, page }, testInfo) => {
   const journey = process.env.GUS_MEASURE_JOURNEY;
   test.skip(!process.env.GUS_MEASURE_MEMORY || !journey || journey === 'backup', 'a measurement: set GUS_MEASURE_MEMORY=1 and GUS_MEASURE_JOURNEY');
   test.skip((page.viewportSize()?.width ?? 0) !== 1400, 'one width');
@@ -177,21 +178,16 @@ test('memory of the whole app while importing a Mep export or adding files from 
   };
   try {
     await phase('idle (Settings open)', async () => void (await page.waitForTimeout(3000)));
-    if (journey === 'import') {
+    if (journey === 'restore-file') {
       const file = process.env.GUS_MEASURE_FILE;
-      test.skip(!file, 'set GUS_MEASURE_FILE to a Mep export');
+      test.skip(!file, 'set GUS_MEASURE_FILE to a Gus backup');
       input = file!.split(/[\/]/).pop()!;
       inputBytes = statSync(file!).size;
-      await phase('import the Mep export (read by the core, staged, verified, switched in)', async () => {
+      await phase('restore the backup (read by the core, staged, deep-checked, switched in)', async () => {
+        await page.getByRole('button', { name: 'Restore from a backup' }).click();
         await invoke(page, 'test_choose_next', { path: file });
-        await page.getByRole('button', { name: 'Choose a Mep backup' }).click();
-        const imported = page.getByRole('status').filter({ hasText: 'Imported:' });
-        const replace = page.getByRole('button', { name: 'Replace with the Mep backup' });
-        await expect(imported.or(replace)).toBeVisible({ timeout: 25 * 60_000 });
-        if (await replace.isVisible()) {
-          await replace.click();
-          await expect(imported).toBeVisible({ timeout: 25 * 60_000 });
-        }
+        await Promise.all([page.waitForEvent('load', { timeout: 25 * 60_000 }), page.getByRole('button', { name: 'Choose backup and restore' }).click()]);
+        await expect(page.getByRole('status').filter({ hasText: 'Restored from' })).toBeVisible({ timeout: 60_000 });
       });
     } else if (journey === 'add-files') {
       const folder = process.env.GUS_MEASURE_FILES;
