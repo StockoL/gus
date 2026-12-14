@@ -363,9 +363,8 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   }, [shownId, wide]);
 
   // Side by side as the screen's own composition, the screen is a frame and only the regions scroll
-  // (regions.css, W7b). The main area is marked here rather than found with :has(), which made the
-  // browser match styles across the whole screen each time a long list changed (about 40 ms on the
-  // first keystroke of a search at 5,000 preparations). Before the effect below, which measures.
+  // (regions.css, W7b). The main area is marked here, plainly, rather than found by the style with
+  // :has() across the whole screen. Before the effect below, which measures.
   useLayoutEffect(() => {
     const root = container.current!;
     const screen = root.parentElement;
