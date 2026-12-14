@@ -104,7 +104,9 @@ test.describe('the shell', () => {
     const free = (name: string) => navigator.locks.request(name, { ifAvailable: true }, (lock) => lock !== null);
     expect(await second.evaluate(free, name), 'held by the other window').toBe(false);
     await page.evaluate(() => (window as unknown as { release: () => void }).release());
-    expect(await second.evaluate(free, name), 'free once released').toBe(true);
+    // Release is asynchronous (the browser's lock manager hears of it after the callback's promise
+    // settles), so the other window may ask a moment too soon: it must become free, promptly.
+    await expect.poll(() => second.evaluate(free, name), { message: 'free once released', timeout: 2_000 }).toBe(true);
     for (const label of (await invoke<string[]>(page, 'plugin:window|get_all_windows')).filter((l) => l !== 'main')) await invoke(page, 'test_close_window', { label });
   });
 });
