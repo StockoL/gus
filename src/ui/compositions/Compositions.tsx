@@ -111,11 +111,11 @@ interface Kept {
 const TEXT_ENTRY = 'input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]:not([contenteditable=false])';
 const ANCHORS = 'h1, h2, h3, h4, p, li, dt, dd, tr, label, input, textarea, select, button, a, summary, figure';
 
-/** The first element at or below `y` (screen px) in `section`: what the eye is on. */
+/** The first element in view from `y` (screen px) in `section`, with more than a sliver showing: what the eye is on. */
 function anchorIn(section: HTMLElement, y: number): Element | null {
   for (const el of section.querySelectorAll(ANCHORS)) {
     const box = el.getBoundingClientRect();
-    if (box.height > 0 && box.bottom > y + 1) return el;
+    if (box.height > 0 && box.bottom > y + Math.min(24, box.height / 2)) return el;
   }
   return null;
 }

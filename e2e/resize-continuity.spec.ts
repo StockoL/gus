@@ -25,8 +25,17 @@ async function resize(page: Page, width: number) {
 }
 
 const wide = (page: Page) => page.locator('.regions').first().getAttribute('data-wide');
-/** Where an element is on screen, in px from the top. */
-const screenTop = (page: Page, selector: string, index = 0) => page.locator(selector).nth(index).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+/** The method step at the top of what's in view (the reading position), and where it is on screen. */
+const readingAt = (page: Page) =>
+  page.evaluate(() => {
+    const record = document.querySelector<HTMLElement>('[data-region="detail"]')!;
+    const scroller = record.scrollHeight > record.clientHeight + 1 && getComputedStyle(record).overflowY !== 'visible' ? record : document.getElementById('main')!;
+    const top = Math.max(scroller.getBoundingClientRect().top, record.getBoundingClientRect().top);
+    const steps = [...document.querySelectorAll('.record .method-steps > li')];
+    // More than a sliver showing (as Compositions.tsx judges it).
+    const index = steps.findIndex((li) => { const b = li.getBoundingClientRect(); return b.bottom > top + Math.min(24, b.height / 2); });
+    return { index, y: Math.round(steps[index]!.getBoundingClientRect().top) };
+  });
 
 test.describe('resizing keeps the working context (W7a, F2-14)', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) !== 1400, 'sets its own viewports');
@@ -47,9 +56,9 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     // The list scrolled down; the record scrolled to its sixth step.
     const listRegion = page.locator('[data-region="collection"]');
     await listRegion.evaluate((el) => el.scrollTo({ top: 400, behavior: 'instant' }));
-    const step = '.record .method-steps > li';
-    await page.locator(step).nth(5).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    const before = await screenTop(page, step, 5);
+    await page.locator('.record .method-steps > li').nth(5).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    const before = await readingAt(page);
+    expect(before.index).toBeGreaterThan(2);
 
     // Narrower: one region at a time. Same route, the record shown, the same step where it was.
     for (const width of [1300, 1000, 760]) {
@@ -58,7 +67,10 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
       expect(page.url()).toBe(url);
       await expect(page.locator('.record__name')).toBeVisible();
       await expect(listRegion).toBeHidden();
-      expect(Math.abs((await screenTop(page, step, 5)) - before), `step 6 stays in view at ${width} px`).toBeLessThan(140);
+      // The same step is still where reading had got to, near where it was on screen.
+      const now = await readingAt(page);
+      expect(now.index, `reading position at ${width} px`).toBe(before.index);
+      expect(Math.abs(now.y - before.y), `step ${before.index + 1} on screen at ${width} px`).toBeLessThan(80);
     }
     await expect(page.getByRole('button', { name: 'Back to library' })).toBeVisible();
 
@@ -68,7 +80,9 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     expect(page.url()).toBe(url);
     expect(Math.abs((await listRegion.evaluate((el) => el.scrollTop)) - 400)).toBeLessThan(40);
     await expect(list.getByRole('link', { name: LONG })).toHaveAttribute('aria-current', 'page');
-    expect(Math.abs((await screenTop(page, step, 5)) - before), 'step 6 stays in view on the way back').toBeLessThan(140);
+    const back = await readingAt(page);
+    expect(back.index, 'reading position on the way back').toBe(before.index);
+    expect(Math.abs(back.y - before.y), 'on screen on the way back').toBeLessThan(80);
   });
 
   test('searching the list while a record is open: folding keeps the field, its text, focus and caret', async ({ page }) => {
