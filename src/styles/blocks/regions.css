@@ -8,6 +8,9 @@
 }
 
 .regions {
+  /* The composition keeps the reading position itself through resizes (Compositions.tsx); the
+     browser's own scroll anchoring would move it again a moment later, so it stays out of here. */
+  overflow-anchor: none;
   display: grid;
   /* bounds.ts budgets 1.75 rem for this (REGION_GAP): --space-m is at most 1.69 rem. */
   gap: var(--space-m);
@@ -17,6 +20,7 @@
 /* Each region is a container, so what's inside it answers to the room it has, not the screen's. */
 .regions__region {
   container: region / inline-size;
+  overflow-anchor: none;
   min-inline-size: 0;
 }
 

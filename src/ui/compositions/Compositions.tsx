@@ -64,10 +64,13 @@ export function useRoomFor(ref: { current: HTMLElement | null }, rem: number | n
       return;
     }
     let width = el.clientWidth;
+    let widthChangedAt = -Infinity;
     const measure = () => {
       const next = el.clientWidth >= rem * remPx() - 0.5;
-      // Only a change of width: content growing or shrinking is left to the browser.
-      const widthChanged = el.clientWidth !== width;
+      // A change of width, and the layout settling after it (the shell's padding and container
+      // queries can take another pass): content growing or shrinking otherwise is left alone.
+      if (el.clientWidth !== width) widthChangedAt = performance.now();
+      const widthChanged = performance.now() - widthChangedAt < 400;
       width = el.clientWidth;
       if (next === current.current) {
         if (widthChanged) after.current?.();
@@ -125,19 +128,26 @@ const TEXT_ENTRY = 'input:not([type=button]):not([type=submit]):not([type=checkb
 const ANCHORS = 'h1, h2, h3, h4, p, li, dt, dd, tr, label, input, textarea, select, button, a, summary, figure';
 
 /**
- * What the eye is on in `section`, from `y` (screen px) down: the first element that starts in
- * view (a paragraph, step or row partly scrolled away above it reflows unpredictably), else
+ * What the eye is on in `section`, from `y` (screen px) down: of the elements that start near the
+ * top of the view, the widest, which is the main flow of reading (in a recipe read in two
+ * columns, the method rather than an ingredient row beside it); a paragraph, step or row partly
+ * scrolled away above reflows unpredictably. Failing that, the first that starts in view, or
  * the one across the top with more than a sliver showing.
  */
 function anchorIn(section: HTMLElement, y: number): Element | null {
   let across: Element | null = null;
+  let first: Element | null = null;
+  let widest: { el: Element; width: number } | null = null;
   for (const el of section.querySelectorAll(ANCHORS)) {
     const box = el.getBoundingClientRect();
     if (box.height === 0) continue;
-    if (box.top >= y - 1) return across && box.top > y + 320 ? across : el;
-    if (!across && box.bottom > y + Math.min(24, box.height / 2)) across = el;
+    if (box.top >= y - 1) {
+      if (box.top > y + 160) break;
+      first ??= el;
+      if (!widest || box.width > widest.width + 1) widest = { el, width: box.width };
+    } else if (!across && box.bottom > y + Math.min(24, box.height / 2)) across = el;
   }
-  return across;
+  return widest?.el ?? first ?? across;
 }
 
 /** Shared by the three multi-region compositions. */
@@ -152,11 +162,23 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   // What the chef was looking at in each region shown, noted when the page was last scrolled or
   // composed: by the time a resize is noticed the shell may already have changed around it.
   const looking = useRef(new Map<string, { el: Element; y: number }>());
+  // The composition's width when it was last measured: what's in view is noted only in a settled
+  // layout, never between a resize and the composition answering it.
+  const settledWidth = useRef<number | null>(null);
+  // Scrolling done here to keep the position isn't the chef's: it mustn't replace what they were
+  // looking at (where the page can't scroll far enough, the intended place is kept for later).
+  const quietUntil = useRef(0);
+  const scrollBy = (scroller: HTMLElement, delta: number) => {
+    quietUntil.current = performance.now() + 150;
+    scroller.scrollTop += delta;
+  };
   /** The top of the area a region scrolls in, on screen: the region itself side by side, else the main area. */
   const viewTop = (section: HTMLElement) => (wideNow.current ? section : scrollContainer()).getBoundingClientRect().top;
   const noteLooking = () => {
     const root = container.current;
     if (!root) return;
+    if (settledWidth.current === null) settledWidth.current = root.clientWidth;
+    if (root.clientWidth !== settledWidth.current) return;
     const focused = document.activeElement;
     for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
       if (section.hidden) continue;
@@ -171,17 +193,19 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   const keepLooking = () => {
     const root = container.current;
     if (!root) return;
+    settledWidth.current = root.clientWidth;
     for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
       const seen = looking.current.get(section.dataset.region!);
       if (section.hidden || !seen || !seen.el.isConnected || !section.contains(seen.el)) continue;
       const scroller = wideNow.current ? section : scrollContainer();
       const delta = seen.el.getBoundingClientRect().top - viewTop(section) - seen.y;
-      if (Math.abs(delta) >= 1) scroller.scrollTop += delta;
+      if (Math.abs(delta) >= 1) scrollBy(scroller, delta);
     }
   };
 
   const fits = useRoomFor(container, bounds[0].comfortable + REGION_GAP + bounds[1].comfortable, (next) => {
     const root = container.current!;
+    settledWidth.current = root.clientWidth;
     const focused = document.activeElement;
     const anchors: Kept['anchors'] = new Map();
     let focus: string | null = null;
@@ -230,7 +254,8 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     const root = container.current!;
     const main = scrollContainer();
     let frame = 0;
-    const onScroll = () => {
+    const onScroll = (event: Event) => {
+      if (event.type === 'scroll' && performance.now() < quietUntil.current) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(noteLooking);
     };
@@ -291,19 +316,23 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
         const was = hiddenAnchors.current.get(id);
         hiddenAnchors.current.delete(id);
         if (!wide) continue;
+        quietUntil.current = performance.now() + 150;
         section.scrollTop = was ? was.ownScroll : Math.max(0, (scrollPositions.current.get(id) ?? 0) - regionsTop);
-        if (was?.el.isConnected) section.scrollTop += was.el.getBoundingClientRect().top - viewTop(section) - was.y;
+        if (was?.el.isConnected) {
+          scrollBy(section, was.el.getBoundingClientRect().top - viewTop(section) - was.y);
+          looking.current.set(id, { el: was.el, y: was.y });
+        }
         continue;
       }
       if (!anchor.el.isConnected) continue;
-      scroller.scrollTop += anchor.el.getBoundingClientRect().top - viewTop(section) - anchor.y;
+      scrollBy(scroller, anchor.el.getBoundingClientRect().top - viewTop(section) - anchor.y);
+      // What was intended, not where it landed: a later resize may give it the room.
+      looking.current.set(id, { el: anchor.el, y: anchor.y });
     }
     if (k.focus && document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
       // The caret stays in view; nothing else about the field changes.
       document.activeElement.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     }
-    looking.current.clear();
-    noteLooking();
   }, [wide]);
 
   const onTabKey = (event: KeyboardEvent, index: number) => {
