@@ -672,3 +672,54 @@ salt and white pepper, to taste
 **Clean-up** (after the comparison, not before): Settings → Apps → Installed apps → *Gus Test* → Uninstall (or run `%LOCALAPPDATA%\Gus Test\uninstall.exe`). I then remove the session notebook, with your OK, and put the earlier test data back where it was.
 
 **Status at 12 Dec 2026**: first attempt (0.1.2): steps 1–3 passed, typed entry in step 4 satisfactory, paste saved everything but the window flickered and stopped responding; suspended (`reports/F1-PASTE.md`). Resume with R1–R4, then steps 5–15.
+
+## 15. F2 W8 focused session on Windows (F2-Q8, F2-16)
+
+**About 40 minutes**, at the desk, in front of the screen, **only once Louis has agreed to it** (W8 directive §7). Synthetic data only: the library fixture, and the words below. Everything that could be checked validly off-screen was checked first (`reports/F2-W8.md` §2); this session covers what can't be: the real keyboard layouts and input method, the real clipboard, real window activation, and Narrator as heard.
+
+**Build**: the recorded W8 test build, run straight from its folder (`BUILD` below), **not installed**. Its notebook is a session folder of its own, `F:\gus-w8-session\notebook`, prepared beforehand with the synthetic library fixture; the Gus Test installation and its notebook (which hold the retained F1 session notebook) are not used or touched. Open it with `F:\gus-w8-session\open-gus.cmd` (it sets `GUS_DATA_DIR` and the WebView2 folder to the session folder, then starts the build).
+
+**Temporary settings**, added at the start and removed at the end:
+- Two keyboards: *English (United Kingdom) → United Kingdom Extended*, and *Japanese → Microsoft IME* (Settings → Time and language → Language and region; for Japanese, untick the optional extras: only the keyboard is needed). Switch with **Windows + Space**.
+- Narrator, for part B only: **Windows + Ctrl + Enter** on and off. No Narrator setting is changed.
+
+**Evidence kept**: the session notebook (`F:\gus-w8-session\notebook`, outside Git), copied as it was at the end before anything else opens it, and Louis's result for each step. Afterwards I read the saved notebook and compare it with what is reported (the exact characters typed, pasted and corrected). No screen recording. **If the window flickers or stops responding**: §14's instructions apply (note the time and what the title bar says, wait a minute, don't reopen until the folder has been copied).
+
+**Restoring**: close Gus; Narrator off; remove the two keyboards (Settings → Time and language → Language and region → … → Remove), leaving your own as it was; the session folder stays as evidence until the review, then is removed with your OK. Nothing is installed or uninstalled.
+
+### A. Typing, pasting and windows (no Narrator), about 20 minutes
+
+Library → *Romesco sauce* → **Edit**. In "Add ingredient":
+
+| # | Do | Expect | Covers |
+| --- | --- | --- | --- |
+| A1 | Switch to **United Kingdom Extended**. Type `200ml cr`, then the **`** key (left of 1, a dead key on this layout), then `e`, then `me fra`, then **AltGr + 6** (the circumflex dead key), then `i`, then `che`. Press **Enter** | The row reads `200ml crème fraîche`, nothing doubled; Enter moves to a new row | A1 |
+| A4 | Switch to **Japanese** (if A shows by the clock, **Alt + `**). Type `1l dashi`, *wait five seconds*, press **Space**, then **Enter** | The underlined word survives the wait and becomes Japanese once (for example 出汁). The first Enter only ends the composition; the row doesn't move on until you press **Enter again**. Switch back to your own keyboard | A4 |
+| A4b | In "Add a step" (Method), type `Warm the `, switch to Japanese, `dashi`, **Space**, **Enter**, switch back, type ` gently`, then **Enter** | The first Enter only ends the composition; the second adds the step, reading `Warm the 出汁 gently` | A4 |
+| A7 | In a web page or a document, select two or three words that are bold or coloured; **Ctrl + C**. Click "Add ingredient" and **Ctrl + V** | The words, plain, with no formatting | A7 |
+| A6 | Copy these three lines (from this page or Notepad) and paste them into "Add ingredient": `2 shallots, finely chopped` / `1 lemon, juiced` / `50g butter, cold` | Three rows, your exact words, in order; "Saved" appears; no flicker | Paste |
+| A8 | Press **Ctrl + N** for a second window; in it, open *Hollandaise*. Back in the first window, click in the middle of `2 shallots, finely chopped` (just after the `2`). **Alt + Tab** to the second window, then back | The caret is where it was. Type `large ` : it goes there, giving `2 large shallots, finely chopped` | A8, G-2 |
+| A9 | In the second window: Hollandaise → **Edit**, add `1 tsp Dijon mustard`. Meanwhile, in the first, keep typing a new row: `salt, to taste` | Each window's typing goes only to it; nothing typed is lost or moved, and the first window never jumps or loses its caret while the second saves | Multiwindow |
+| A10 | Keyboard only, in the first window: **Tab** to "Add a step", type `Season`, **Tab** to "Add step", **Enter** | The step is added, and the focus stays in the step box (you can type the next one), never jumping to the top of the page | 06B.3 §4 |
+| A11 | Open a row's Details (•••) with the keyboard; **Tab** to *Move up*, **Enter** until the row is first | The focus moves to *Move down* once *Move up* can't be used; it never disappears | 06B.3 §4 |
+| A12 | Drag the window narrower until the list folds away while the caret is in a row, then wider | Still typing in the same row, caret in place, nothing lost | Composition |
+| A13 | Close the second window. Wait for "Saved" | | |
+
+### B. Narrator, about 15 minutes
+
+Narrator on (**Windows + Ctrl + Enter**). Keyboard only; try not to look at the screen. *Caps Lock* is Narrator's key.
+
+| # | Do | Expect | Covers |
+| --- | --- | --- | --- |
+| B5 | **Ctrl + N** for a second window; open *Hollandaise* in it. **Alt + Tab** between the two | It says which window you're in: the record's name (*Editing Romesco sauce*, *Hollandaise*) | B5 |
+| B6 | In the editor, Tab to the empty row. Type `3 eggs`. **Shift + Tab** to the rows before | Each row says what it is *and its words* | B6 |
+| B7 | In `2 large shallots…`, use the arrows to move and change `2` to `4` | Letters are spoken as you move | B7 |
+| B8 | Open that row's Details; find *Remove ingredient* | It says *which* ingredient it removes. (Don't press it) | B8 |
+| B9 | Put the caret mid-row. **Alt + Tab** away and back | You're in the same row, and it says so | B9 |
+| B10 | Scan mode on (**Caps Lock + Space**). Press **H** several times, then scan mode off | It moves by heading, the screen's main heading first, then *Ingredients*, *Method* and the rest | B10, one main heading |
+| B11 | On a row, **Caps Lock + Ctrl + K** (the word), then **Caps Lock + J** (the line) | It reads the word and the line | B11 |
+| B12 | Go to the Library (from the sidebar). Tab to *Search the Library*, type `butter` | You can tell that results came (*N results*) | B12 |
+| B13 | Read through the results | Each says what it is (ingredient, product, preparation…) and why it was found (*Also called*, *Method*, *Tag*); you can tell them apart | B13 |
+| B14 | Narrator off. Close both windows | | |
+
+Tell me each step's result (pass, fail, or what happened instead) and anything else you noticed.
