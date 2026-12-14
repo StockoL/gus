@@ -359,3 +359,11 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Unfinished imports** from earlier builds: a run that may already have replaced the notebook and was never verified stops start-up before anything is written, offering the recovery copy or a deep-checked keep; abandoned runs are ended and their staging dropped.
 - **Notebook size**: a profile at 100 to 5,000 preparations (`profile.test.ts`) found that reading a preparation and adopting loaded every culinary table (6.3 s and 7.3 s at 5,000). They, the dish page and the editor's preview now read only what the recipe or dish reaches, with the same preconditions: about 5 ms and 15 ms at every size. A checked generator (`bulk.ts`) makes the 5,000-preparation notebook in about a minute.
 - **Documents**: the F2 plan says what is done, retired and outstanding (§0); the repository transition is revised (Pages retired before the rename, worktrees, pre-publication checks) and records a disclosure finding that blocks it; the architecture and backup format describe schema 7.
+
+## H closure and acceptance (14 December 2026)
+
+- **Backup** (D170): the storage core streams `data.json` from rows as stored, in one read transaction, and checks it on read-back as it streams. The storage core's peak while backing up is about 4 MB at 1,000, 2,000 and 5,000 preparations (2,303 MB before at 5,000). These are storage-core figures, not the whole app's. The format is unchanged. Restore is still proportional; bounding it is a pre-adoption obligation.
+- **Targeted reads** recorded as a development principle (`DEVELOPMENT.md` §4).
+- **End-to-end evidence** per run, in `e2e-runs/<run>/`, so a rerun never replaces earlier evidence.
+- **Acceptance** (D171): H accepted with recorded qualifications, including the two v7 resolution exceptions as they are. The recovery-copy Put back… is approved for before adoption. The obligations carried are in `F2_PLAN.md` §0.5.
+- **Documents**: the README's introduction and accuracy amendments; the development guidance (`DEVELOPMENT.md` §1–3, §8) and the F2 plan's §0 now say what is done, retired and outstanding.

@@ -6,7 +6,11 @@ _A culinary notebook and working environment for cooks and chefs._
 
 ## Introduction
 
-Gus is the notebook I wish I'd had from my first day in a professional kitchen. I'm a commis chef and a web developer, and I'm building it for my own use first. It keeps what a cook knows (preparations, the formulations of each, dishes, ingredients and their allergens) alongside what they've learnt by making them: revisions, notes, what changed and why, and which version is in force in which kitchen.
+Gus is the notebook I wish I'd had from my first day in a professional kitchen.
+
+I'm a commis chef, and I'm building Gus for my own use first. Working in a kitchen means constantly encountering new ingredients, techniques, recipes and ways of doing things. Much of that knowledge is scattered across handwritten notes, photographs, conversations, cookbooks and experience. Recording it is one thing; turning it into something useful is another.
+
+Gus brings that knowledge together. It keeps preparations, formulations, dishes and ingredients alongside the experience of making them: what changed, what worked, what didn't, and why. It is intended to support both the practical work of cooking and the development of a cook's understanding.
 
 It's named after Auguste Escoffier, and its wordmark is the lowercase `gus.`
 
@@ -14,9 +18,11 @@ One principle runs through all of it:
 
 > The more someone uses Gus, the more capable they should become of cooking without needing to consult it.
 
-So Gus isn't meant to be a recipe box you read from on every shift. It's meant to help you understand what you cook, notice what you've changed, and keep your own practice apart from your workplace's recipes, so that over time you need it less.
+Gus isn't meant to be a recipe box you read from on every shift. It's meant to help you understand what you cook, develop your own practice and become increasingly independent in your work.
 
-Gus follows an earlier app of mine, **Mep**, a prep-planning notebook I built and used in 2026. Mep showed me what a chef's notebook needs to do. It also showed me that its interaction design wasn't intuitive enough to keep using, so I started again as Gus. Mep is history now: Gus doesn't read Mep's data, and nothing here needs Mep to run (see [Origins](#origins)).
+Gus follows an earlier project of mine, **Mep**, a prep-planning notebook I built in 2026. Developing Mep helped me understand what I wanted from a chef's notebook, but its interaction design wasn't intuitive enough for the way I wanted to work. Gus is the result of reconsidering those foundations.
+
+Much of this describes what Gus is for rather than what it does today: the [Status](#status) below says what's built, what's in progress and what's planned.
 
 ## Status
 
@@ -26,7 +32,7 @@ Gus is in development. It isn't released, and I don't use it for real work yet.
 | --- | --- |
 | **Built and tested** | The Windows desktop app (Tauri, with a Rust storage core); the Library for reading preparations, dishes and ingredients; formulation development (drafts, adoption, revisions, comparison); which formulation is in force in a kitchen; scaling through nested preparations; allergens; workplace restrictions; backups with verification and restore; recovery copies; several windows on one notebook; and a layout that adapts continuously from phone to desk |
 | **In progress** | The rest of the Library (creating and archiving dishes, ingredients, products and menus), search, then refinement, keyboard and assistive-technology work |
-| **Planned** | Capture (text, photos, dictation), checked transfer between devices, and later the operations of a section: prep sheets, timings, stock, labels and service |
+| **Planned** | Capture (text, photos, dictation) and checked transfer between devices; then culinary enquiry and reference (a journal, clarifications, experiments, investigations and a limited literature reference); later the operations of a section: prep sheets, timings, stock, labels and service |
 | **Not yet** | A production release, Android on a physical device, iOS, any network service |
 
 The current phase and its criteria are in [`docs/gus/F2_PLAN.md`](docs/gus/F2_PLAN.md), and every decision is in [`docs/gus/GUS_DECISIONS.md`](docs/gus/GUS_DECISIONS.md).
@@ -55,10 +61,12 @@ Gus serves three connected purposes:
 
 A few rules follow from them:
 
+These are the rules Gus is built to; the [Status](#status) says how much of it exists so far.
+
 - **Nothing is invented.** If a yield, a development state or an allergen hasn't been recorded, Gus says so rather than guessing. Allergens are never "complete" while anything is unrecorded.
-- **Your practice and your workplace's recipes stay apart.** Workplace material is marked as such, and that mark is never loosened by copying, deriving or restoring.
+- **Your practice and your workplace's recipes stay apart.** Workplace material is marked as such, and copying, deriving or restoring doesn't loosen that mark; only you can.
 - **History is kept.** An adopted revision isn't rewritten. A draft never silently replaces the recipe, and an experimental formulation is never used by default.
-- **Local first.** Everything works without a connection, and nothing leaves the computer unless you choose to send it.
+- **Local first.** Gus works without a connection. It has no account, no server and no feature that sends your notebook anywhere.
 
 ## Overview
 
@@ -77,11 +85,11 @@ Which formulation is **in force** in a kitchen is worked out by rules you can re
 
 Gus has its own visual identity: Newsreader for reading and DM Sans for the interface, light and dark themes, and the `gus.` wordmark. Its styles are built on [LooseLeaf UI](https://github.com/StockoL/looseleaf-ui), my CUBE CSS design system, and Gus's tokens are compiled by LooseLeaf's compiler.
 
-The layout is fluid rather than a set of fixed breakpoints. The Library list folds beside a record when there's room, the editor's ingredients and method sit side by side or become tabs, and the navigation becomes a rail or a bar. Each of those changes happens at a measured width, and resizing never loses your place, your draft, your focus or text you're still composing.
+The layout is fluid rather than a set of fixed breakpoints. The Library list folds beside a record when there's room, the editor's ingredients and method sit side by side or become tabs, and the navigation becomes a rail or a bar. Each of those changes happens at a measured width. Resizing is designed to keep your place, your draft, your focus and text you're still composing, and the journeys check that at the widths they cover.
 
 ![A preparation in the dark theme on a compact tablet, landscape](docs/images/gus-library-tablet-dark.png)
 
-Every journey is checked with axe in light and dark, at 200 % text, with 48 px targets. A clean axe run is evidence for the properties it tests, not a claim of full accessibility.
+The automated journeys run axe-core in light and dark themes, check 200 % text and 48 px targets, in the Windows test app. That is evidence for what those checks test, not a claim that Gus is accessible: overflow at enlarged text, keyboard use and screen readers still have to be verified (W7b and W8 in the [F2 plan](docs/gus/F2_PLAN.md)).
 
 ## Technical approach
 
@@ -89,7 +97,8 @@ Every journey is checked with axe in light and dark, at 200 % text, with 48 px t
 Tauri (Windows now; Android builds, not yet verified on a device)
   ├─ Rust storage core: SQLite notebooks, content-addressed media,
   │    atomic commits with preconditions, recorded notebook switches,
-  │    streamed backups and restores, recovery copies
+  │    streamed backups, restores checked in staging,
+  │    recovery copies
   └─ WebView2 page: Preact and TypeScript
        ├─ domain/    culinary rules (pure, tested): formulations, scaling,
        │             allergens, restriction, quantities, the step reader
@@ -98,8 +107,8 @@ Tauri (Windows now; Android builds, not yet verified on a device)
 ```
 
 - **TypeScript decides, Rust stores.** The culinary rules are TypeScript, in pure modules with their own tests. The Rust core carries out durable transactions and mechanical work, and knows nothing about cooking.
-- **Every write has a precondition.** Two windows, or a window and a background job, can't overwrite each other's changes: a write that no longer applies is refused, and the writer decides again from a fresh read.
-- **Whole-notebook replacements are recorded switches.** A restore is checked in a staging notebook first, then switched in. If the app stops part-way, the next start finishes the switch. The notebook it replaced is kept as a recovery copy until you remove it.
+- **Writes that depend on what was read carry a precondition.** When a write was decided from earlier reads, it states what it read; if another window or a background job has changed that in the meantime, the core refuses the write and the writer decides again from a fresh read.
+- **Whole-notebook replacements are recorded switches.** A restore is checked in a staging notebook first, then switched in. If the app stops part-way, the next start finishes or abandons the switch, as the storage core's kill tests check. The notebook it replaced is kept as a recovery copy until you remove it.
 - **Change metadata on every record** (version vectors, dots and epochs) prepares for checked transfer between devices later.
 - **Original media is kept.** Files are stored once, by their hash, and cleanup removes only what it can prove nothing uses.
 
@@ -166,24 +175,25 @@ $env:GUS_WRITE_FIXTURES = '1'; npx vitest run tests/fixtures/notebooks
 
 ## Data and privacy
 
-- Your notebook lives on your computer, in the app's own data folder. There's no account and no server, and Gus makes no network requests.
+- Your notebook lives on your computer, in the app's own data folder. There's no account and no server. Gus's features don't use the network, and the app's content security policy allows connections only to its own storage core. That describes how it's built and configured; it hasn't been independently audited.
 - Backups are zip files you keep wherever you choose. A backup can be checked without restoring it, and a restore keeps the notebook it replaces as a recovery copy.
 - Workplace material (house recipes, menus, supplier products) is marked, and that mark is never loosened automatically.
-- The repository holds synthetic data only: the fixtures and screenshots use an invented "Example Kitchen".
+- Gus's fixtures and screenshots use synthetic data, an invented "Example Kitchen". Mep's seed menus in `seed/` are kept as Mep's history; Gus doesn't use them.
 
 ## Roadmap
 
 Gus is released in permanent stages on one architecture and one notebook, never as a throwaway prototype:
 
-1. **The Notebook release**: the foundations, the Library with menus, scaling, search, capture and checked transfer between devices. It's the first version I'll adopt for real work.
-2. **First Professional Use**: the working environment for a section, with prep sheets and plans, timings, stock, labels and service.
-3. **The complete scope**: reflection and enquiry, literature, deeper knowledge organisation, and iOS.
+1. **The Notebook release**: the foundations, the Library with menus, scaling, search, capture and checked transfer between devices. It's the first version I intend to adopt for real work.
+2. **Culinary enquiry and reference** (F8, the first update): a journal, clarifications, experiments and investigations, and a limited literature reference.
+3. **First Professional Use**: the working environment for a section, with prep sheets and plans, timings, stock, labels and service.
+4. **The complete scope**: fuller literature, deeper knowledge organisation, and iOS.
 
 The detail, and what's deliberately deferred, is in [`docs/gus/GUS_ROADMAP.md`](docs/gus/GUS_ROADMAP.md).
 
 ## Origins
 
-Gus began as a reconstruction of Mep, my chef's notebook and prep planner: a local-first web app with Dexie and a service worker. Mep's last version is tagged `mep-final`. Its documents stay in [`docs/`](docs/) as history, and the assessment of Mep as it stood is [`docs/gus/ARCHITECTURE_BASELINE.md`](docs/gus/ARCHITECTURE_BASELINE.md).
+Gus began as a reconstruction of Mep, the chef's notebook and prep planner I built and tested in 2026: a local-first web app with Dexie and a service worker. Mep's last version is tagged `mep-final`. Its documents stay in [`docs/`](docs/) as history, and the assessment of Mep as it stood is [`docs/gus/ARCHITECTURE_BASELINE.md`](docs/gus/ARCHITECTURE_BASELINE.md).
 
 For a while Gus could import a Mep backup, with every Mep record accounted for. I've since decided there was nothing in Mep worth carrying over, so that import has been removed (decision D168). A notebook that imported Mep is upgraded without losing anything that mattered: what was in force stays in force, and where a recipe came from is kept as its source (schema v7, D169). The import's final implementation is kept at the tag `gus-mep-migration-final`, and the reports from that work are in [`docs/gus/reports/`](docs/gus/reports/).
 

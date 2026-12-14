@@ -6,23 +6,23 @@ Each worktree's local `CLAUDE.md` is git-ignored by this project's convention. I
 
 ## 1. What Gus is, and what it must never touch
 
-- Gus is the reconstruction of Mep, built on the `gus` branch, in the worktree `../mep-chef-notebook-gus`.
-- **Mep on `main` stays the working app** until the controlled professional trial (S10c).
+- **Gus is the primary project** (D168). Mep is its historical predecessor: its last version is the tag `mep-final` and the branch `mep`, kept as history. Mep compatibility is retired (D168, D169); **requirements written for Mep, or for importing Mep, are history, not instructions** (`F2_PLAN.md` §0.2).
+- **Branches** (D171): after the repository transition, Gus is developed on `main` in the worktree `../mep-chef-notebook-gus`, and the original worktree `../mep-chef-notebook` holds `mep`. That folder also holds the repository's `.git` directory: never delete or move it. Until the transition is complete, Gus is on `gus`. The `gus` branch is kept until a later decision removes it.
 - From Gus work, never:
-  - deploy to `stockol.github.io`;
-  - edit Mep's `deploy.yml`;
-  - open Mep's `'mep'` database;
-  - change Mep's data.
+  - deploy anything (Gus has no web deployment, D160; Mep's Pages site and the Cloudflare testing project are retired in the transition);
+  - open or change Mep's data, or a real notebook (the production data folder `io.github.stockol.notebook` is guarded);
+  - upgrade, reset, overwrite or remove the retained manual-session notebooks (D171).
 
 ## 2. Read first
 
 1. `docs/GUS.md`: product requirements.
 2. `docs/gus/GUS_ARCHITECTURAL_APPROVAL.md`: the approval directive.
 3. `docs/gus/README.md`: the documentation hierarchy and labels.
-4. `docs/gus/GUS_DECISIONS.md`: decisions D97–D120, open questions and their decision points, and assumptions to verify.
-5. `docs/gus/GUS_ARCHITECTURE.md`, `GUS_MIGRATION.md`, `GUS_ROADMAP.md`.
+4. `docs/gus/GUS_DECISIONS.md`: decisions D97–D171, open questions and their decision points, and assumptions to verify.
+5. **`docs/gus/F2_PLAN.md` §0: the current guidance**. It says what is done, retired and outstanding, the order of the remaining work, and the obligations carried. Where it differs from older plans, it wins.
+6. `docs/gus/GUS_ARCHITECTURE.md`, `GUS_ROADMAP.md`. `GUS_MIGRATION.md` is historical (D168).
 
-Mep's documents (`docs/*.md`) are historical reference and describe the behaviour Gus keeps.
+Mep's documents (`docs/*.md`) are historical reference. Where Gus keeps a Mep behaviour, its own documents say so.
 
 ## 3. How to work (D119; roadmap §10)
 
@@ -67,9 +67,9 @@ Escalate too when a browser or platform limitation blocks an agreed capability.
 **Documentation**
 - Document consequential decisions in `GUS_DECISIONS.md`. Ordinary decisions live in code, tests and commit history.
 - No new broad proposal before each slice.
-- No total-time estimates until the S0 investigations have run.
+- Estimates are provisional planning ranges (`F2_PLAN.md` §0.4); change them only when a material change is shown.
 
-**Every slice** meets the cross-cutting criteria in GUS_ROADMAP §7, and passes the C3 migration rehearsal.
+**Every slice** meets the cross-cutting criteria in GUS_ROADMAP §7 that still apply. The C3 migration rehearsal and the Mep import criteria are retired (D168).
 
 ## 4. Architecture rules (summary; detail in GUS_ARCHITECTURE)
 
@@ -157,21 +157,20 @@ Escalate too when a browser or platform limitation blocks an agreed capability.
 ## 8. Commands and environment
 
 ```
-npm install
-npm run dev            # http://localhost:5174 (Mep's dev server is 5173: a different origin)
-npm test               # Vitest: domain, data, app and the architecture guards (tests/guards)
-npm run typecheck      # app (tsconfig.json) and Node-side files (tsconfig.node.json)
-npm run tokens         # compile design/gus-tokens.json → src/styles/gus-tokens.css
-npm run tokens:check   # fail if the compiled tokens are stale or any contrast pair fails
-npm run build          # type check, tokens check, production build (a `test` build unless VITE_GUS_DEPLOYMENT says otherwise)
-npm run preview        # serve dist/ on http://localhost:4174 with the same CSP as the host
-npm run e2e            # Playwright journeys with axe at 320, 390 and 1400 px (builds first)
-#   each run keeps its evidence in e2e-runs/<run>/ (summary, timeline, worker output, app logs, traces);
-#   a later run never replaces it. GUS_APP=<gus.exe> picks the build.
-npm run measure        # desk measurements → docs/gus/feasibility/measurements-desk.json
+npm ci
+npm run app:dev              # the development app (Gus Development, its own data folder)
+npm run typecheck            # app, tests and config
+npm test                     # Vitest: domain, data against the real storage core, guards
+npm run test:rust            # the storage core with its kill tests (test hooks)
+npm run tokens               # compile design/gus-tokens.json → src/styles/gus-tokens.css
+npm run tokens:check         # fail if the compiled tokens are stale or any contrast pair fails
+npm run build:windows:test   # a recorded Windows test build (clean tree; GUS_TOOLS)
+npx playwright test          # the journeys in the test app (GUS_APP = its gus.exe)
+#   each run keeps its evidence in e2e-runs/<run>/ (summary, timeline, worker output, app logs,
+#   results, Node reports); a later run never replaces it. GUS_E2E_RUN names a run.
 ```
-- **Deployment kind**: `VITE_GUS_DEPLOYMENT` is `development`, `test`, `preview` or `production`. It picks the database (`gus-test`, `gus-preview`, `gus`). Production is never built by a workflow without approval; a guard checks this.
-- **Testing host: none.** Gus no longer deploys to the web (D160). The former Cloudflare Pages testing origin (`gus-test.pages.dev`, from the removed `gus-deploy.yml`) is obsolete; its retirement, with its secrets, is prepared in `REPOSITORY_TRANSITION.md` §4a and not yet carried out.
+- **Builds**: the test, development and production apps each have their own identifier and data folder. A production build is never made by a workflow without approval; a guard checks this. **A recorded build needs a clean, stable tree: don't edit or commit while it runs** (it stops with "the source changed during the build" and records no installer).
+- **Testing host: none.** Gus no longer deploys to the web (D160). The former Cloudflare Pages testing origin (`gus-test.pages.dev`, from the removed `gus-deploy.yml`) is obsolete; it is retired, with its secrets, in the repository transition (`REPOSITORY_TRANSITION.md` §4a).
 - **Mep's pure modules** waiting for their slice live in `src/core` with their tests. A slice moves what it adopts to `src/domain`; nothing new imports `src/core`.
 - **On this Windows machine**, run Vitest from PowerShell. Git Bash's `F:` drive letter makes Vitest load twice, and every file fails with "reading 'config'".
 - **Learning log**: a short `docs/LEARNING.md` entry per slice (concepts, files to read first, three questions). LEARNING.md stays local, as in Mep.

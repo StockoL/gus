@@ -21,7 +21,9 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 
 ## 0. Where F2 stands (current guidance)
 
-Read this section first. Where it differs from §1 to §11, it wins.
+Read this section first. Where it differs from §1 to §11, it wins. **H (consolidation) is accepted with recorded qualifications (D171).** Requirements written for Mep or for importing Mep are history, not instructions (§0.2).
+
+**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5 is the next functional work and needs its own authorisation.**
 
 ### 0.1 Work
 
@@ -35,7 +37,10 @@ Read this section first. Where it differs from §1 to §11, it wins.
 | W7a Fluid foundations | **Done** (D167) | |
 | Schema v7 | **Done** (D169) | Mep tables and fields removed by a versioned upgrade; `reports/H-DISPOSITION.md` |
 | Notebook-size performance | **Corrected** (14 Dec) | §0.3 |
-| Backup memory (Option A, D170) | **Corrected** (14 Dec) | §0.3; restore still to be bounded, before adoption |
+| Backup memory (Option A, D170) | **Corrected** (14 Dec); accepted (D171) | §0.3; restore still to be bounded, before adoption |
+| H consolidation | **Accepted** (D171) | `reports/H-CONSOLIDATION.md`, `H-DISPOSITION.md`, `H-CLOSURE.md` |
+| v7 resolution exceptions | **Accepted as they are** (D171) | A previously undecided preparation may now resolve; a personal formulation may not resolve with no kitchen. No extra choice state, kitchen, suggestion interface or invented decision |
+| Recovery copies: Put back… | **Outstanding, before adoption**, not authorised yet | Settings → Recovery copies → Put back… → confirmation (D171; `reports/H-CLOSURE.md` §6) |
 | W5 Library completeness, menus | **Outstanding**, not authorised | §3 W5, read with §0.2 |
 | W6 Search | **Outstanding**, not authorised | §3 W6, read with §0.2 and §0.3 |
 | W7b Refinement and verification | **Outstanding**, not authorised | §3 W7b |
@@ -75,6 +80,28 @@ Provisional planning ranges (±50 %), units of `FPU_RECONCILIATION.md` §8.
 | **F2 remaining** | **about 2.0–3.0** | None |
 
 The performance correction and schema v7 were done inside the H disposition. **The Notebook release stays about 12–15 units in all**, the elapsed estimate unchanged. Louis: about 3.5–5.5 hours (confirmation, checkpoint and completion reviews, the foreground session).
+
+### 0.5 Obligations carried (D171)
+
+Not done, and not to be treated as done. Each has its place in the sequence.
+
+| Obligation | Where |
+| --- | --- |
+| Collection scalability (Library list, ingredient page, history, matching by name), profiled at 5,000 | W5 |
+| Search scalability and freshness; the index never reads whole tables per keystroke | W6 |
+| The representative structured notebook: W5 adds dishes, menus and revision histories to `largeSpec(5000)` | W5, W6 |
+| Internal overflow and enlarged-text verification | W7b |
+| Assistive-technology and input verification | W8 |
+| Composition and resize continuity | W7b, W8 |
+| Installation and isolation journeys (refused while the retained manual-session notebooks are present) | F2 verification |
+| Recorded builds for every verified result | Every phase |
+| Recovery-copy retention, and Put back… (§0.1) | Before adoption |
+| **Native backup and restore, before adoption**: bound structured restore memory; explain the 1 GB synthetic-media intake failure (`reports/H-CLOSURE.md` §8.4); verify real large-file intake apart from the Testing tools; representative native structured and large-media backup and restore; recovery and interruption; snapshot consistency, provenance, restrictions and causal integrity. The backup format and supported backup compatibility stay as they are | F2 verification, before adoption |
+| The Playwright worker terminations and the intermittent resume failure (recorded, not explained) | Continuing verification |
+| Physical-device and professional-use gates | Notebook release, FPU |
+| F9 authority transfer and causal-integrity constraints | F9 |
+
+The backup figures in §0.3 are the **storage core's process memory**, not the whole app's (the page and WebView2 are measured by `e2e/memory.spec.ts`).
 
 ## 1. Purpose and boundaries
 

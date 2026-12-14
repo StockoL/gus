@@ -1,6 +1,6 @@
 # Repository transition: `main` becomes Gus
 
-*H6, 14 December 2026; revised in the H disposition and the H closure the same day. **Nothing here has been done remotely.*** The transition is agreed (D170). **Remote execution is not authorised** until the final technical and README review. The workplace material found in §3 is not a blocker (D170). Only local, non-destructive preparation has been done so far: the local branch `mep`, the local tags, and Gus's checks set to run on `main` (b323b1e).
+*H6, 14 December 2026; revised in the H disposition and the H closure the same day.* **Approved (D171)**, subject to its preconditions and Louis's authenticated checks. Steps that need a signed-in GitHub or Cloudflare session are Louis's; each is verified before the next. If a precondition fails, the remote state differs, a check fails or a deployment runs unexpectedly, the transition stops and is reported. The workplace material in §3 is not a blocker (D170). Done locally beforehand: the local branch `mep`, the local tags, and Gus's checks set to run on `main` (b323b1e).
 
 ## 1. Target (agreed in principle)
 
@@ -105,8 +105,8 @@ Gus no longer deploys to the web (D160), and the testing origin is no longer nee
 | C1 | Disable the obsolete workflows | Actions → `gus-deploy.yml` → Disable workflow; the same for `gus-secrets-check.yml` | Shown as disabled | Enable again |
 | C2 | Remove the repository secrets | Settings → Secrets and variables → Actions: delete `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` | Neither listed | Add them again (the values are in Cloudflare) |
 | C3 | Delete the Pages project | Cloudflare → Workers & Pages → `gus-test` → Settings → Delete project | `https://gus-test.pages.dev` no longer serves Gus | A new project can be made, but the deployment history goes: export anything wanted first |
-| C4 | The token | **Only if C0 shows it is used by nothing else**: roll or delete it in Cloudflare. If it is shared, leave it; removing the GitHub secret (C2) is enough | Recorded | A new token |
-| C5 | The GitHub environment `gus-test` | Keep it (its deployment records are evidence for the device runs), or delete it in Settings → Environments if Louis prefers | As decided | — |
+| C4 | The token | **Only if C0 shows it is used by nothing else**: delete it in Cloudflare. If it is shared **or its use can't be established**, leave it; removing the GitHub secret (C2) is enough, and this doesn't hold up the transition (D171) | Recorded | A new token |
+| C5 | The GitHub environment `gus-test` | **Keep it** with its deployment records (D171) | Still listed | — |
 
 After C3, the test PWA on the iPhone can't update; its disposable data stays on the phone until the app is removed there.
 
@@ -124,7 +124,7 @@ Each step runs only after the previous one is verified. Steps 1 to 9 are remote 
 
 | # | Step | Command or action | Verify | Recovery |
 | --- | --- | --- | --- | --- |
-| 1 | Publish the preservation references | `git push origin mep refs/tags/mep-final refs/tags/gus-w7a-accepted refs/tags/gus-mep-migration-final`. Add `refs/tags/gus-web-final` only if it should be public; it has been local by choice | `git ls-remote origin` shows each at the recorded SHA | A wrongly pushed tag: `git push origin :refs/tags/<tag>`, only with approval |
+| 1 | Publish the preservation references | `git push origin mep refs/tags/mep-final refs/tags/gus-w7a-accepted refs/tags/gus-mep-migration-final`. `gus-web-final` stays local (D171) | `git ls-remote origin` shows each at the recorded SHA | A wrongly pushed tag: `git push origin :refs/tags/<tag>`, only with approval |
 | 2 | Publish Gus on its own branch | `git push origin gus` (a fast-forward from `a2b5859`) | `ls-remote` shows `gus` at the recorded SHA; the Gus checks run and pass; **no deployment runs** | A bad commit is fixed by a new commit |
 | 3 | Move `main` to Gus | `git push origin gus:main` (a fast-forward: **no force**) | `ls-remote` shows `main` = `gus`; Actions shows Gus checks on `main` and **no Pages deployment**; Mep's address still serves Mep | `git push --force-with-lease=main:<gus sha> origin mep-final:main` puts Mep back (a force push, only with approval) |
 | 4 | Default branch | No change: it stays `main` | Settings show `main` | — |
@@ -161,8 +161,8 @@ Notes:
 - any change to installed apps, signing or identifiers;
 - any production deployment.
 
-## 6. Outstanding before the rename
+## 6. Not settled by the rename
 
-- The final technical and README review, and the authorisation for steps 1 to 9.
-- Trademark and domain clearance for "Gus" (O-1; D74's checks). The name is provisional; renaming the repository doesn't settle it.
+- The final review and authorisation: **done** (D171).
+- Trademark and domain clearance for "Gus" (O-1; D74's checks). The name is provisional; renaming the repository doesn't establish commercial clearance.
 - No licence has been chosen. The repository is public with no licence file, so all rights are reserved; nothing here changes that.
