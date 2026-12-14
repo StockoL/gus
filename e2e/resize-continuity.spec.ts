@@ -41,6 +41,20 @@ const reading = (page: Page, at?: number) =>
     return { index, y: Math.round(steps[index]!.getBoundingClientRect().top - viewTop) };
   }, at);
 const readingAt = (page: Page) => reading(page);
+/**
+ * The page around the regions (W7a correction A): how far it's scrolled, whether its heading is in
+ * view, and the unused band (px) between the bottom of the regions and the bottom of what the
+ * page shows, inside its padding.
+ */
+const pageAround = (page: Page) =>
+  page.evaluate(() => {
+    const main = document.getElementById('main')!;
+    const view = main.getBoundingClientRect();
+    const heading = main.querySelector('h1')!.getBoundingClientRect();
+    const regions = [...document.querySelectorAll<HTMLElement>('.regions__region:not([hidden])')].map((r) => r.getBoundingClientRect().bottom);
+    const padding = parseFloat(getComputedStyle(main).paddingBottom);
+    return { scroll: Math.round(main.scrollTop), headingInView: heading.top >= view.top - 1 && heading.bottom <= view.bottom, band: Math.round(view.bottom - padding - Math.max(...regions)) };
+  });
 const stepY = async (page: Page, index: number) => (await reading(page, index)).y;
 
 test.describe('resizing keeps the working context (W7a, F2-14)', () => {
@@ -85,6 +99,46 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     expect(Math.abs((await listRegion.evaluate((el) => el.scrollTop)) - 400)).toBeLessThan(40);
     await expect(list.getByRole('link', { name: LONG })).toHaveAttribute('aria-current', 'page');
     expect(Math.abs((await stepY(page, before.index)) - before.y), 'on screen on the way back').toBeLessThan(40);
+  });
+
+  test('unfolding: the page around the regions returns to its top, and the reading and the list’s place stay in the regions (W7a correction A)', async ({ page }) => {
+    await resize(page, 1500);
+    await openApp(page, '/library');
+    const list = page.getByRole('list', { name: 'Preparations' });
+    await list.getByRole('link', { name: LONG }).click();
+    await expect(page.locator('.record__name')).toContainText('Slow-roasted heritage carrots');
+    const listRegion = page.locator('[data-region="collection"]');
+    await listRegion.evaluate((el) => el.scrollTo({ top: 400, behavior: 'instant' }));
+    // Nothing in the regions holds the focus: reading, not typing. It must not be moved.
+    await page.locator('#main').focus();
+
+    // Just below the Library's threshold the record is alone, and the chef reads down it: the page scrolls.
+    await resize(page, 1382);
+    expect(await wide(page)).toBe('false');
+    await page.locator('.record .method-steps > li').nth(5).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await page.waitForTimeout(100); // the scroll is noted as the chef's own
+    const before = await readingAt(page);
+    expect((await pageAround(page)).scroll, 'reading down the record scrolls the page').toBeGreaterThan(200);
+
+    for (let round = 0; round < 2; round++) {
+      // One pixel wider: side by side. The page is at its top, its heading in view, the regions down to
+      // the bottom of what it shows; the step being read where it was in its region's view; the list where it was.
+      await resize(page, 1383);
+      expect(await wide(page)).toBe('true');
+      const around = await pageAround(page);
+      expect(around.scroll, `round ${round}: the page around side-by-side regions is at its top`).toBe(0);
+      expect(around.headingInView, `round ${round}: the page's heading is in view`).toBe(true);
+      expect(around.band, `round ${round}: no unused band below the regions`).toBeLessThanOrEqual(2);
+      expect(Math.abs((await stepY(page, before.index)) - before.y), `round ${round}: the step being read stays in place`).toBeLessThan(40);
+      expect(Math.abs((await listRegion.evaluate((el) => el.scrollTop)) - 400), `round ${round}: the list's place`).toBeLessThan(40);
+      await expect(page.locator('#main')).toBeFocused();
+
+      // One pixel narrower again: the record alone, still at the step being read.
+      await resize(page, 1382);
+      expect(await wide(page)).toBe('false');
+      expect(Math.abs((await stepY(page, before.index)) - before.y), `round ${round}: folded again, the same step`).toBeLessThan(40);
+      await expect(page.locator('#main')).toBeFocused();
+    }
   });
 
   test('searching the list while a record is open: folding keeps the field, its text, focus and caret', async ({ page }) => {
@@ -172,6 +226,18 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     expect(await wide(page)).toBe('true');
     await expect(page.locator('[data-region="preview"]')).toContainText('鰹');
     await expect(area).toBeFocused();
+    // Unfolding puts the page around the regions at its top and keeps the field in view in its own region (correction A).
+    expect((await pageAround(page)).scroll, 'the page around the editor is at its top').toBe(0);
+    expect(
+      await area.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const region = el.closest('.regions__region')!.getBoundingClientRect();
+        const view = document.getElementById('main')!.getBoundingClientRect();
+        return box.top >= Math.max(region.top, view.top) - 1 && box.top + 24 <= Math.min(region.bottom, view.bottom) + 1;
+      }),
+      'the field being typed in is in view',
+    ).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { blurs: number }).blurs)).toBe(0);
   });
 
   test('navigation: a focused place stays focused as the bar becomes a rail and a sidebar', async ({ page }) => {

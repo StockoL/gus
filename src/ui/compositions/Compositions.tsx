@@ -26,7 +26,9 @@
  * scrolled (the element at the top of the region, or the field being typed in) goes
  * back to the same place in the area that scrolls it, whichever element that is now. A region that holds
  * the keyboard focus stays shown when the composition folds, so typing, an IME
- * composition, the caret and the selection are never interrupted.
+ * composition, the caret and the selection are never interrupted. Side by side, the
+ * regions own the scrolling: the page around them is put back at its top when they
+ * unfold, and the reading positions are restored inside them.
  */
 
 import type { ComponentChildren } from 'preact';
@@ -276,7 +278,11 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
   useEffect(() => {
     if (wide) return;
     const scroller = scrollContainer();
-    const record = () => scrollPositions.current.set(shown.current, scroller.scrollTop);
+    // Not once side by side again (this listener goes a moment later): the page's return to its
+    // top on unfolding isn't where a region was left.
+    const record = () => {
+      if (!wideNow.current) scrollPositions.current.set(shown.current, scroller.scrollTop);
+    };
     scroller.addEventListener('scroll', record, { passive: true });
     return () => scroller.removeEventListener('scroll', record);
   }, [wide]);
@@ -292,6 +298,12 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
 
   // After the composition changed: what was in view is where it was on screen, in whichever
   // element now scrolls it; a region hidden by the change keeps its place for when it's shown.
+  // In this order:
+  //   1. the page around the regions: side by side, each region scrolls on its own, so the page
+  //      itself goes back to the top, its heading in view (the reading position is in the regions,
+  //      never in the page's scroll, which until now was the single region's);
+  //   2. each region's reading position, inside the region;
+  //   3. the field being typed in, kept in view by scrolling only what holds it.
   useLayoutEffect(() => {
     const k = kept.current;
     wideNow.current = wide;
@@ -299,6 +311,10 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     kept.current = null;
     const root = container.current!;
     const main = scrollContainer();
+    if (wide && main.scrollTop !== 0) {
+      quietUntil.current = performance.now() + 150;
+      main.scrollTop = 0;
+    }
     const regionsTop = root.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
     for (const section of root.querySelectorAll<HTMLElement>(':scope > .regions__region')) {
       const id = section.dataset.region!;
@@ -329,9 +345,24 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       // What was intended, not where it landed: a later resize may give it the room.
       looking.current.set(id, { el: anchor.el, y: anchor.y });
     }
-    if (k.focus && document.activeElement instanceof HTMLElement && root.contains(document.activeElement)) {
-      // The caret stays in view; nothing else about the field changes.
-      document.activeElement.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const focused = document.activeElement;
+    if (k.focus && focused instanceof HTMLElement && root.contains(focused)) {
+      // The caret stays in view; nothing else about the field changes, and the focus never moves.
+      const section = focused.closest<HTMLElement>('.regions__region');
+      if (wide && section) {
+        // Only the region scrolls, within the part of it on screen: scrollIntoView would also
+        // scroll the page and undo step 1.
+        const area = section.getBoundingClientRect();
+        const view = main.getBoundingClientRect();
+        const top = Math.max(area.top, view.top);
+        const bottom = Math.min(area.bottom, view.bottom);
+        const box = focused.getBoundingClientRect();
+        if (box.top < top) scrollBy(section, box.top - top);
+        else if (box.bottom > bottom) scrollBy(section, Math.min(box.bottom - bottom, box.top - top));
+      } else {
+        quietUntil.current = performance.now() + 150;
+        focused.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
     }
   }, [wide]);
 
