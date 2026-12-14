@@ -668,19 +668,37 @@ impl Store {
     /// `page`, with only the named top-level fields of each row (F2-6): a check
     /// that needs a table's ids and links reads those, not whole rows.
     pub fn page_fields(&self, name: &str, table: &str, fields: &[String], after: Option<&str>, limit: u32) -> Result<Rows> {
-        let mut rows = self.page(name, table, after, limit)?;
-        for r in &mut rows.rows {
-            let mut picked = Map::new();
-            if let Value::Object(o) = &mut r.json {
-                for f in fields {
-                    if let Some(v) = o.remove(f) {
+        let db = self.db(name)?;
+        Self::table(db, table)?;
+        if fields.is_empty() || fields.iter().any(|f| f.is_empty() || f.contains('"') || f.contains('\\')) {
+            return Err(StoreError::new("bad-request", "page_fields needs plain field names"));
+        }
+        // SQLite picks each field out of the stored text (`->` gives its JSON, or
+        // NULL when the field is absent), so only the fields are parsed here, not
+        // whole rows (W5: projecting 5,000 drafts parsed every draft's content).
+        // An absent field stays absent; a JSON null stays null.
+        let picks = fields.iter().map(|f| format!("json -> '$.\"{f}\"'")).collect::<Vec<_>>().join(", ");
+        let tx = db.conn.unchecked_transaction()?;
+        let mut rows = vec![];
+        {
+            let mut st = tx.prepare_cached(&format!("select k, rev, {picks} from \"t_{table}\" where k > ?1 order by k limit ?2"))?;
+            let mut it = st.query(params![after.unwrap_or(""), limit.clamp(1, 10_000) as i64])?;
+            while let Some(r) = it.next()? {
+                let key: String = r.get(0)?;
+                let rev: i64 = r.get(1)?;
+                let mut picked = Map::new();
+                for (i, f) in fields.iter().enumerate() {
+                    if let Some(text) = r.get::<_, Option<String>>(i + 2)? {
+                        let v = serde_json::from_str(&text).map_err(|e| StoreError::new("damaged", format!("row {key}: {e}")))?;
                         picked.insert(f.clone(), v);
                     }
                 }
+                rows.push(Row { key, rev, json: Value::Object(picked) });
             }
-            r.json = Value::Object(picked);
         }
-        Ok(rows)
+        let rev = Self::table_rev(&tx, table)?;
+        tx.commit()?;
+        Ok(Rows { rows, rev })
     }
 
     /// The rows whose stored JSON text contains `needle`, in key order, at most

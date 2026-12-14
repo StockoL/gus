@@ -277,3 +277,21 @@ fn rows_containing_finds_rows_by_their_stored_text_in_key_order() {
     assert!(s.rows_containing("gus-t", "settings", "", 100).is_err(), "something to look for");
     assert!(s.rows_containing("gus-t", "nope", "x", 100).is_err(), "only declared tables");
 }
+
+#[test]
+fn page_fields_keeps_absent_fields_absent_and_nulls_null() {
+    let mut s = Store::new(temp()).unwrap();
+    s.open("gus-t", decl(1)).unwrap();
+    s.commit("gus-t", commit(vec![
+        put("meta", json!({ "key": "a", "name": "Leeks", "archivedAt": null, "nested": { "x": [1, "two"] }, "content": "long" })),
+        put("meta", json!({ "key": "b", "name": "Kale \"curly\" é" })),
+    ])).unwrap();
+    let fields = ["key".to_string(), "name".into(), "archivedAt".into(), "nested".into()];
+    let page = s.page_fields("gus-t", "meta", &fields, None, 10).unwrap();
+    assert_eq!(page.rows.iter().map(|r| r.json.clone()).collect::<Vec<_>>(), [
+        json!({ "key": "a", "name": "Leeks", "archivedAt": null, "nested": { "x": [1, "two"] } }),
+        json!({ "key": "b", "name": "Kale \"curly\" é" }),
+    ]);
+    assert_eq!(s.page_fields("gus-t", "meta", &fields, Some("a"), 10).unwrap().rows.len(), 1, "after a key");
+    assert!(s.page_fields("gus-t", "meta", &["a\"b".to_string()], None, 10).is_err(), "plain field names only");
+}
