@@ -127,7 +127,7 @@ test.describe('W5: the editable Library', () => {
     await list(page, 'Menus').getByRole('link', { name: /À la carte/ }).click();
     await page.getByRole('button', { name: 'Add a dish…' }).click();
     const md = dialog(page, 'Add a dish');
-    await md.getByLabel('Dish').fill('lee');
+    await md.getByLabel('Dish', { exact: true }).fill('lee');
     await expect(md.getByRole('button', { name: 'Leek and salsa verde toast' })).toHaveCount(0);
     await md.getByRole('button', { name: 'Leeks vinaigrette' }).click();
     await md.getByRole('button', { name: 'Add', exact: true }).click();
@@ -141,7 +141,7 @@ test.describe('W5: the editable Library', () => {
     // Archiving a used ingredient: the dish still names it, marked; it is no longer listed.
     await openApp(page, '/library');
     await showList(page, 'Ingredients');
-    await list(page, 'Ingredients').getByRole('link', { name: /^Butter/ }).click();
+    await list(page, 'Ingredients').getByRole('link', { name: /^Butter(?!milk)/ }).click();
     await page.getByRole('button', { name: 'Archive…' }).click();
     await dialog(page, 'Archive Butter?').getByRole('button', { name: 'Archive' }).click();
     await expect(page.getByText(/Archived .*This ingredient is kept/)).toBeVisible();
@@ -149,11 +149,11 @@ test.describe('W5: the editable Library', () => {
     await expect(page.locator('.recipe-line').filter({ hasText: 'Butter (archived)' })).toBeVisible();
     await openApp(page, '/library');
     await showList(page, 'Ingredients');
-    await expect(list(page, 'Ingredients').getByRole('link', { name: /^Butter/ })).toHaveCount(0);
+    await expect(list(page, 'Ingredients').getByRole('link', { name: /^Butter(?!milk)/ })).toHaveCount(0);
     await page.getByLabel(/Show archived/).check();
-    await expect(list(page, 'Ingredients').getByRole('link', { name: /^Butter.*archived/ })).toBeVisible();
+    await expect(list(page, 'Ingredients').getByRole('link', { name: /^Butter(?!milk).*archived/ })).toBeVisible();
     await shot(page, 'list-archived');
-    await list(page, 'Ingredients').getByRole('link', { name: /^Butter/ }).click();
+    await list(page, 'Ingredients').getByRole('link', { name: /^Butter(?!milk)/ }).click();
     await page.getByRole('button', { name: 'Restore' }).click();
     await expect(page.getByText('Butter restored.')).toBeVisible();
 
@@ -235,7 +235,7 @@ test.describe('W5: the editable Library', () => {
       await showList(page, kind);
       return (await list(page, kind).getByRole('link', { name }).getAttribute('href'))!;
     };
-    const paths = [await href('Dishes', /Grilled leeks/), await href('Ingredients', /^Butter/), await href('Menus', /À la carte/), await href('Suppliers', /Example Wholesale/)];
+    const paths = [await href('Dishes', /Grilled leeks/), await href('Ingredients', /^Butter(?!milk)/), await href('Menus', /À la carte/), await href('Suppliers', /Example Wholesale/)];
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       for (const path of ['/library', ...paths]) {
