@@ -108,6 +108,23 @@ test.describe('W6: search the notebook', () => {
     await shot(page, 'archived');
   });
 
+  test('a tag is searched, below the names, with the tag as the reason (W6 refinement)', async ({ page }) => {
+    await page.getByRole('list', { name: 'Preparations' }).getByRole('link', { name: /^Hollandaise/ }).click();
+    await page.getByRole('button', { name: 'Name, type and tags…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'About Hollandaise' });
+    await dialog.getByLabel('New tag').fill('Brunch service');
+    await dialog.getByRole('button', { name: 'Add tag' }).click();
+    await expect(dialog.getByLabel('Brunch service')).toBeChecked();
+    await dialog.getByRole('button', { name: 'Save details' }).click();
+    await expect(dialog).toBeHidden();
+    await openApp(page, '/library');
+
+    await search(page, 'brunch');
+    const row = results(page).getByRole('link', { name: /Hollandaise/ });
+    await expect(row).toContainText('Tag: Brunch service');
+    await expect(row.locator('.search-reason mark')).toHaveText('Brunch');
+  });
+
   test('an alias added in another window is found here without reloading', async ({ page, context }) => {
     await search(page, 'beurre');
     await expect(summary(page)).toHaveText('Nothing found for “beurre”.');
