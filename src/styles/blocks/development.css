@@ -610,3 +610,10 @@ main:has(.editor-screen) {
 .editor-line__row {
   padding-inline-end: 6px;
 }
+
+/* At the largest text on a phone the paste panel's button wraps inside the editor rather than
+   reach past it (found by the W7b internal-overflow check: 14 px at 320 px, 200 %). */
+.editor-paste .button {
+  max-inline-size: 100%;
+  white-space: normal;
+}
