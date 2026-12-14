@@ -2,18 +2,20 @@
  * Ranking and match reasons (W6; GUS_ARCHITECTURE §9). Pure and deterministic.
  *
  * Order: an exact name, then an exact alias, then every word in the name
- * (from its start before elsewhere), then every word in an alias, then
- * contents by where the words are (an ingredient line before the method,
- * the method before guidance and notes). The current kitchen only breaks
- * ties; then the name, alphabetically, then the record's id, so the same
- * notebook and query always give the same order.
+ * (from its start before elsewhere), then every word in an alias, then every
+ * word in one of its types or tags, then contents by where the words are (an
+ * ingredient line before the method, the method before guidance and notes).
+ * Between names the words match equally, the one they fill more of comes
+ * first ("puree": Pommes purée before Short rib, pommes purée). Only then does
+ * the current kitchen count; then the name, alphabetically, then the record's
+ * id, so the same notebook and query always give the same order.
  *
  * Every result says why it matched. The best matches lead, whatever their
  * kind; the rest are grouped by kind, so grouping never hides a strong match.
  */
 
 import { singular } from '../ingredients/names';
-import { wordsOf, type FieldKind, type SearchEntry, type SearchKind } from './entries';
+import { wordsOf, type ClassKind, type FieldKind, type SearchEntry, type SearchKind } from './entries';
 
 export interface SearchQuery {
   /** What was typed. */
@@ -39,14 +41,15 @@ export function ftsQuery(q: SearchQuery, where: 'names' | 'all', state: 'live' |
     if (one !== w) forms.push(`"${one}"`);
     return forms.length > 1 ? `(${forms.join(' OR ')})` : forms[0]!;
   });
-  const columns = where === 'names' ? '{tName tAliases}' : '{tName tAliases tContent}';
+  // Types and tags are found with names, so a long list of content matches can't crowd them out.
+  const columns = where === 'names' ? '{tName tAliases tClass}' : '{tName tAliases tClass tContent}';
   const words = `${columns} : (${terms.join(' AND ')})`;
   // Archived entries are few: leaving them out (NOT) costs far less than intersecting with every live one.
   return state === 'any' ? words : state === 'live' ? `${words} NOT tState : "archived"` : `${words} AND tState : "archived"`;
 }
 
-/** Field weights for the core's BM25, in the order of the `~` fields: name, aliases, contents, state. */
-export const FTS_WEIGHTS = [10, 8, 1, 0];
+/** Field weights for the core's BM25, in the order of the `~` fields: name, aliases, types and tags, contents, state. */
+export const FTS_WEIGHTS = [10, 8, 4, 1, 0];
 
 /** A run of text, marked where a searched word is. */
 export interface Segment {
@@ -54,7 +57,7 @@ export interface Segment {
   hit: boolean;
 }
 
-export type ReasonKind = 'name' | 'alias' | FieldKind;
+export type ReasonKind = 'name' | 'alias' | ClassKind | FieldKind;
 
 export interface Reason {
   kind: ReasonKind;
@@ -67,6 +70,8 @@ export interface Match {
   score: number;
   /** Exact name or alias (the chef named the record): the only matches that bring its relationships. */
   exact: boolean;
+  /** How much of the name or alias matched the words fill (0 to 1): between equal scores, the fuller first. */
+  fit: number;
   reasons: Reason[];
 }
 
@@ -138,12 +143,16 @@ export function segmentsOf(q: SearchQuery, text: string): Segment[] {
 export function matchEntry(q: SearchQuery, entry: SearchEntry): Match | null {
   const all = q.words.length;
   const reason = (kind: ReasonKind, text: string): Reason => ({ kind, segments: segmentsOf(q, text) });
-  if (sameName(q, entry.name)) return { entry, score: 100, exact: true, reasons: [reason('name', entry.name)] };
+  const fit = (text: string) => Math.min(1, all / Math.max(1, wordsOf(text).length));
+  if (sameName(q, entry.name)) return { entry, score: 100, exact: true, fit: 1, reasons: [reason('name', entry.name)] };
   const alias = entry.aliases.find((a) => sameName(q, a));
-  if (alias) return { entry, score: 90, exact: true, reasons: [reason('alias', alias)] };
-  if (wordsIn(q, entry.name).size === all) return { entry, score: startsWithQuery(q, entry.name) ? 80 : 70, exact: false, reasons: [reason('name', entry.name)] };
+  if (alias) return { entry, score: 90, exact: true, fit: 1, reasons: [reason('alias', alias)] };
+  if (wordsIn(q, entry.name).size === all) return { entry, score: startsWithQuery(q, entry.name) ? 80 : 70, exact: false, fit: fit(entry.name), reasons: [reason('name', entry.name)] };
   const inAlias = entry.aliases.find((a) => wordsIn(q, a).size === all);
-  if (inAlias) return { entry, score: startsWithQuery(q, inAlias) ? 65 : 60, exact: false, reasons: [reason('alias', inAlias)] };
+  if (inAlias) return { entry, score: startsWithQuery(q, inAlias) ? 65 : 60, exact: false, fit: fit(inAlias), reasons: [reason('alias', inAlias)] };
+  // A type or tag holding every word: how the chef classified it, above anything it merely says.
+  const inClass = (entry.classes ?? []).find((c) => wordsIn(q, c.text).size === all);
+  if (inClass) return { entry, score: 55, exact: false, fit: fit(inClass.text), reasons: [reason(inClass.field, inClass.text)] };
 
   // Contents: the fields holding searched words, the weightiest first; together they hold every word.
   const holding = entry.fields
@@ -159,22 +168,22 @@ export function matchEntry(q: SearchQuery, entry: SearchEntry): Match | null {
     shown.push(reason(h.f.field, h.f.text));
     if (covered.size === all || shown.length === 2) break;
   }
-  // Words found only in the name or an alias still count towards the match.
-  wordsIn(q, [entry.name, ...entry.aliases].join(' ')).forEach((i) => covered.add(i));
+  // Words found only in the name, an alias, a type or a tag still count towards the match.
+  wordsIn(q, [entry.name, ...entry.aliases, ...(entry.classes ?? []).map((c) => c.text)].join(' ')).forEach((i) => covered.add(i));
   if (covered.size < all) return null;
   const best = holding[0]!;
-  // Contents rank below every name and alias match: at most 20 + 6 × 5 = 50.
-  return { entry, score: 20 + FIELD_WEIGHT[best.f.field] * 5 - (best.found.size < all ? 5 : 0), exact: false, reasons: shown };
+  // Contents rank below every name, alias, type and tag match: at most 20 + 6 × 5 = 50.
+  return { entry, score: 20 + FIELD_WEIGHT[best.f.field] * 5 - (best.found.size < all ? 5 : 0), exact: false, fit: 0, reasons: shown };
 }
 
 const KIND_ORDER: SearchKind[] = ['preparation', 'formulation', 'dish', 'menu', 'ingredient', 'product', 'supplier'];
 const collator = new Intl.Collator('en-GB', { sensitivity: 'base', numeric: true });
 
-/** Best first; the current kitchen only breaks ties, then the name, then the id. */
+/** Best first; between equal matches the fuller fit, and only then the current kitchen, the name, the id. */
 export function rank(matches: Match[], kitchenId: string | null): Match[] {
   const here = (m: Match) => (kitchenId !== null && m.entry.kitchenId === kitchenId ? 0 : 1);
   return [...matches].sort(
-    (a, b) => b.score - a.score || here(a) - here(b) || collator.compare(a.entry.name, b.entry.name) || KIND_ORDER.indexOf(a.entry.kind) - KIND_ORDER.indexOf(b.entry.kind) || (a.entry.recordId < b.entry.recordId ? -1 : a.entry.recordId > b.entry.recordId ? 1 : 0),
+    (a, b) => b.score - a.score || b.fit - a.fit || here(a) - here(b) || collator.compare(a.entry.name, b.entry.name) || KIND_ORDER.indexOf(a.entry.kind) - KIND_ORDER.indexOf(b.entry.kind) || (a.entry.recordId < b.entry.recordId ? -1 : a.entry.recordId > b.entry.recordId ? 1 : 0),
   );
 }
 

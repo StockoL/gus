@@ -24,6 +24,8 @@ const GROUP_TEXT: Record<SearchKind, string> = { preparation: 'Preparations', fo
 const REASON_TEXT: Record<string, string> = {
   name: 'Formulation name',
   alias: 'Also called',
+  type: 'Type',
+  tag: 'Tag',
   line: 'Ingredient line',
   method: 'Method',
   working: 'Signs it’s working',

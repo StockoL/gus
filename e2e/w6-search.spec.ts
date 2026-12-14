@@ -44,13 +44,14 @@ test.describe('W6: search the notebook', () => {
   });
 
   test('finds a record by its name, accents folded, and by what its method says', async ({ page }) => {
-    // Both names hold the word, neither at its start: they rank equal, and the
-    // kitchen chosen breaks the tie (the dish is this kitchen's; a preparation is no kitchen's).
+    // Both names hold the word, neither at its start: the name it fills more of
+    // comes first, though the dish is this kitchen's (the kitchen only refines equal matches).
     await search(page, 'puree');
     const leading = results(page).getByRole('list', { name: 'Results' }).getByRole('link');
-    await expect(leading.nth(0)).toContainText('Short rib, pommes purée');
-    await expect(leading.nth(1)).toContainText('Pommes purée');
-    await expect(leading.nth(1).locator('mark')).toHaveText('purée');
+    await expect(leading.nth(0)).toContainText('Pommes purée');
+    await expect(leading.nth(0).locator('mark')).toHaveText('purée');
+    await expect(leading.nth(1)).toContainText('Tomato purée');
+    await expect(leading.nth(2)).toContainText('Short rib, pommes purée');
 
     await search(page, 'chinois');
     await expect(summary(page)).toHaveText('1 result.');

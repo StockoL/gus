@@ -11,7 +11,7 @@
  *   go in the same commit: creating, editing, renaming, adopting, archiving,
  *   restoring, deleting and Undo all go through transactions, in this window
  *   or another, so none can leave an entry behind that says otherwise.
- * - **Rebuilt** by `rebuildSearch` after a restore, by the schema 9 upgrade,
+ * - **Rebuilt** by `rebuildSearch` after a restore, by the schema 9 and 10 upgrades,
  *   and on demand; a test checks that a rebuild and the commit-by-commit
  *   entries agree.
  *
@@ -38,6 +38,18 @@ export const SEARCH_SOURCES = new Set([...Object.keys(SEARCHED_TABLES), 'formula
 
 const live = <T extends { deletedAt: string | null }>(row: T | undefined): row is T => Boolean(row && !row.deletedAt);
 
+/** The wording of the types and tags these records use, read by key. */
+async function listWords(db: GusDatabase, rows: readonly ({ typeId?: string | null; tagIds?: string[]; deletedAt: string | null } | undefined)[]): Promise<Map<string, string>> {
+  const ids = new Set<string>();
+  for (const r of rows) {
+    if (!live(r)) continue;
+    if (r.typeId) ids.add(r.typeId);
+    for (const t of r.tagIds ?? []) ids.add(t);
+  }
+  const values = ids.size ? await db.listValues.bulkGet([...ids]) : [];
+  return new Map(values.filter(live).map((v) => [v.id, v.value]));
+}
+
 /** The entries for these records (or their removal, when a record is gone or deleted), written in `db`'s transaction. */
 async function deriveFor(db: GusDatabase, kind: SearchKind, ids: string[]): Promise<number> {
   if (!ids.length) return 0;
@@ -47,9 +59,12 @@ async function deriveFor(db: GusDatabase, kind: SearchKind, ids: string[]): Prom
     rows.forEach((row, i) => (live(row) ? made.push(make(row)) : gone.push(entryId(kind, ids[i]!))));
 
   switch (kind) {
-    case 'preparation':
-      each(await db.preparations.bulkGet(ids), (p: Preparation) => preparationEntry(p));
+    case 'preparation': {
+      const rows = await db.preparations.bulkGet(ids);
+      const words = await listWords(db, rows);
+      each(rows, (p: Preparation) => preparationEntry(p, words));
       break;
+    }
     case 'formulation': {
       const rows = await db.formulations.bulkGet(ids);
       const ok = rows.filter(live);
@@ -75,9 +90,12 @@ async function deriveFor(db: GusDatabase, kind: SearchKind, ids: string[]): Prom
     case 'supplier':
       each(await db.suppliers.bulkGet(ids), (s: Supplier) => supplierEntry(s));
       break;
-    case 'dish':
-      each(await db.dishes.bulkGet(ids), (d: Dish) => dishEntry(d));
+    case 'dish': {
+      const rows = await db.dishes.bulkGet(ids);
+      const words = await listWords(db, rows);
+      each(rows, (d: Dish) => dishEntry(d, words));
       break;
+    }
     case 'menu':
       each(await db.menus.bulkGet(ids), (m: Menu) => menuEntry(m));
       break;

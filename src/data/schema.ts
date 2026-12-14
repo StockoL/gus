@@ -46,12 +46,15 @@ import { upgradeToV7 } from './upgrades/v7';
  *      built by the upgrade and kept current in every commit. An earlier build would
  *      write records without their entries, leaving search saying what the notebook
  *      no longer says, so it refuses this notebook (D136).
+ *  10  W6 refinement: search entries hold types and tags (`tClass`), made again by the
+ *      upgrade. A schema 9 build would write entries without them, so types and tags
+ *      would silently stop finding what they name; it refuses this notebook (D136).
  *
  * The principle (D136): this version advances whenever an older build could interpret
  * newer records in a materially misleading or unsafe way, even when the stored
  * structure is still physically compatible.
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /** A change by one device: its id and its counter at that change (CONTINUITY.md §4). */
 export interface Dot {
@@ -335,6 +338,10 @@ export class GusDatabase extends Database {
     // W6: search. A derived table and its full-text index (the `~` fields), built from the records.
     this.version(9)
       .stores({ searchEntries: 'id, kind, ~tName, ~tAliases, ~tContent, ~tState' })
+      .upgrade(async (db) => void (await deriveAllSearch(db as GusDatabase)));
+    // W6 refinement: types and tags are searched too (`tClass`). The entries are made again with them.
+    this.version(10)
+      .stores({ searchEntries: 'id, kind, ~tName, ~tAliases, ~tClass, ~tContent, ~tState' })
       .upgrade(async (db) => void (await deriveAllSearch(db as GusDatabase)));
   }
 

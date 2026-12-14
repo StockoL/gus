@@ -16,9 +16,11 @@ import { createPreparation } from '../../../src/app/formulations/create';
 import { archivePreparation, preparationArchivePlan, restorePreparation, setArchived } from '../../../src/data/archive';
 import { restoreBackupFile, writeBackupFile } from '../../../src/data/backup/fileBackup';
 import { updateIngredient, updatePreparation } from '../../../src/data/culinary';
+import { updateDish } from '../../../src/data/dishes';
+import { findOrAddListValue, LISTS } from '../../../src/data/lists';
 import { deleteRecord, undoDelete } from '../../../src/data/deletion';
 import { saveDraft } from '../../../src/data/drafts';
-import { GusDatabase } from '../../../src/data/schema';
+import { GusDatabase, SCHEMA_VERSION } from '../../../src/data/schema';
 import { searchNotebook, type SearchResult, type SearchView } from '../../../src/data/search';
 import { rebuildSearch } from '../../../src/data/searchIndex';
 import { freshNotebook } from '../../../src/data/testing';
@@ -134,6 +136,59 @@ describe('search (W6)', () => {
   });
 });
 
+describe('types and tags, and fuller names first (W6 refinements)', () => {
+  it('finds a preparation by its type and tags, and a dish by its tags, below names, saying which', async () => {
+    const { db, built } = await library();
+    const sauce = await findOrAddListValue(db, LISTS.preparationTypes, 'Emulsion');
+    const winter = await findOrAddListValue(db, LISTS.tags, 'Winter menu');
+    await updatePreparation(db, built.preparations['Hollandaise']!, { typeId: sauce, tagIds: [winter] });
+    const dish = (await db.dishes.toArray()).find((d) => d.name === 'Short rib, pommes purée')!;
+    await updateDish(db, dish.id, { tagIds: [winter] });
+
+    const emulsion = all(await find(db, 'emulsions'));
+    expect(emulsion.map((r) => [r.name, why(r)])).toEqual([['Hollandaise', ['type: [Emulsion]']]]);
+    const tagged = all(await find(db, 'winter'));
+    expect(tagged.map((r) => [r.kind, r.name, why(r)![0]])).toEqual([
+      ['preparation', 'Hollandaise', 'tag: [Winter] menu'],
+      ['dish', 'Short rib, pommes purée', 'tag: [Winter] menu'],
+    ]);
+    // A name holding the words still leads a tag holding them.
+    await updatePreparation(db, built.preparations['Salsa verde']!, { name: 'Winter salsa verde' });
+    expect(all(await find(db, 'winter'))[0]).toMatchObject({ name: 'Winter salsa verde' });
+    // Taking the tag off takes it out of search, in the same commit.
+    await updatePreparation(db, built.preparations['Hollandaise']!, { tagIds: [] });
+    expect(all(await find(db, 'winter menu')).map((r) => r.name)).toEqual(['Short rib, pommes purée']);
+  });
+
+  it('puts the name the words fill more of first, before the kitchen chosen', async () => {
+    const { db, built } = await library();
+    const v = await searchNotebook(db, 'puree', { archived: false, kitchenId: built.kitchenId });
+    // Half of each name (Pommes purée, Tomato purée) before a quarter of the dish's, though the dish is this kitchen's.
+    const order = names(v);
+    expect(order[0]).toBe('Pommes purée');
+    expect(order.indexOf('Pommes purée')).toBeLessThan(order.indexOf('Short rib, pommes purée'));
+    expect(order.indexOf('Tomato purée')).toBeLessThan(order.indexOf('Short rib, pommes purée'));
+  });
+
+  it('a schema 9 notebook gains types and tags in search by the schema 10 upgrade', async () => {
+    const name = `gus-staging-v9-${crypto.randomUUID()}`;
+    const old = new GusDatabase(name, { maxVersion: 9 });
+    await old.open();
+    const built = await buildNotebook(old, LIBRARY);
+    const tag = await findOrAddListValue(old, LISTS.tags, 'Brunch');
+    await updatePreparation(old, built.preparations['Hollandaise']!, { tagIds: [tag] });
+    old.close();
+    const db = new GusDatabase(name);
+    try {
+      await db.open();
+      expect(db.verno).toBe(10);
+      expect(all(await find(db, 'brunch')).map((r) => [r.name, why(r)])).toEqual([['Hollandaise', ['tag: [Brunch]']]]);
+    } finally {
+      await db.delete();
+    }
+  });
+});
+
 describe('search stays true to the notebook (W6.4)', () => {
   it('after creating, adopting, renaming, archiving, restoring, deleting and Undo', async () => {
     const { db, built } = await library();
@@ -228,7 +283,7 @@ describe('search stays true to the notebook (W6.4)', () => {
     const db = new GusDatabase(name);
     try {
       await db.open();
-      expect(db.verno).toBe(9);
+      expect(db.verno).toBe(SCHEMA_VERSION);
       expect(names(await find(db, 'chinois'))).toEqual(['Brown chicken jus · ']);
     } finally {
       await db.delete();

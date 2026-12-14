@@ -23,9 +23,9 @@ describe('words (W6)', () => {
 
 describe('the full-text query (W6)', () => {
   it('needs every word, in its written or singular form, the last also as a prefix', () => {
-    expect(ftsQuery(q('Shallots'), 'all', 'live')).toBe('{tName tAliases tContent} : (("shallots"* OR "shallot")) NOT tState : "archived"');
-    expect(ftsQuery(q('chicken st'), 'names', 'any')).toBe('{tName tAliases} : ("chicken" AND "st"*)');
-    expect(ftsQuery(q('"; drop --'), 'all', 'archived')).toBe('{tName tAliases tContent} : ("drop"*) AND tState : "archived"');
+    expect(ftsQuery(q('Shallots'), 'all', 'live')).toBe('{tName tAliases tClass tContent} : (("shallots"* OR "shallot")) NOT tState : "archived"');
+    expect(ftsQuery(q('chicken st'), 'names', 'any')).toBe('{tName tAliases tClass} : ("chicken" AND "st"*)');
+    expect(ftsQuery(q('"; drop --'), 'all', 'archived')).toBe('{tName tAliases tClass tContent} : ("drop"*) AND tState : "archived"');
     expect(readQuery(' — ')).toBeNull();
   });
 });
@@ -59,6 +59,39 @@ describe('ranking and reasons (W6)', () => {
     const spread = matchEntry(q('stock skim'), { ...recipe, fields: [{ field: 'line', text: '1l chicken stock' }, { field: 'method', text: 'Skim often' }] })!;
     expect(spread.reasons.map((r) => r.kind)).toEqual(['line', 'method']);
     expect(spread.score).toBeLessThan(m.score);
+  });
+
+  it('a type or tag ranks below names and aliases, above what a record says', () => {
+    const words = new Map([
+      ['t1', 'Mother sauce'],
+      ['g1', 'Winter'],
+    ]);
+    const veloute: SearchEntry = { ...preparationEntry({ id: 'p9', name: 'Velouté', aliases: [], typeId: 't1', tagIds: ['g1'], archivedAt: null }, words), fields: [{ field: 'line', text: 'a winter squash' }] };
+    expect(veloute.classes).toEqual([
+      { field: 'type', text: 'Mother sauce' },
+      { field: 'tag', text: 'Winter' },
+    ]);
+    expect(veloute.tClass).toBe('mother sauce winter');
+    const byTag = matchEntry(q('winter'), veloute)!;
+    expect([byTag.score, byTag.reasons.map((r) => r.kind)]).toEqual([55, ['tag']]);
+    expect(matchEntry(q('mother sauces'), veloute)!.reasons[0]).toMatchObject({ kind: 'type' });
+    // Below a name or alias holding the words; above the best contents match (50).
+    expect(byTag.score).toBeLessThan(matchEntry(q('chicken stock'), prep('x', 'White chicken stock', ['Stock']))!.score);
+    expect(byTag.score).toBeGreaterThan(50);
+    // A value no longer in the list is left out.
+    expect(preparationEntry({ id: 'p8', name: 'Jus', aliases: [], typeId: 'gone', tagIds: ['gone'], archivedAt: null }, words).classes).toEqual([]);
+  });
+
+  it('between names the words match equally, the one they fill more of comes first, before the kitchen', () => {
+    const dish = { ...prep('d', 'Short rib, pommes purée'), kitchenId: 'k1' };
+    const pommes = prep('p', 'Pommes purée');
+    const m = [dish, pommes].map((e) => matchEntry(q('puree'), e)!);
+    expect(m.map((x) => x.score)).toEqual([70, 70]);
+    expect(rank(m, 'k1').map((x) => x.entry.name)).toEqual(['Pommes purée', 'Short rib, pommes purée']);
+    // A stronger textual match still leads, however little of the name it fills.
+    const start = matchEntry(q('short'), dish)!;
+    const exactly = matchEntry(q('short'), prep('s', 'Short'))!;
+    expect(rank([start, exactly], 'k1').map((x) => x.entry.name)).toEqual(['Short', 'Short rib, pommes purée']);
   });
 
   it('the current kitchen only breaks ties; then names, then ids', () => {

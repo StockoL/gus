@@ -5,11 +5,15 @@
  * same commit as the change; the storage core keeps a full-text index of the
  * entries' `t…` fields.
  *
- * An entry holds only what the record itself says: its name, its aliases, and
- * its contents (ingredient lines as written, method, guidance, notes). Names of
+ * An entry holds only what the record itself says: its name, its aliases, how
+ * it is classified (a preparation's type and tags, a dish's tags) and its
+ * contents (ingredient lines as written, method, guidance, notes). Names of
  * other records are never copied in, so renaming one can't leave a stale
  * entry behind; how records are related comes from the relationships
- * themselves (the derived "used in" indexes), never from search.
+ * themselves (the derived "used in" indexes), never from search. The
+ * classification's words are list values' (DECISION 16), which are only ever
+ * added, never renamed or removed (data/lists.ts): renaming one, if it is ever
+ * allowed, must derive again the entries of the records that use it.
  *
  * Words are compared as names are (domain/ingredients/names.ts): case and
  * accents folded, punctuation dropped, and each word also kept in its singular
@@ -30,6 +34,14 @@ export interface SearchField {
   text: string;
 }
 
+/** How a record is classified: a type or a tag from the chef's lists. */
+export type ClassKind = 'type' | 'tag';
+
+export interface SearchClass {
+  field: ClassKind;
+  text: string;
+}
+
 export interface SearchEntry {
   /** `kind:recordId`. */
   id: string;
@@ -39,6 +51,8 @@ export interface SearchEntry {
   parentId: string | null;
   name: string;
   aliases: string[];
+  /** Its type and tags, by name. Schema 10. */
+  classes: SearchClass[];
   fields: SearchField[];
   /** Archived itself, or (formulations, products) its preparation or ingredient is. */
   archived: boolean;
@@ -48,6 +62,7 @@ export interface SearchEntry {
   /** The indexed words (the storage core's `~` fields). A search's results come back without them. */
   tName: string;
   tAliases: string;
+  tClass: string;
   tContent: string;
   /** `live` or `archived`: lets the index leave archived records out before counting. */
   tState: string;
@@ -74,8 +89,9 @@ export function indexText(texts: readonly string[]): string {
 
 export const entryId = (kind: SearchKind, recordId: string) => `${kind}:${recordId}`;
 
-function entry(kind: SearchKind, recordId: string, parts: { name: string; aliases?: string[]; fields?: SearchField[]; archived: boolean; restriction?: Restriction | null; kitchenId?: string | null; parentId?: string | null }): SearchEntry {
+function entry(kind: SearchKind, recordId: string, parts: { name: string; aliases?: string[]; classes?: SearchClass[]; fields?: SearchField[]; archived: boolean; restriction?: Restriction | null; kitchenId?: string | null; parentId?: string | null }): SearchEntry {
   const aliases = (parts.aliases ?? []).filter((a) => a.trim());
+  const classes = (parts.classes ?? []).filter((c) => c.text.trim());
   const fields = (parts.fields ?? []).filter((f) => f.text.trim());
   return {
     id: entryId(kind, recordId),
@@ -84,12 +100,14 @@ function entry(kind: SearchKind, recordId: string, parts: { name: string; aliase
     parentId: parts.parentId ?? null,
     name: parts.name,
     aliases,
+    classes,
     fields,
     archived: parts.archived,
     restriction: parts.restriction ?? null,
     kitchenId: parts.kitchenId ?? null,
     tName: indexText([parts.name]),
     tAliases: indexText(aliases),
+    tClass: indexText(classes.map((c) => c.text)),
     tContent: indexText(fields.map((f) => f.text)),
     tState: parts.archived ? 'archived' : 'live',
   };
@@ -106,8 +124,16 @@ export function lineText(line: IngredientLine): string {
   return [line.target.kind === 'unresolved' ? line.target.text : '', line.qualifier ?? '', line.state].filter((t) => t.trim()).join(', ');
 }
 
-export function preparationEntry(p: Preparation): SearchEntry {
-  return entry('preparation', p.id, { name: p.name, aliases: p.aliases, archived: Boolean(p.archivedAt) });
+/** List values' wording by id (types and tags): a value no longer there is left out. */
+export type ListWords = ReadonlyMap<string, string>;
+
+const classesOf = (words: ListWords, typeId: string | null, tagIds: readonly string[]): SearchClass[] => [
+  ...(typeId && words.has(typeId) ? [{ field: 'type' as const, text: words.get(typeId)! }] : []),
+  ...tagIds.filter((id) => words.has(id)).map((id) => ({ field: 'tag' as const, text: words.get(id)! })),
+];
+
+export function preparationEntry(p: Preparation, words: ListWords = new Map()): SearchEntry {
+  return entry('preparation', p.id, { name: p.name, aliases: p.aliases, classes: classesOf(words, p.typeId, p.tagIds ?? []), archived: Boolean(p.archivedAt) });
 }
 
 /** A formulation's adopted revision is what it says; one with none adopted has only its name and note. */
@@ -139,9 +165,10 @@ export function supplierEntry(s: Supplier): SearchEntry {
   return entry('supplier', s.id, { name: s.name, fields: [{ field: 'contact', text: s.contact }], archived: Boolean(s.archivedAt), kitchenId: s.kitchenId });
 }
 
-export function dishEntry(d: Dish): SearchEntry {
+export function dishEntry(d: Dish, words: ListWords = new Map()): SearchEntry {
   return entry('dish', d.id, {
     name: d.name,
+    classes: classesOf(words, null, d.tagIds ?? []),
     fields: [
       { field: 'description', text: d.description },
       { field: 'plating', text: d.platingSpec },
