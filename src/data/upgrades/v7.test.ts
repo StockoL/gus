@@ -22,7 +22,7 @@ import { BACKUP_FORMAT, BACKUP_FORMAT_VERSION, DATA_FILE, MANIFEST_FILE, mediaPa
 import { loadCulinaryData } from '../culinary';
 import { addMedia, collectUnreferencedBlobs, sha256Hex } from '../mediaStore';
 import { ensureNotebook, stampNew } from '../records';
-import { GusDatabase, RECORD_TABLES, RETIRED_TABLES_V7, type DeviceMeta, type NotebookMeta } from '../schema';
+import { GusDatabase, RECORD_TABLES, RETIRED_TABLES_V7, SCHEMA_VERSION, type DeviceMeta, type NotebookMeta } from '../schema';
 import { engine } from '../store/engine';
 import { emptyDatabase, expectIntegrity, failNextCommit, syntheticImage } from '../testing';
 import { resolveInForce } from '../../domain/formulations/inForce';
@@ -220,7 +220,7 @@ describe('an ordinary native v6 notebook', () => {
     await v6Notebook(name, false);
     const before = await rowsOf(name, 6);
     const { db, dropped } = await openWatchingDrops(name);
-    expect(db.verno).toBe(7);
+    expect(db.verno).toBe(SCHEMA_VERSION);
     // Removed in the upgrade's own commit (the storage core's kill tests show it's all or nothing).
     expect(dropped.sort()).toEqual([...RETIRED_TABLES_V7].sort());
     expect((await db.meta.get(UPGRADE_REPORT))?.value).toMatchObject({ choicesKept: 0, sourcesMade: 0, newlyResolved: [], noKitchenChanges: [] });
@@ -370,7 +370,7 @@ describe('a v6 notebook with Mep-derived records', () => {
     expect(await rowsOf(name, 6)).toEqual(before);
 
     const db = await openCurrent(name);
-    expect(db.verno).toBe(7);
+    expect(db.verno).toBe(SCHEMA_VERSION);
     expect(await v7Results(db)).toEqual(new Map([...v6Results(before), [`${K1}/p-several`, 'f-several-own']]));
     await expectIntegrity(db);
   });
@@ -470,7 +470,7 @@ describe('the working notebook', () => {
 
     const db = new GusDatabase('gus');
     await db.open();
-    expect(db.verno).toBe(7);
+    expect(db.verno).toBe(SCHEMA_VERSION);
     db.close();
     const made = (await engine().recoveryCopies()).copies.filter((c) => !copiesBefore.has(c.file));
     expect(made).toEqual([expect.objectContaining({ reason: 'pre-upgrade', storageVersion: 6 })]);

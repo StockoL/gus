@@ -16,6 +16,8 @@
  *   recorded as none, and not recorded;
  * - dishes with preparation and ingredient lines, a plating photo, a product
  *   with a label photo, and a menu.
+ * - W5: a supplier for the product; an archived ingredient used nowhere, an
+ *   archived dish on an archived menu (archived records keep their links).
  */
 
 import type { NotebookSpec, PreparationSpec } from './build';
@@ -225,6 +227,8 @@ export const LIBRARY_INGREDIENTS: NotebookSpec['ingredients'] = [
   { name: 'Buttermilk', allergens: ['milk'] },
   { name: 'Butter', allergens: ['milk'] },
   { name: 'Leeks', allergens: [] },
+  // Archived and used nowhere (W5.7): out of lists and pickers, restorable, deletable.
+  { name: 'Sorrel', allergens: [], archived: true },
   { name: 'Chicken wings', allergens: [] },
   { name: 'Shallots', allergens: [] },
   { name: 'White wine', allergens: ['sulphites'] },
@@ -263,7 +267,8 @@ export const LIBRARY: NotebookSpec = {
   kitchen: KITCHEN,
   ingredients: LIBRARY_INGREDIENTS,
   preparations: LIBRARY_PREPARATIONS,
-  products: [{ ingredient: 'Butter', brand: 'Example Dairy' }],
+  suppliers: [{ name: 'Example Wholesale', contact: 'Orders by 2 pm' }],
+  products: [{ ingredient: 'Butter', brand: 'Example Dairy', supplier: 'Example Wholesale' }],
   dishes: [
     {
       name: 'Grilled leeks, romesco',
@@ -273,6 +278,11 @@ export const LIBRARY: NotebookSpec = {
     },
     { name: 'Short rib, pommes purée', restriction: 'workplace', lines: [{ preparation: 'Braised short rib' }, { preparation: 'Pommes purée' }, { preparation: 'Salsa verde' }] },
     { name: 'Fennel and orange crudo', restriction: 'personal', lines: [{ preparation: 'Shaved fennel salad' }, { ingredient: 'Olive oil' }] },
+    // Archived, still on the archived spring menu (W5.7: archived dishes stay on menus, marked).
+    { name: 'Leek and salsa verde toast', restriction: 'workplace', archived: true, lines: [{ preparation: 'Soda bread' }, { ingredient: 'Leeks' }, { preparation: 'Salsa verde' }] },
   ],
-  menus: [{ name: 'À la carte', days: [3, 4, 5, 6, 7], dishes: [{ name: 'Grilled leeks, romesco', price: 1450 }, { name: 'Short rib, pommes purée', price: 2600 }] }],
+  menus: [{ name: 'À la carte', days: [3, 4, 5, 6, 7], dishes: [{ name: 'Grilled leeks, romesco', price: 1450 }, { name: 'Short rib, pommes purée', price: 2600 }] },
+    // An archived menu keeps its dishes.
+    { name: 'Spring lunch', days: [2, 3, 4], archived: true, dishes: [{ name: 'Leek and salsa verde toast', price: 900 }, { name: 'Grilled leeks, romesco', price: 1400 }] },
+  ],
 };

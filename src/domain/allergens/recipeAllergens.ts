@@ -22,11 +22,16 @@ export interface RecipeAllergens extends AllergenSummary {
   ingredientsToRecord: { ingredientId: Id; name: string }[];
 }
 
-/** The product for a line (Mep's productForLine): the line's own, else the kitchen's only one. */
+/**
+ * The product for a line (Mep's productForLine): the line's own (archived or
+ * not: an existing reference keeps resolving, W5.7), else the kitchen's only
+ * product of the ingredient that isn't archived (an archived product is never
+ * picked for a line that doesn't name it).
+ */
 export function productForLine(productId: Id | null, ingredientId: Id, products: readonly Product[], kitchenId: Id | null): Product | null {
   const chosen = productId ? products.find((p) => p.id === productId) : undefined;
   if (chosen) return chosen;
-  const here = products.filter((p) => p.ingredientId === ingredientId && p.kitchenId === kitchenId);
+  const here = products.filter((p) => p.ingredientId === ingredientId && p.kitchenId === kitchenId && !p.archivedAt);
   return here.length === 1 ? here[0]! : null;
 }
 

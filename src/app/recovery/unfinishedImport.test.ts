@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { notebook, startNotebook } from '../notebook';
 import { collectUnreferencedBlobs } from '../../data/mediaStore';
 import { ensureNotebook, stampNew } from '../../data/records';
-import { GusDatabase, type Run } from '../../data/schema';
+import { GusDatabase, SCHEMA_VERSION, type Run } from '../../data/schema';
 import { engine } from '../../data/store/engine';
 import { classifyImportRuns, UnfinishedImportError } from './unfinishedImport';
 
@@ -42,7 +42,7 @@ async function switchInV6(runs: Run[], which: string): Promise<string> {
 }
 
 async function inPlace(): Promise<{ version: number; kitchen: string; runs: Run[] }> {
-  const db = new GusDatabase('gus', { maxVersion: 7 });
+  const db = new GusDatabase('gus');
   await db.open();
   try {
     return { version: db.verno, kitchen: (await db.kitchens.get('k'))!.name, runs: await db.runs.toArray() };
@@ -71,7 +71,7 @@ describe('opening the notebook', () => {
     await startNotebook();
     const runs = await notebook.runs.toArray();
     expect(runs.map((r) => [r.id, r.state])).toEqual([['r1', 'failed']]);
-    expect(notebook.verno).toBe(7);
+    expect(notebook.verno).toBe(SCHEMA_VERSION);
     expect(await engine().list()).not.toContain(leftover);
     // The run no longer holds media back from cleanup.
     await expect(collectUnreferencedBlobs(notebook)).resolves.toBeDefined();

@@ -276,6 +276,8 @@ export interface Ingredient {
   density: number | null;
   unitWeights: Partial<Record<string, number>>;
   yieldLossPercent: number | null;
+  /** Archived (W5.7): hidden from lists and pickers for new references, still resolvable where referenced. Null: in use. Schema v8. */
+  archivedAt: string | null;
 }
 
 export interface Product {
@@ -293,6 +295,8 @@ export interface Product {
   /** Pence, including VAT where Mep recorded it so. */
   price: number | null;
   priceDate: string | null;
+  /** Archived (W5.7): hidden from lists and pickers for new references, still resolvable where referenced. Null: in use. Schema v8. */
+  archivedAt: string | null;
 }
 
 export interface Supplier {
@@ -303,6 +307,8 @@ export interface Supplier {
   cutOff: string | null;
   minimumOrder: number | null;
   deliveryDays: number[];
+  /** Archived (W5.7): hidden from lists and pickers for new references, still resolvable where referenced. Null: in use. Schema v8. */
+  archivedAt: string | null;
 }
 
 export interface Dish {
@@ -314,9 +320,16 @@ export interface Dish {
   platingPhotoId: Id | null;
   platingSpec: string;
   tagIds: Id[];
+  /** The chef's recorded assertion when the dish was made less restricted (§7.4); absent or null otherwise. */
+  restrictionAssertion?: LooseningAssertion | null;
+  /** Archived (W5.7): hidden from lists and pickers for new references, still resolvable where referenced. Null: in use. Schema v8. */
+  archivedAt: string | null;
 }
 
-/** Exactly one ingredient or preparation (live or pinned); Mep's five rules carry over. */
+/**
+ * Exactly one ingredient or preparation (live or pinned); Mep's five rules carry over.
+ * Part of its dish's aggregate: written from W5 with `aggregateId` = the dish (F9 C1).
+ */
 export interface DishLine {
   id: Id;
   dishId: Id;
@@ -349,9 +362,13 @@ export interface Menu {
   days: number[];
   /** Empty is every service. */
   serviceIds: Id[];
+  /** The chef's recorded assertion when the menu was made less restricted (§7.4); absent or null otherwise. */
+  restrictionAssertion?: LooseningAssertion | null;
+  /** Archived (W5.7): hidden from lists and pickers for new references, still resolvable where referenced. Null: in use. Schema v8. */
+  archivedAt: string | null;
 }
 
-/** A dish's place on a menu; its restriction is the menu's. */
+/** A dish's place on a menu; its restriction is the menu's. Part of the menu's aggregate (`aggregateId` = the menu; F9 C1). */
 export interface MenuDish {
   id: Id;
   menuId: Id;

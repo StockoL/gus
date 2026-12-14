@@ -50,10 +50,9 @@ describe('the hierarchy', () => {
     expect(inKitchen(d)).toMatchObject({ status: 'resolved', formulationId: 'trial', via: 'choice' });
   });
 
-  it('1. invalid choices are ignored: archived, unadopted, another kitchen’s, another preparation’s, or missing', () => {
+  it('1. invalid choices are ignored: unadopted, another kitchen’s, another preparation’s, or missing', () => {
     const two = [f('a', { kitchenId: KITCHEN }), f('b', { kitchenId: KITCHEN })];
     const unresolved = { status: 'unresolved', reason: 'several' };
-    expect(inKitchen(data([...two, f('old', { kitchenId: KITCHEN, archivedAt: '2026-11-30' })], [choose('old')]))).toMatchObject(unresolved);
     expect(inKitchen(data([...two, f('unadopted', { kitchenId: KITCHEN, adoptedRevisionId: null })], [choose('unadopted')]))).toMatchObject(unresolved);
     expect(inKitchen(data(two, [choose('a', OTHER)]))).toMatchObject(unresolved);
     expect(inKitchen(data([...two, f('other-prep', { preparationId: 'prep-2' })], [choose('other-prep', KITCHEN, 'prep')]))).toMatchObject(unresolved);
@@ -101,6 +100,16 @@ describe('the hierarchy', () => {
     expect(inKitchen(data([f('bistro', { kitchenId: OTHER, restriction: 'workplace' })]))).toMatchObject({ status: 'unresolved', reason: 'none-eligible' });
     expect(inKitchen(data([f('mystery', { restriction: 'unknown' })]))).toMatchObject({ status: 'unresolved', reason: 'none-eligible' });
     expect(inKitchen(data([]))).toEqual({ status: 'none' });
+  });
+
+  it('1. a choice keeps an archived formulation in force (W5.7: archiving never silently selects another)', () => {
+    const d = data([f('old', { kitchenId: KITCHEN, archivedAt: '2026-11-30' }), f('new', { kitchenId: KITCHEN })], [choose('old')]);
+    expect(inKitchen(d)).toMatchObject({ status: 'resolved', formulationId: 'old', via: 'choice' });
+    // Kept only where chosen: elsewhere the rules apply without it.
+    expect(resolveInForce('prep', [OTHER], d)).toMatchObject({ status: 'unresolved', candidates: ['new'] });
+    // An archived formulation never resolves automatically, and an unadopted one can't stay chosen.
+    expect(inKitchen(data([f('old', { kitchenId: KITCHEN, archivedAt: '2026-11-30' })]))).toEqual({ status: 'none' });
+    expect(inKitchen(data([f('old', { kitchenId: KITCHEN, archivedAt: '2026-11-30', adoptedRevisionId: null })], [choose('old')]))).toEqual({ status: 'none' });
   });
 
   it('a choice the v7 upgrade made decides as a choice does (D169)', () => {

@@ -3,11 +3,12 @@
   "purpose": "Formulation-in-force states of a notebook kept in Gus: nothing recorded, a draft, a choice needed, experimental, chosen, personal practice",
   "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
   "synthetic": true,
-  "schemaVersion": 7,
+  "schemaVersion": 8,
   "counts": {
     "kitchens": 1,
     "ingredients": 4,
     "products": 0,
+    "suppliers": 0,
     "preparations": 6,
     "formulations": 8,
     "formulationRevisions": 7,

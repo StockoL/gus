@@ -29,6 +29,7 @@ const ing = (id: string, name: string, allergens: Ingredient['allergens'], kind:
   density: null,
   unitWeights: {},
   yieldLossPercent: null,
+  archivedAt: null,
   ...extra,
 });
 
@@ -53,11 +54,11 @@ export const ingredients: Ingredient[] = [
 ];
 
 export const products: Product[] = [
-  { id: 'prod-mayo', ingredientId: 'ing-mayo', kitchenId: KITCHEN, supplierId: null, brand: 'Example Foods', pack: { amount: 1, unit: 'l' }, contains: ['eggs', 'mustard'], mayContain: [], labelPhotoId: null, checkedOn: '2026-11-20', price: 600, priceDate: '2026-11-20' },
-  { id: 'prod-almond', ingredientId: 'ing-almond', kitchenId: KITCHEN, supplierId: null, brand: '', pack: { amount: 1, unit: 'kg' }, contains: [], mayContain: [], labelPhotoId: null, checkedOn: null, price: 1200, priceDate: null },
-  { id: 'prod-vinegar', ingredientId: 'ing-vinegar', kitchenId: KITCHEN, supplierId: null, brand: '', pack: { amount: 500, unit: 'ml' }, contains: [], mayContain: [], labelPhotoId: null, checkedOn: null, price: 400, priceDate: null },
-  { id: 'prod-bones', ingredientId: 'ing-bones', kitchenId: KITCHEN, supplierId: null, brand: '', pack: { amount: 10, unit: 'kg' }, contains: [], mayContain: [], labelPhotoId: null, checkedOn: null, price: 1500, priceDate: null },
-  { id: 'prod-cream', ingredientId: 'ing-cream', kitchenId: KITCHEN, supplierId: null, brand: '', pack: { amount: 1, unit: 'l' }, contains: ['milk'], mayContain: [], labelPhotoId: null, checkedOn: null, price: 450, priceDate: null },
+  { id: 'prod-mayo', ingredientId: 'ing-mayo', kitchenId: KITCHEN, supplierId: null, brand: 'Example Foods', pack: { amount: 1, unit: 'l' }, contains: ['eggs', 'mustard'], mayContain: [], labelPhotoId: null, checkedOn: '2026-11-20', price: 600, priceDate: '2026-11-20', archivedAt: null },
+  { id: 'prod-almond', ingredientId: 'ing-almond', kitchenId: KITCHEN, supplierId: null, brand: '', pack: { amount: 1, unit: 'kg' }, contains: [], mayContain: [], labelPhotoId: null, checkedOn: null, price: 1200, priceDate: null, archivedAt: null },
+  { id: 'prod-vinegar', ingredientId: 'ing-vinegar', kitchenId: KITCHEN, supplierId: null, brand: '', pack: { amount: 500, unit: 'ml' }, contains: [], mayContain: [], labelPhotoId: null, checkedOn: null, price: 400, priceDate: null, archivedAt: null },
+  { id: 'prod-bones', ingredientId: 'ing-bones', kitchenId: KITCHEN, supplierId: null, brand: '', pack: { amount: 10, unit: 'kg' }, contains: [], mayContain: [], labelPhotoId: null, checkedOn: null, price: 1500, priceDate: null, archivedAt: null },
+  { id: 'prod-cream', ingredientId: 'ing-cream', kitchenId: KITCHEN, supplierId: null, brand: '', pack: { amount: 1, unit: 'l' }, contains: ['milk'], mayContain: [], labelPhotoId: null, checkedOn: null, price: 450, priceDate: null, archivedAt: null },
 ];
 
 export const preparations: Preparation[] = [
@@ -197,7 +198,7 @@ export const revisions: FormulationRevision[] = [
   revision('f-demi-r1', 'f-demi', [line('l-de-brown', '500ml', prep('prep-brown'))], '1l'),
 ];
 
-export const dish: Dish = { id: 'dish-leeks', name: 'Grilled leeks, romesco', description: '', kitchenId: KITCHEN, restriction: 'workplace', platingPhotoId: null, platingSpec: '', tagIds: [] };
+export const dish: Dish = { id: 'dish-leeks', name: 'Grilled leeks, romesco', description: '', kitchenId: KITCHEN, restriction: 'workplace', platingPhotoId: null, platingSpec: '', tagIds: [], archivedAt: null };
 
 const q = (text: string) => readLine(`x ${text}`).quantity;
 export const dishLines: DishLine[] = [

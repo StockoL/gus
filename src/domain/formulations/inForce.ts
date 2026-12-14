@@ -4,8 +4,10 @@
  *
  * For each context in order (today: the current kitchen):
  *   1. a valid explicit operational choice for that context: the formulation
- *      is this preparation's, not archived and has an adopted revision. A
- *      deliberately chosen experimental formulation counts;
+ *      is this preparation's and has an adopted revision. A deliberately chosen
+ *      experimental formulation counts, and so does one the chef chose to keep
+ *      in force while archiving it (W5.7: archiving never silently selects
+ *      another). A new choice can't name an archived one (`isOperational`);
  *   2. otherwise the sole *eligible* formulation associated with that kitchen;
  *   3. several eligible kitchen formulations: unresolved, the chef chooses;
  *   4. no eligible kitchen formulation: the sole eligible formulation of the
@@ -51,10 +53,17 @@ export function isAutoEligible(f: Formulation): boolean {
   return isOperational(f) && f.development === 'established';
 }
 
+/** Can an explicit choice keep this formulation in force? Adopted, archived or not (W5.7). */
+export function canStayChosen(f: Formulation): boolean {
+  return f.adoptedRevisionId !== null;
+}
+
 /** Which formulation of `preparationId` is in force, for the contexts given (most specific first). */
 export function resolveInForce(preparationId: Id, contexts: readonly (Id | null)[], data: InForceData): InForce {
-  const own = data.formulations.filter((f) => f.preparationId === preparationId && !f.archivedAt);
-  if (own.length === 0) return { status: 'none' };
+  const all = data.formulations.filter((f) => f.preparationId === preparationId);
+  const own = all.filter((f) => !f.archivedAt);
+  const kept = all.filter((f) => f.archivedAt && canStayChosen(f));
+  if (own.length === 0 && kept.length === 0) return { status: 'none' };
   const operational = own.filter(isOperational);
   const eligible = operational.filter(isAutoEligible);
   const ordered = contexts.length ? contexts : [null];
@@ -62,12 +71,14 @@ export function resolveInForce(preparationId: Id, contexts: readonly (Id | null)
   for (const contextId of ordered) {
     if (contextId !== null) {
       const choice = data.choices.find((c) => c.contextKind === 'kitchen' && c.contextId === contextId && c.preparationId === preparationId);
-      if (choice && operational.some((f) => f.id === choice.formulationId)) return { status: 'resolved', formulationId: choice.formulationId, via: 'choice', contextId };
+      if (choice && (operational.some((f) => f.id === choice.formulationId) || kept.some((f) => f.id === choice.formulationId))) return { status: 'resolved', formulationId: choice.formulationId, via: 'choice', contextId };
     }
     const here = contextId === null ? [] : eligible.filter((f) => f.kitchenId === contextId);
     const candidates = here.length > 0 ? here : eligible.filter((f) => f.personalPractice === true);
     if (candidates.length === 1) return { status: 'resolved', formulationId: candidates[0]!.id, via: 'single-candidate', contextId };
     if (candidates.length > 1 && contextId === ordered[0]) reason = 'several';
   }
+  // Every formulation archived and none kept in force by a choice: as if there were none.
+  if (own.length === 0) return { status: 'none' };
   return { status: 'unresolved', reason, candidates: operational.map((f) => f.id), contextId: ordered[0] ?? null };
 }

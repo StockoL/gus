@@ -60,7 +60,8 @@ export async function editorView(db: GusDatabase, formulationId: string): Promis
   const kitchenName = new Map(live(kitchens).map((k) => [k.id, k.name]));
   const base = draft?.baseRevisionId ? ((await db.formulationRevisions.get(draft.baseRevisionId)) ?? null) : null;
   const formulationsByPreparation: EditorView['formulationsByPreparation'] = {};
-  for (const f of live(formulations)) {
+  // Pickers for new references leave archived records out (W5.7); names still resolve every one.
+  for (const f of live(formulations).filter((f) => !f.archivedAt)) {
     (formulationsByPreparation[f.preparationId] ??= []).push({ id: f.id, label: formulationLabel(f, f.kitchenId ? (kitchenName.get(f.kitchenId) ?? null) : null) });
   }
   const names: Record<string, string> = {};
@@ -73,8 +74,8 @@ export async function editorView(db: GusDatabase, formulationId: string): Promis
     draft,
     base,
     head,
-    ingredients: live(ingredients).map((i) => ({ id: i.id, name: i.name, aliases: i.aliases })).sort(byName),
-    preparations: live(preparations).map((p) => ({ id: p.id, name: p.name, aliases: p.aliases })).sort(byName),
+    ingredients: live(ingredients).filter((i) => !i.archivedAt).map((i) => ({ id: i.id, name: i.name, aliases: i.aliases })).sort(byName),
+    preparations: live(preparations).filter((p) => !p.archivedAt).map((p) => ({ id: p.id, name: p.name, aliases: p.aliases })).sort(byName),
     formulationsByPreparation,
     kitchens: live(kitchens).filter((k) => !k.archived).sort(byName),
     names,

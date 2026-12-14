@@ -44,10 +44,23 @@ export function fixChoiceV7(row: Row): Row {
   return row;
 }
 
+/**
+ * v8 (W5.7): ingredients, products, suppliers, dishes and menus can be archived.
+ * Everything before v8 was in use: `archivedAt` null. A row that has it keeps it.
+ */
+export function fixArchivedV8(row: Row): Row {
+  if (!('archivedAt' in row)) row.archivedAt = null;
+  return row;
+}
+
+/** The tables v8's fix applies to. */
+export const ARCHIVABLE_V8 = ['ingredients', 'products', 'suppliers', 'dishes', 'menus'] as const;
+
 const FIXES: { version: number; table: string; fix: (row: Row) => Row }[] = [
   { version: 3, table: 'formulations', fix: fixFormulationV3 },
   { version: 7, table: 'formulations', fix: fixFormulationV7 },
   { version: 7, table: 'formulationChoices', fix: fixChoiceV7 },
+  ...ARCHIVABLE_V8.map((table) => ({ version: 8, table, fix: fixArchivedV8 })),
 ];
 
 /** Brings rows from a backup at `fromVersion` up to the current schema. Copies; the input is left alone. */

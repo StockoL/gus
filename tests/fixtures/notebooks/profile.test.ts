@@ -161,7 +161,7 @@ async function operations(db: GusDatabase, kitchenId: string, n: number) {
   // made here as build.ts makes them: two preparations and an ingredient each.
   const dishes: string[] = [];
   for (let i = 0; i < RUNS; i++) {
-    const dishId = await createRecord<Dish>(db, 'dishes', { name: `Profiled dish ${i}`, description: '', kitchenId, restriction: 'workplace', platingPhotoId: null, platingSpec: '', tagIds: [] });
+    const dishId = await createRecord<Dish>(db, 'dishes', { name: `Profiled dish ${i}`, description: '', kitchenId, restriction: 'workplace', platingPhotoId: null, platingSpec: '', tagIds: [], archivedAt: null });
     const targets: DishLine['target'][] = [
       { kind: 'preparation', preparationId: target(i).id, formulationId: null },
       { kind: 'preparation', preparationId: target(i + RUNS).id, formulationId: null },

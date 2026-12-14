@@ -9,6 +9,8 @@
 import { culinaryData, type CulinaryData } from '../domain/formulations/walk';
 import { isOperational } from '../domain/formulations/inForce';
 import { capitalise, findByName } from '../domain/ingredients/names';
+import { isAllergenCode } from '../domain/allergens/allergens';
+import { checkListValues, LISTS } from './lists';
 import { loosen, type LooseningAssertion, type Restriction } from '../domain/restriction/restriction';
 import { createRecord, tombstone, updateRecord } from './records';
 import type { Formulation, FormulationChoice, GusDatabase, Ingredient, Preparation, Product } from './schema';
@@ -224,28 +226,80 @@ export async function setFormulationRestriction(db: GusDatabase, formulationId: 
   });
 }
 
-/** Renames a preparation or changes its other names. */
-export async function updatePreparation(db: GusDatabase, preparationId: string, changes: { name?: string; aliases?: string[] }): Promise<void> {
+/** A preparation's own details (W5.1): name, other names, type and tags. Type and tags are list values. */
+export async function updatePreparation(db: GusDatabase, preparationId: string, changes: { name?: string; aliases?: string[]; typeId?: string | null; tagIds?: string[] }): Promise<void> {
   const name = changes.name?.trim();
   if (changes.name !== undefined && !name) throw new ChoiceError('A preparation needs a name.');
   await db.transaction(async (db) => {
     const preparation = await db.preparations.get(preparationId);
     if (!preparation || preparation.deletedAt) throw new ChoiceError('That preparation no longer exists.');
-    await updateRecord<Preparation>(db, 'preparations', preparationId, { ...(name ? { name } : {}), ...(changes.aliases ? { aliases: changes.aliases.map((a) => a.trim()).filter(Boolean) } : {}) });
+    if (changes.typeId) await checkListValues(db, LISTS.preparationTypes, [changes.typeId]);
+    if (changes.tagIds) await checkListValues(db, LISTS.tags, changes.tagIds);
+    const next = {
+      ...(name ? { name } : {}),
+      ...(changes.aliases ? { aliases: cleanNames(changes.aliases) } : {}),
+      ...(changes.typeId !== undefined ? { typeId: changes.typeId } : {}),
+      ...(changes.tagIds ? { tagIds: [...new Set(changes.tagIds)] } : {}),
+    };
+    if (Object.entries(next).some(([key, value]) => JSON.stringify(preparation[key as keyof Preparation]) !== JSON.stringify(value))) await updateRecord<Preparation>(db, 'preparations', preparationId, next);
   });
 }
 
+const cleanNames = (names: readonly string[]) => [...new Set(names.map((a) => a.trim()).filter(Boolean))];
+
 /**
  * Makes an ingredient record from a name, when the chef asks to ("Add as an
- * ingredient"). Never done automatically: unresolved text stays unresolved.
- * Returns the existing one when the name already matches.
+ * ingredient", or New ingredient in the Library). Never done automatically:
+ * unresolved text stays unresolved. Returns the existing one when the name
+ * already matches one in use; an archived one with that name is never brought
+ * back silently (W5.7): the chef is told to restore it.
  */
-export async function createIngredient(db: GusDatabase, name: string): Promise<string> {
+export async function addIngredient(db: GusDatabase, name: string): Promise<{ id: string; existed: boolean }> {
   const clean = capitalise(name.trim());
   if (!clean) throw new ChoiceError('An ingredient needs a name.');
   return db.transaction(async (db) => {
     const existing = findByName(live(await db.ingredients.toArray()), clean);
-    if (existing) return existing.id;
-    return createRecord<Ingredient>(db, 'ingredients', { name: clean, aliases: [], kind: 'basic', allergens: null, density: null, unitWeights: {}, yieldLossPercent: null });
+    if (existing?.archivedAt) throw new ChoiceError(`“${existing.name}” is an archived ingredient. Restore it from the Library to use it again.`);
+    if (existing) return { id: existing.id, existed: true };
+    const id = await createRecord<Ingredient>(db, 'ingredients', { name: clean, aliases: [], kind: 'basic', allergens: null, density: null, unitWeights: {}, yieldLossPercent: null, archivedAt: null });
+    return { id, existed: false };
+  });
+}
+
+/** `addIngredient`, for callers that only need the id. */
+export async function createIngredient(db: GusDatabase, name: string): Promise<string> {
+  return (await addIngredient(db, name)).id;
+}
+
+export type IngredientFields = Pick<Ingredient, 'name' | 'aliases' | 'kind' | 'allergens' | 'density' | 'unitWeights' | 'yieldLossPercent'>;
+
+/**
+ * Changes an ingredient's details (W5.3). Allergens: null is "not recorded",
+ * [] is "none of the 14" (DECISION 70), and the two are never confused.
+ * Density in g per ml, unit weights in grams, yield loss as a percentage below 100.
+ */
+export async function updateIngredient(db: GusDatabase, ingredientId: string, changes: Partial<IngredientFields>): Promise<void> {
+  const next: Partial<IngredientFields> = { ...changes };
+  if (changes.name !== undefined) {
+    next.name = capitalise(changes.name.trim());
+    if (!next.name) throw new ChoiceError('An ingredient needs a name.');
+  }
+  if (changes.aliases) next.aliases = cleanNames(changes.aliases);
+  if (changes.allergens) {
+    if (changes.allergens.some((a) => !isAllergenCode(a))) throw new ChoiceError('That isn’t one of the 14 allergens.');
+    next.allergens = [...new Set(changes.allergens)];
+  }
+  if (changes.density !== undefined && changes.density !== null && !(changes.density > 0)) throw new ChoiceError('Density must be more than 0 g per ml.');
+  if (changes.unitWeights && Object.entries(changes.unitWeights).some(([unit, grams]) => !unit.trim() || !(grams! > 0))) throw new ChoiceError('Each unit needs a name and a weight of more than 0 g.');
+  if (changes.yieldLossPercent !== undefined && changes.yieldLossPercent !== null && !(changes.yieldLossPercent >= 0 && changes.yieldLossPercent < 100)) throw new ChoiceError('What’s lost in preparation must be from 0 to under 100%.');
+  await db.transaction(async (db) => {
+    const ingredient = await db.ingredients.get(ingredientId);
+    if (!ingredient || ingredient.deletedAt) throw new ChoiceError('That ingredient no longer exists.');
+    if (next.name && next.name !== ingredient.name) {
+      const clash = findByName(live(await db.ingredients.toArray()).filter((i) => i.id !== ingredientId), next.name);
+      if (clash) throw new ChoiceError(`Another ingredient is already called “${clash.name}”${clash.archivedAt ? ' (archived)' : ''}.`);
+    }
+    const changed = Object.entries(next).some(([key, value]) => JSON.stringify(ingredient[key as keyof Ingredient]) !== JSON.stringify(value));
+    if (changed) await updateRecord<Ingredient>(db, 'ingredients', ingredientId, next);
   });
 }

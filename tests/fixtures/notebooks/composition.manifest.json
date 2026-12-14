@@ -3,20 +3,21 @@
   "purpose": "Composition sweep and resize continuity: long culinary names, substantial methods, a Library list that scrolls",
   "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
   "synthetic": true,
-  "schemaVersion": 7,
+  "schemaVersion": 8,
   "counts": {
     "kitchens": 1,
-    "ingredients": 65,
+    "ingredients": 66,
     "products": 1,
+    "suppliers": 1,
     "preparations": 40,
     "formulations": 43,
     "formulationRevisions": 42,
     "formulationDrafts": 2,
     "formulationChoices": 0,
-    "dishes": 3,
-    "dishLines": 9,
-    "menus": 1,
-    "menuDishes": 2,
+    "dishes": 4,
+    "dishLines": 12,
+    "menus": 2,
+    "menuDishes": 4,
     "mediaRecords": 2
   }
 }

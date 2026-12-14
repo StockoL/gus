@@ -18,7 +18,7 @@
 import { Database, type EntityTable } from './store/database';
 import type * as C from '../domain/culinary/types';
 import type { Restriction } from '../domain/restriction/restriction';
-import { fixFormulationV3 } from './rowFixes';
+import { ARCHIVABLE_V8, fixArchivedV8, fixFormulationV3 } from './rowFixes';
 import { upgradeToV7 } from './upgrades/v7';
 
 /**
@@ -36,12 +36,16 @@ import { upgradeToV7 } from './upgrades/v7';
  *      legacyRecords and importMap; formulations lose `legacy` (kept as sources);
  *      choices gain `madeBy`. What the retired rule kept in force is kept as
  *      choices made by the upgrade (upgrades/v7.ts).
+ *   8  W5 (W5.7): ingredients, products, suppliers, dishes and menus gain
+ *      `archivedAt` (null: in use). An earlier build would show archived records
+ *      as current, so it refuses this notebook (D136). A formulation's explicit
+ *      choice may name an archived formulation kept in force.
  *
  * The principle (D136): this version advances whenever an older build could interpret
  * newer records in a materially misleading or unsafe way, even when the stored
  * structure is still physically compatible.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /** A change by one device: its id and its counter at that change (CONTINUITY.md §4). */
 export interface Dot {
@@ -306,6 +310,12 @@ export class GusDatabase extends Database {
     this.version(7)
       .stores({ formulationChoiceSuggestions: null, legacyRecords: null, importMap: null })
       .upgrade(upgradeToV7);
+    // W5 (W5.7): archiving for more kinds. Row fixes only; the same fix as restoring an older backup.
+    this.version(8)
+      .stores({})
+      .upgrade(async (db) => {
+        for (const table of ARCHIVABLE_V8) await db.table(table).toCollection().modify((row: Record<string, unknown>) => void fixArchivedV8(row));
+      });
   }
 
   protected override isRecordTable(table: string): boolean {

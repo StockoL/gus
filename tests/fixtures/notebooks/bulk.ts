@@ -54,7 +54,7 @@ export async function bulkNotebook(db: GusDatabase, spec: NotebookSpec, options:
   const batch = options.batch ?? 250;
   const kitchenId = await createRecord<Kitchen>(db, 'kitchens', { name: spec.kitchen, archived: false });
   const ingredients = await timed('ingredients', async () => {
-    const rows = await stampNew<Ingredient>(db, spec.ingredients.map((i) => ({ id: crypto.randomUUID(), name: i.name, aliases: [], kind: 'basic' as const, allergens: i.allergens, density: null, unitWeights: i.unitWeights ?? {}, yieldLossPercent: null })));
+    const rows = await stampNew<Ingredient>(db, spec.ingredients.map((i) => ({ id: crypto.randomUUID(), name: i.name, aliases: [], kind: 'basic' as const, allergens: i.allergens, density: null, unitWeights: i.unitWeights ?? {}, yieldLossPercent: null, archivedAt: null })));
     await db.ingredients.bulkAdd(rows);
     return rows;
   });
