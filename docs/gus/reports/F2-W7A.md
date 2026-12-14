@@ -171,6 +171,8 @@ All from the synthetic composition fixture, light, captured by the sweep. `befor
 | The list alone, as a working surface | `after-list-100-1000` |
 | Editor: tabs → both sides (1,225 / 1,226), and at its widest | `before-editor-100-1200`, `after-editor-100-1225`, `after-editor-100-1226`, `after-editor-100-1600` |
 | 200 % text | `after-reading-200-0390`, `after-list-200-0390`, `after-reading-200-1200` |
+| The heading scrolled away after unfolding, against the same width before W7a | `after-reading-100-1382`, `after-reading-100-1383`, `after-reading-100-1600`, `before-reading-100-1600` |
+| Bar labels cut short at 200 %, before and after | `before-reading-200-0390`, `after-reading-200-0390` |
 
 ## Limits of this evidence
 
@@ -178,9 +180,9 @@ All from the synthetic composition fixture, light, captured by the sweep. `befor
 - **The IME journey** drives a composition through the DevTools protocol, not a real input method.
 - **200 % text is emulated** by doubling the root size, as in earlier phases. The compositions answer to it, since they work in rem. The shell's window queries, in em, follow real system text scaling but not that emulation, so at emulated 200 % a 1,480 px window shows the sidebar beside a folded Library. Nothing overflows or overlaps.
 - **Keeping the reading position applies inside compositions** (Library, editor, comparison). Single-column screens such as Settings rely on the browser's own scroll anchoring.
-- **Observed in the screenshots, not changed** (both predate W7a):
-  - Side by side, the regions stick to the top and scroll on their own, so the page's heading can scroll away above them. After widening from a single record that had been scrolled, the page keeps that scroll (the reader's place is kept), so the heading starts out of view and a band of background shows under the regions (`after-reading-100-1383`, `-1600`). Scrolling up brings the heading back.
-  - At 200 % text on a phone, the bottom bar's labels are cut short ("Libra…"); their accessible names are whole.
+- **Observed in the screenshots, not yet corrected** (corrected 14 December 2026: an earlier version of this report said both predate W7a; the first does not):
+  - **The heading scrolled away, with a band of background under the regions, after widening into side by side (W7a).** The mechanism is older: side by side, each region sticks near the top with a height of the window less 4 × `--space-l`, so whenever the main area is scrolled down a little the page heading leaves the view and the background shows below the regions. What W7a adds is how the page gets into that state: the record alone at 1,382 px is scrolled by the reader (`after-reading-100-1382`), and when it unfolds at 1,383 px the main area keeps as much of that scroll as it still has, about 60 px (`after-reading-100-1383`, and it persists to `after-reading-100-1600`, `after-list-100-1600`). The sweep before W7a, at the same widths, shows the heading in place and no band (`before-reading-100-1600`). Scrolling up brings the heading back; nothing is lost. A likely correction, not made: on unfolding, return the main area to its top, since each region then keeps its own place.
+  - **At 200 % text on a phone, the bottom bar's labels are cut short ("Libra…") (predates W7a**, `before-reading-200-0390`). The truncation is CSS (`text-overflow: ellipsis`), so the text and the accessible names are whole.
 
 ## Upstream candidates for LooseLeaf (F2-Q9)
 
