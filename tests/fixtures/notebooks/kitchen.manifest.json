@@ -1,0 +1,23 @@
+{
+  "fixture": "kitchen.zip",
+  "purpose": "Composition refinement (W7b): the library notebook with sixteen drafts not adopted, so the collection is judged with drafts in realistic numbers",
+  "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
+  "synthetic": true,
+  "schemaVersion": 10,
+  "counts": {
+    "kitchens": 1,
+    "ingredients": 47,
+    "products": 1,
+    "suppliers": 1,
+    "preparations": 27,
+    "formulations": 30,
+    "formulationRevisions": 15,
+    "formulationDrafts": 16,
+    "formulationChoices": 0,
+    "dishes": 4,
+    "dishLines": 12,
+    "menus": 2,
+    "menuDishes": 4,
+    "mediaRecords": 2
+  }
+}

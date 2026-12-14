@@ -23,12 +23,14 @@ import { freshNotebook } from '../../../src/data/testing';
 import { resolveInForce } from '../../../src/domain/formulations/inForce';
 import { buildNotebook, type NotebookSpec } from './build';
 import { COMPOSITION } from './composition';
+import { KITCHEN_NOTEBOOK } from './kitchen';
 import { LIBRARY } from './library';
 import { STATES } from './states';
 
 export const FIXTURES: Record<string, { spec: NotebookSpec; purpose: string }> = {
   library: { spec: LIBRARY, purpose: 'Library reading, editing and design journeys: varied preparations, formulations in force, nested preparations, dishes, a product and a menu' },
   composition: { spec: COMPOSITION, purpose: 'Composition sweep and resize continuity: long culinary names, substantial methods, a Library list that scrolls' },
+  kitchen: { spec: KITCHEN_NOTEBOOK, purpose: 'Composition refinement (W7b): the library notebook with sixteen drafts not adopted, so the collection is judged with drafts in realistic numbers' },
   states: { spec: STATES, purpose: 'Formulation-in-force states of a notebook kept in Gus: nothing recorded, a draft, a choice needed, experimental, chosen, personal practice' },
 };
 
@@ -112,7 +114,8 @@ describe('the committed native fixtures', () => {
 });
 
 describe('older Gus backups (schema 6) restore through the v7 upgrade (D169)', () => {
-  for (const name of Object.keys(FIXTURES)) {
+  // The fixtures that existed at schema 6 (later ones, such as kitchen, have no v6 copy).
+  for (const name of ['library', 'composition', 'states']) {
     it(`v6/${name}.zip restores at the current schema, unchanged in content, with nothing made by the upgrade`, async () => {
       const manifest = JSON.parse(readFileSync(join(dir, 'v6', `${name}.manifest.json`), 'utf8')) as Manifest;
       expect(manifest.schemaVersion).toBe(6);
