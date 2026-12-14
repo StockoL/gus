@@ -24,7 +24,9 @@ Older schemas are upgraded on restore by the same row fixes as the database upgr
 | 2 | S1 culinary tables (additive) | — |
 | 3 | `personalPractice` on formulations (D123) | Set from preserved Mep provenance: `legacy.sourceCategory === 'mine'` → `true`, else `null`. Never from `restriction`. Change metadata untouched; repeating it changes nothing |
 | 4 | S2 `formulationDrafts` (additive). `Formulation.restrictionAssertion` and `MethodStep.cues` are optional fields: absent reads as none. S2.1 adds, still at schema 4, the optional `IngredientLine.written` and `.qualifier` (D131, D132) and `FormulationDraft.contentVersion`, `.contentSession` and `.alternatives` (D133) | — |
-| 5 | S2.1 (D136): no change of structure. Marks meanings an earlier build would misread: `IngredientLine.qualifier`, `.written`, `.writtenOriginal` (D134) and draft `alternatives`. A build at schema 4 or earlier refuses a schema 5 backup (`newer-schema`); this build restores schema 1–5 backups | — |
+| 5 | S2.1 (D136): no change of structure. Marks meanings an earlier build would misread: `IngredientLine.qualifier`, `.written`, `.writtenOriginal` (D134) and draft `alternatives`. A build at schema 4 or earlier refuses a schema 5 backup (`newer-schema`); A build at schema 5 restores schema 1–5 backups | — |
+| 6 | F2 W4: `menus`, `menuDishes`, `menuSectionAssignments` (additive). An earlier build would drop menus from its own backups of such a notebook, so it refuses it | — |
+| 7 | H (D169): Mep compatibility retired. Removes `formulationChoiceSuggestions`, `legacyRecords`, `importMap` and `Formulation.legacy`; `FormulationChoice.madeBy` (`'chef'` or `'upgrade'`) | A backup from schema 6 or earlier is upgraded on restore exactly as the database is: its retired tables are read, a plan is made from its raw rows (`src/data/upgrades/v7.ts → planV7`), the row fixes run, then what the retired rule kept in force becomes choices with `madeBy: 'upgrade'` and Mep provenance becomes sources. A schema 7 backup holding a retired table is refused. This build restores schema 1–7 backups |
 
 ## 2. Layout
 
@@ -108,7 +110,7 @@ Tombstoned records are included, along with the blobs they refer to: a deletion 
 | --- | --- |
 | `settings` | `key`, `value` |
 | `mediaRecords` | `blobHash`, `type`, `size`, `restriction`, `inherentlyWorkplace`, `original` |
-| S1 culinary tables | `kitchens`, `listValues`, `preparations`, `formulations`, `formulationRevisions`, `formulationChoices`, `formulationChoiceSuggestions`, `ingredients`, `products`, `suppliers`, `dishes`, `dishLines`, `sources`, `legacyRecords`, `importMap` (shapes in `src/domain/culinary/types.ts`; order in `schema.ts → RECORD_TABLES`). Derived tables (`ingredientUses`, `preparationUses`) are never included |
+| S1 culinary tables | `kitchens`, `listValues`, `preparations`, `formulations`, `formulationRevisions`, `formulationChoices`, `ingredients`, `products`, `suppliers`, `dishes`, `dishLines`, `sources`, and from schema 6 `menus`, `menuDishes`, `menuSectionAssignments` (shapes in `src/domain/culinary/types.ts`; order in `schema.ts → RECORD_TABLES`). Derived tables (`ingredientUses`, `preparationUses`) are never included. Backups from schema 6 or earlier may also hold `formulationChoiceSuggestions`, `legacyRecords` and `importMap`, read only to upgrade them (schema 7 above) |
 | `formulationDrafts` (S2) | One per formulation, `id` = the formulation's id: `formulationId`, `baseRevisionId`, `content`, `yield`, `startedAt`. Discarded drafts travel as tombstones (their content kept, for Undo). A backup from schema 3 or earlier restores with no drafts. Round trip: `src/app/formulations/formulations.test.ts` → "drafts in backups" |
 
 Every later slice that adds a table adds it here and to the round-trip test, in the same change (GUS_ROADMAP §7, criterion 6).
