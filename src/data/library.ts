@@ -8,7 +8,7 @@
 import { formulationAllergens, dishAllergens, type RecipeAllergens } from '../domain/allergens/recipeAllergens';
 import { resolveInForce, type InForce } from '../domain/formulations/inForce';
 import { walkFormulation, type FormulationWalk } from '../domain/formulations/walk';
-import { loadCulinaryData, loadCulinaryDataFor } from './culinary';
+import { loadCulinaryDataFor } from './culinary';
 import type { Dish, DishLine, Formulation, FormulationChoice, FormulationRevision, GusDatabase, Ingredient, Kitchen, ListValue, Product, Source } from './schema';
 
 const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
@@ -153,11 +153,20 @@ export interface DishView {
 export async function dishView(db: GusDatabase, dishId: string, kitchenId: string | null): Promise<DishView | null> {
   const dish = await db.dishes.get(dishId);
   if (!dish || dish.deletedAt) return null;
-  const data = await loadCulinaryData(db);
   const lines = live(await db.dishLines.where('dishId').equals(dishId).toArray()).sort((a, b) => a.order - b.order);
+  // Only what the dish's lines reach, not the whole notebook.
+  const allergenKitchen = kitchenId ?? dish.kitchenId;
+  const data = await loadCulinaryDataFor(
+    db,
+    {
+      preparationIds: lines.flatMap((l) => (l.target.kind === 'preparation' ? [l.target.preparationId] : [])),
+      ingredientIds: lines.flatMap((l) => (l.target.kind === 'ingredient' ? [l.target.ingredientId] : [])),
+    },
+    allergenKitchen ? [allergenKitchen] : [],
+  );
   const kitchen = dish.kitchenId ? await db.kitchens.get(dish.kitchenId) : undefined;
   const name = (l: DishLine) => (l.target.kind === 'ingredient' ? data.ingredients.get(l.target.ingredientId)?.name : data.preparations.get(l.target.preparationId)?.name) ?? 'Missing';
-  return { dish, kitchenName: kitchen?.name ?? null, lines: lines.map((l) => ({ ...l, name: name(l) })), allergens: dishAllergens(dish, lines, kitchenId ?? dish.kitchenId, data) };
+  return { dish, kitchenName: kitchen?.name ?? null, lines: lines.map((l) => ({ ...l, name: name(l) })), allergens: dishAllergens(dish, lines, allergenKitchen, data) };
 }
 
 export interface IngredientView {

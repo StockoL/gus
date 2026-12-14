@@ -14,7 +14,8 @@ import { setSetting } from './records';
 import { GusDatabase } from './schema';
 import { freshDatabase, interleaveBeforeCommit, seedDifficultCases } from './testing';
 import { BISTRO, ELSEWHERE, KITCHEN } from '../domain/culinary/difficultCases';
-import { formulationAllergens } from '../domain/allergens/recipeAllergens';
+import { dishAllergens, formulationAllergens } from '../domain/allergens/recipeAllergens';
+import { dishView } from './library';
 import { formulationCost } from '../domain/costing/recipeCost';
 import { resolveInForce } from '../domain/formulations/inForce';
 import { walkFormulation } from '../domain/formulations/walk';
@@ -48,6 +49,15 @@ async function expectSameEverywhere(db: GusDatabase): Promise<number> {
         expect(walkFormulation(f.id, [kitchenId], withRevision, { revisionId: r.id }), `${where}, revision ${r.number}`).toEqual(walkFormulation(f.id, [kitchenId], full, { revisionId: r.id }));
         compared++;
       }
+      compared++;
+    }
+  }
+  // Every dish × kitchen: the dish page's allergens, read from what its lines reach.
+  for (const dish of (await db.dishes.toArray()).filter((d) => !d.deletedAt)) {
+    const lines = (await db.dishLines.where('dishId').equals(dish.id).toArray()).filter((l) => !l.deletedAt);
+    for (const kitchenId of [...kitchens, null]) {
+      const view = await dishView(db, dish.id, kitchenId);
+      expect(view?.allergens, `dish ${dish.id} in ${kitchenId ?? 'its own kitchen'}`).toEqual(dishAllergens(dish, lines, kitchenId ?? dish.kitchenId, full));
       compared++;
     }
   }

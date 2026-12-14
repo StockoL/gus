@@ -11,8 +11,8 @@ import { isOperational } from '../domain/formulations/inForce';
 import { capitalise, findByName } from '../domain/ingredients/names';
 import { loosen, type LooseningAssertion, type Restriction } from '../domain/restriction/restriction';
 import { createRecord, tombstone, updateRecord } from './records';
-import type { Formulation, FormulationChoice, FormulationRevision, GusDatabase, Ingredient, Preparation, Product } from './schema';
-import type { FormulationContent } from '../domain/culinary/types';
+import type { Formulation, FormulationChoice, GusDatabase, Ingredient, Preparation, Product } from './schema';
+import type { FormulationContent, FormulationRevision as RevisionContent } from '../domain/culinary/types';
 
 const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
 
@@ -71,11 +71,12 @@ export function contentReferences(content: FormulationContent): { ingredientIds:
  * are recorded too (`Table.watch`), so a commit that depended on this is
  * refused on exactly the same concurrent changes as before.
  */
-export async function loadCulinaryDataFor(db: GusDatabase, roots: { preparationIds?: readonly string[]; revisions?: readonly FormulationRevision[] }, kitchenIds: readonly string[]): Promise<CulinaryData> {
+export async function loadCulinaryDataFor(db: GusDatabase, roots: { preparationIds?: readonly string[]; revisions?: readonly RevisionContent[]; ingredientIds?: readonly string[] }, kitchenIds: readonly string[]): Promise<CulinaryData> {
   for (const table of CULINARY_TABLES) await db.table(table).watch();
   const preparations = new Map<string, Preparation>();
   const formulations = new Map<string, Formulation>();
-  const revisions = new Map<string, FormulationRevision>();
+  // Roots may be unsaved (a draft's preview): plain revision content, not records.
+  const revisions = new Map<string, RevisionContent>();
   const choices: FormulationChoice[] = [];
   const ingredientIds = new Set<string>();
   const productIds = new Set<string>();
@@ -91,6 +92,7 @@ export async function loadCulinaryDataFor(db: GusDatabase, roots: { preparationI
     for (const id of refs.preparationIds) if (!preparations.has(id)) pending.add(id);
     for (const id of refs.formulationIds) if (!formulations.has(id)) pinned.add(id);
   };
+  (roots.ingredientIds ?? []).forEach((id) => ingredientIds.add(id));
   for (const r of roots.revisions ?? []) {
     revisions.set(r.id, r);
     follow(r.content);

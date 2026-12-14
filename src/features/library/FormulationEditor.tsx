@@ -30,7 +30,7 @@ import { useRoute } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
 import { AdoptionError, adoptDraft, type AdoptionRefusal } from '../../app/formulations/adopt';
-import { loadCulinaryData } from '../../data/culinary';
+import { contentReferences, loadCulinaryDataFor } from '../../data/culinary';
 import { editorView, type EditorView } from '../../data/development';
 import { beginDraft, discardDraft, draftOf, draftSnapshot, keptAlternatives, rebaseDraft, removeAlternative, removedAlternatives, restoreAlternative, switchToAlternative, undoDiscard, type DraftSnapshot } from '../../data/drafts';
 import type { FormulationContent, FormulationRevision, MethodStep, RevisionYield } from '../../domain/culinary/types';
@@ -750,14 +750,22 @@ function YieldEditor({ value, onChange }: { value: RevisionYield | null; onChang
 // ─── Preview ──────────────────────────────────────────────────────────────
 
 function Preview({ view, working, kitchenId }: { view: EditorView; working: Working; kitchenId: string | null }) {
-  const data = useLiveQuery(() => loadCulinaryData(notebook), []);
+  const previewOf = (content: FormulationContent) => ({ ...(view.head ?? {}), id: 'draft-preview', formulationId: view.formulation.id, number: 0, parentRevisionId: null, changeKind: 'revision', changeNote: '', adoptedAt: '', adoptedBy: null, uncertainties: [], content, yield: working.yield }) as FormulationRevision;
+  // Read only what the draft reaches (its preparation, and what its lines name),
+  // not the whole notebook: reloaded when the set of things it names changes,
+  // not on every keystroke.
+  const reaches = JSON.stringify(contentReferences(working.content));
+  const data = useLiveQuery(
+    () => loadCulinaryDataFor(notebook, { preparationIds: [view.formulation.preparationId], revisions: [previewOf(working.content)] }, kitchenId ? [kitchenId] : []),
+    [reaches, view.formulation.id, kitchenId],
+  );
   const walk = useMemo(() => {
     if (!data) return null;
-    const preview = { ...(view.head ?? {}), id: 'draft-preview', formulationId: view.formulation.id, number: 0, parentRevisionId: null, changeKind: 'revision', changeNote: '', adoptedAt: '', adoptedBy: null, uncertainties: [], content: working.content, yield: working.yield } as FormulationRevision;
+    const preview = previewOf(working.content);
     const withPreview = culinaryData({
       preparations: [...data.preparations.values()],
       formulations: data.formulations,
-      revisions: [...data.revisions.values(), preview],
+      revisions: [...[...data.revisions.values()].filter((r) => r.id !== preview.id), preview],
       choices: data.choices,
       ingredients: [...data.ingredients.values()],
       products: data.products,
