@@ -15,7 +15,7 @@
 | ee4df56 | Reading a preparation and adopting read only what the recipe reaches |
 | c6b0af7 | The dish page and the editor's preview do the same |
 | 48d2047, 58de99c | The profile covers the dish page and the preview; the scale test can use the generator and records the core's peak per stage |
-| b7e462e, 9e0585a, and the commit adding this report | Documents |
+| b7e462e, 9e0585a, 77f752e, 5af667a and the results commit | Documents and this report |
 
 ## 2. Schema v7 (§1 of the directive; D169)
 
@@ -205,7 +205,23 @@ Sections 1 to 10 stay as approved, with the Mep-only parts marked *Historical* i
 
 ## 8. Results
 
-VERIFY
+Final build **5af667a** (recorded: `Gus-Test_0.1.5_x64-setup-5af667a.exe`, SHA-256 `e46c3d4f7919e73d82a07b0ec1d93162ed74a127c1eeefcecfce8f1128403597`). Later commits change only this report. Logs are in the evidence folder.
+
+| Check | Result |
+| --- | --- |
+| Typecheck (app, tests, config) | Clean |
+| Vitest | **958 passed, 5 skipped** (the fixture writers and the opt-in scale and profile tests), 69 files. After the consolidation: 936 passed, 4 skipped. The difference is the v7, unfinished-import, scope and fixture tests |
+| Rust (`gus-store`, test hooks) | **33 passed, 2 ignored** (the measurements). After the consolidation: 31 and 2. The new tests are the retire-table kill test and the put-back of a pre-upgrade copy |
+| Large structured notebook, 5,000 preparations | **Passed**: built, backed up, restored, deep integrity check clean, nothing lost (§4.5). Core peak 2,307 MB (§4.6) |
+| Profile | Before and after, 100 to 5,000 (§4.2) |
+| **Normal end-to-end suite, run once on 5af667a** | **148 passed, 2 failed, 117 skipped, 6 refused**, 10.5 min, one worker. Refused: the install and isolation journeys on each project, by design (retained manual-session data present). The two failures are below |
+
+**The two end-to-end failures**, kept as failures; neither was rerun into a pass:
+
+1. **Worker terminated** (`design.spec.ts`, "focus moves to the new heading…", desk-1400): exit 0xC0000409, the same signature as at W7a (D167). This is a further recurrence, so it needs the focused investigation W0 requires. No `node.exe` crash dump was written (`%LOCALAPPDATA%\CrashDumps` holds none). The per-test app logs in `test-results\` were then replaced by my investigation run of the other failure, because Playwright clears that folder on each run. That is an evidence loss of my own making: only the runner's classification in the full log survives. **Not investigated further; recorded as an open obligation.**
+2. **Assertion failure** (`shell.spec.ts`, "resumes where you left off", phone-390): after reopening `/`, the app stayed on `/` instead of returning to `/kitchen`. The same journey passed on phone-320 and desk-1400 in the same run. Investigation: the journey alone, 5 times on each project (15 runs), **passed every time** (`e2e-resume-investigation.log`). The resume logic (`App.tsx`, local storage) is unchanged by this work; start-up now settles import runs before the first render, which doesn't touch the resume key. So the failure is intermittent and its cause is not established. **Recorded as a failure, not explained.**
+
+The retained manual-session notebooks were not opened, upgraded or changed.
 
 ## 9. Remaining decisions, failures and limitations
 
@@ -216,6 +232,9 @@ VERIFY
 4. Authorisation, separately, to upgrade the retained manual-session notebooks.
 5. The Cloudflare testing project and secrets (procedure §2): keep or remove.
 6. The final technical and README review, then authorisation of the transition's remote steps.
+
+**Failures**
+- The end-to-end suite ran with 2 failures (§8): a worker termination (a further recurrence, needing investigation; its per-test logs lost to my rerun) and an intermittent resume failure not reproduced in 15 runs.
 
 **Limitations**
 - Newly resolved and no-kitchen cases after the v7 upgrade are reported, not kept (§2.3).
