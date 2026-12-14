@@ -196,9 +196,13 @@ test.describe('compact tablets (D124; emulated, not device evidence)', () => {
     const results = page.getByRole('region', { name: 'Search results' });
     await expect(results).toHaveAttribute('data-query', 'b');
     const scroller = page.locator('#main');
+    // Scrolled down to the result before it is tapped (a click would scroll it into view itself, after the position was read).
+    const brioche = results.getByRole('link', { name: /^Brioche/ }).first();
     await scroller.evaluate((el) => el.scrollTo({ top: 120, behavior: 'instant' }));
+    await brioche.scrollIntoViewIfNeeded();
     const scrolled = await scroller.evaluate((el) => el.scrollTop);
-    await results.getByRole('link', { name: /^Brioche/ }).first().click();
+    expect(scrolled).toBeGreaterThan(0);
+    await brioche.click();
     await expect(page.getByRole('heading', { level: 2, name: 'Brioche' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to library' }).click();
     await expect(search).toHaveValue('b');
