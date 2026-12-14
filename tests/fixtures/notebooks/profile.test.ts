@@ -26,7 +26,7 @@ import { deletionBlockers } from '../../../src/data/deletion';
 import { editorView } from '../../../src/data/development';
 import { addDishLine } from '../../../src/data/dishes';
 import { openDraft, saveDraft } from '../../../src/data/drafts';
-import { dishView, ingredientView, libraryIndex, preparationView } from '../../../src/data/library';
+import { dishView, ingredientView, libraryIndex, menuView, pickable, preparationView, supplierView } from '../../../src/data/library';
 import type { GusDatabase } from '../../../src/data/schema';
 import { engine, setEngine, type Engine } from '../../../src/data/store/engine';
 import { freshNotebook } from '../../../src/data/testing';
@@ -181,6 +181,14 @@ async function operations(db: GusDatabase, kitchenId: string, n: number) {
   out.restoreFormulation = await profile((i) => restoreFormulation(db, formulationOf(target(i + 2 * RUNS).id)));
   out.archiveDish = await profile((i) => setArchived(db, 'dishes', dish(i + RUNS), true));
   out.deletionCheck = await profile((i) => deletionBlockers(db, 'ingredients', used[i + RUNS]!.id));
+  // An ingredient nothing uses: every check runs to the end (the revision and draft scans included).
+  out.deletionCheckUnused = await profile(async (i) => deletionBlockers(db, 'ingredients', (await addIngredient(db, `Unused ${n}-${i}`)).id));
+  // W5 pages and pickers added with the editing UI.
+  const menus = (await db.menus.toArray()).map((m) => m.id);
+  out.readMenu = await profile((i) => menuView(db, menus[i % menus.length]!));
+  const suppliers = (await db.suppliers.toArray()).map((sp) => sp.id);
+  out.readSupplier = await profile((i) => supplierView(db, suppliers[i % suppliers.length]!));
+  out.addLinePicker = await profile(() => Promise.all([pickable(db, 'ingredients'), pickable(db, 'preparations')]));
   return out;
 }
 
