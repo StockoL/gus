@@ -13,7 +13,7 @@ The project overview is the [README](../README.md) at the root.
 | [GUS.md](GUS.md) | The product brief: what Gus is for and the design intent. Its amended notes take precedence over the text they annotate |
 | [gus/GUS_DECISIONS.md](gus/GUS_DECISIONS.md) | Every decision (B, A, P, D97–D168), open questions and assumptions to verify, with what each supersedes |
 | [gus/GUS_ROADMAP.md](gus/GUS_ROADMAP.md) | Staged releases, slices, acceptance, device verification and governance |
-| [gus/F2_PLAN.md](gus/F2_PLAN.md) | The current phase: work, acceptance criteria, estimate, and the D168 amendment (§11) |
+| [gus/F2_PLAN.md](gus/F2_PLAN.md) | The current phase: what's done, retired and outstanding (§0, read first), criteria and estimate |
 
 ### Building Gus
 
@@ -29,7 +29,7 @@ The project overview is the [README](../README.md) at the root.
 | [gus/PROFESSIONAL_REQUIREMENTS.md](gus/PROFESSIONAL_REQUIREMENTS.md) | Requirements for section and service work (a basis for design, not approved to build) |
 | [gus/feasibility/F9_AUTHORITY_TRANSFER.md](gus/feasibility/F9_AUTHORITY_TRANSFER.md) | Feasibility of checked transfer between devices, and the constraints it puts on current work |
 | [gus/CHANGELOG.md](gus/CHANGELOG.md) | One entry per slice |
-| [gus/REPOSITORY_TRANSITION.md](gus/REPOSITORY_TRANSITION.md) | The prepared procedure for `main` becoming Gus and the rename (for review; not done) |
+| [gus/REPOSITORY_TRANSITION.md](gus/REPOSITORY_TRANSITION.md) | The procedure for `main` becoming Gus and the rename, with the pre-publication checks and the disclosure finding that blocks it (agreed in principle; not done) |
 
 ### Direction approved, not built
 
@@ -77,5 +77,5 @@ Mep's last version is tagged `mep-final`. Gus doesn't import Mep (D168).
 | [gus/c2.1/](gus/c2.1/) | The technology reassessment that selected Tauri (D157) |
 | [gus/F1_PLAN.md](gus/F1_PLAN.md) | F1, the native foundations (accepted, D165) |
 | [gus/feasibility/](gus/feasibility/) | S0 investigations: continuity, literature, backup streaming |
-| [gus/reports/](gus/reports/) | Completion reports for each slice and checkpoint |
+| [gus/reports/](gus/reports/) | Completion reports for each slice and checkpoint. The latest: [H-CONSOLIDATION.md](gus/reports/H-CONSOLIDATION.md) and [H-DISPOSITION.md](gus/reports/H-DISPOSITION.md) (schema v7, unfinished imports, notebook size) |
 | [gus/s1-final/](gus/s1-final/), [gus/s1.1-review/](gus/s1.1-review/), [gus/s2.1-review/](gus/s2.1-review/), [gus/w7a-review/](gus/w7a-review/), [gus/w7a-corrections-review/](gus/w7a-corrections-review/) | Review screenshots and evidence (synthetic) |

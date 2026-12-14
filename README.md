@@ -185,7 +185,7 @@ The detail, and what's deliberately deferred, is in [`docs/gus/GUS_ROADMAP.md`](
 
 Gus began as a reconstruction of Mep, my chef's notebook and prep planner: a local-first web app with Dexie and a service worker. Mep's last version is tagged `mep-final`. Its documents stay in [`docs/`](docs/) as history, and the assessment of Mep as it stood is [`docs/gus/ARCHITECTURE_BASELINE.md`](docs/gus/ARCHITECTURE_BASELINE.md).
 
-For a while Gus could import a Mep backup, with every Mep record accounted for. I've since decided there was nothing in Mep worth carrying over, so that import has been removed (decision D168). Its final implementation is kept at the tag `gus-mep-migration-final`, and the reports from that work are in [`docs/gus/reports/`](docs/gus/reports/).
+For a while Gus could import a Mep backup, with every Mep record accounted for. I've since decided there was nothing in Mep worth carrying over, so that import has been removed (decision D168). A notebook that imported Mep is upgraded without losing anything that mattered: what was in force stays in force, and where a recipe came from is kept as its source (schema v7, D169). The import's final implementation is kept at the tag `gus-mep-migration-final`, and the reports from that work are in [`docs/gus/reports/`](docs/gus/reports/).
 
 ## Credits and licence
 
