@@ -60,7 +60,6 @@ test.describe('Library continuity on every return path', () => {
       await importShowcase(page);
       await openApp(page, '/library');
       await page.getByRole('button', { name: /Ingredients/ }).click();
-      await page.getByRole('searchbox', { name: 'Find in ingredients' }).fill('e');
       const list = page.getByRole('list', { name: 'Ingredients' });
       const shown = await list.getByRole('link').count();
       expect(shown).toBeGreaterThan(15);
@@ -93,7 +92,6 @@ test.describe('Library continuity on every return path', () => {
       await expect.poll(() => listScrollTop(page), { message: 'scroll position restored' }).toBe(scrolled);
       await page.waitForTimeout(300);
       expect(await listScrollTop(page), 'and it stays there').toBe(scrolled);
-      await expect(page.getByRole('searchbox', { name: 'Find in ingredients' })).toHaveValue('e');
       await expect(page.getByRole('button', { name: /Ingredients/ })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('#kitchen-choice')).toHaveValue(/.+/);
       // No visible jump to the top on the way back (beside the record on the desk, the list never moved).

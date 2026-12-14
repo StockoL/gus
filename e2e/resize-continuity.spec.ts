@@ -144,13 +144,13 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     }
   });
 
-  test('searching the list while a record is open: folding keeps the field, its text, focus and caret', async ({ page }) => {
+  test('searching while a record is open: folding keeps the field, its text, focus and caret', async ({ page }) => {
     await resize(page, 1500);
     await openApp(page, '/library');
     await page.getByRole('list', { name: 'Preparations' }).getByRole('link', { name: LONG }).click();
     await expect(page.locator('.record__name')).toContainText('Slow-roasted');
     const url = page.url();
-    const search = page.getByRole('searchbox', { name: 'Find in preparations' });
+    const search = page.getByRole('searchbox', { name: 'Search the Library' });
     await search.click();
     await keysArrive(page);
     await page.keyboard.type('conf');
@@ -167,8 +167,8 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     await expect(search).toHaveValue('coXnf');
     await page.keyboard.press('Backspace');
 
-    // Choosing a record in the list shows it, as on a narrow screen.
-    await page.getByRole('list', { name: 'Preparations' }).getByRole('link', { name: /Confit duck leg/ }).click();
+    // Choosing a result shows it, as on a narrow screen.
+    await page.getByRole('region', { name: 'Search results' }).getByRole('link', { name: /^Confit duck leg/ }).first().click();
     await expect(page.locator('.record__name')).toContainText('Confit duck leg');
     await expect(page.locator('[data-region="collection"]')).toBeHidden();
   });

@@ -26,7 +26,7 @@ test.describe('the canonical design', () => {
     await expect(page.locator('.shell__brand, .shell-nav__brand').filter({ visible: true }).first()).toContainText('gus.');
     await expect(page.locator('.library-head #kitchen-choice')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Preparations 13' })).toBeVisible();
-    await expect(page.getByRole('searchbox', { name: 'Find in preparations' })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Search the Library' })).toBeVisible();
 
     // Several formulations: the one in force carries a badge; the full metadata is in one place.
     await preparations(page).getByRole('link', { name: /Hollandaise/ }).click();
@@ -190,18 +190,26 @@ test.describe('compact tablets (D124; emulated, not device evidence)', () => {
     await importShowcase(page);
     await page.setViewportSize({ width: 960, height: 600 });
     await openApp(page, '/library');
-    await page.getByRole('searchbox', { name: 'Find in preparations' }).fill('b');
-    await expect(preparations(page).getByRole('link')).not.toHaveCount(13);
+    // W6: the field searches the notebook; its results take the lists' place while it holds words.
+    const search = page.getByRole('searchbox', { name: 'Search the Library' });
+    await search.fill('b');
+    const results = page.getByRole('region', { name: 'Search results' });
+    await expect(results).toHaveAttribute('data-query', 'b');
     const scroller = page.locator('#main');
     await scroller.evaluate((el) => el.scrollTo({ top: 120, behavior: 'instant' }));
     const scrolled = await scroller.evaluate((el) => el.scrollTop);
-    await preparations(page).getByRole('link', { name: /Brioche/ }).click();
+    await results.getByRole('link', { name: /^Brioche/ }).first().click();
     await expect(page.getByRole('heading', { level: 2, name: 'Brioche' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to library' }).click();
-    await expect(page.getByRole('searchbox', { name: 'Find in preparations' })).toHaveValue('b');
-    await expect(page.getByRole('button', { name: /Preparations/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(search).toHaveValue('b');
+    await expect(results).toBeVisible();
     await expect(page.locator('#kitchen-choice')).toHaveValue(/.+/);
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(scrolled);
+    // Emptied, the lists are back as they were.
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(page.getByRole('button', { name: /Preparations/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(preparations(page).getByRole('link')).toHaveCount(13);
   });
 
   test('every composition passes axe and reflows, light and dark, phone to desk', async ({ page }) => {

@@ -11,9 +11,15 @@
  * are listed only with Show archived, marked (W5.7); a deletion's Undo is
  * offered here, where the chef lands afterwards.
  *
+ * W6: the field above the lists searches the whole notebook (SearchResults):
+ * names and aliases, then contents, each result saying why. While it holds
+ * words the results take the lists' place; emptied, the lists come back as
+ * they were. The search belongs to this window: another window keeps its own.
+ *
  * Tap counts: Library → a preparation = 2; switch list = +1;
  * new preparation = 1 + name + 1 (or +1 to answer the workplace question);
- * new dish, menu, ingredient or supplier = 1 + name + 1.
+ * new dish, menu, ingredient or supplier = 1 + name + 1;
+ * search = typing, then 1 to open a result.
  */
 
 import { useLocation, useRoute } from 'preact-iso';
@@ -21,6 +27,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
 import { draftsWaiting } from '../../data/development';
 import { kitchensList, libraryIndex, type LibraryIndex } from '../../data/library';
+import { searchNotebook } from '../../data/search';
+import { readQuery } from '../../domain/search/rank';
 import { CollectionDetail } from '../../ui/compositions/Compositions';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { useStored } from '../../ui/hooks/useStored';
@@ -34,6 +42,7 @@ import { DishPage, IngredientPage } from './OtherPages';
 import { leaveMessage, MessageNotice, takeMessage, type Message } from './RecordActions';
 import { formatDate } from './words';
 import { PreparationPage } from './PreparationPage';
+import { SearchResults } from './SearchResults';
 
 type ListKind = keyof LibraryIndex;
 type RecordKind = 'preparation' | 'dish' | 'ingredient' | 'menu' | 'supplier';
@@ -69,6 +78,9 @@ export function LibraryScreen() {
   const kitchens = useLiveQuery(() => kitchensList(notebook), []);
   const kitchenName = kitchens?.find((k) => k.id === kitchenId)?.name ?? null;
   const shownList: ListKind = kind && KIND_OF[kind] ? KIND_OF[kind] : LIST_LABEL[list] ? list : 'preparations';
+  // Searching: the field holds something search can look for (punctuation alone isn't).
+  const searching = readQuery(filter) !== null;
+  const results = useLiveQuery(() => (searching ? searchNotebook(notebook, filter, { archived: showArchived, kitchenId }) : Promise.resolve(null)), [filter, searching, showArchived, kitchenId]);
 
   // Creating or deleting a record leaves its message (with Undo) for the page the chef lands on;
   // moving on clears it.
@@ -76,10 +88,7 @@ export function LibraryScreen() {
 
   const all: Item[] = index ? index[shownList] : [];
   const archivedCount = all.filter((i) => i.archived).length;
-  const items = useMemo(() => {
-    const words = filter.trim().toLowerCase();
-    return all.filter((i) => (showArchived || !i.archived || i.id === id) && (!words || i.name.toLowerCase().includes(words)));
-  }, [index, shownList, filter, showArchived, id]);
+  const items = useMemo(() => all.filter((i) => showArchived || !i.archived || i.id === id), [index, shownList, showArchived, id]);
 
   const everything: Item[] = index ? [...index.preparations, ...index.dishes, ...index.ingredients, ...index.menus, ...index.suppliers] : [];
   const recordName = kind && id ? everything.find((r) => r.id === id)?.name : undefined;
@@ -107,7 +116,7 @@ export function LibraryScreen() {
 
   const collection = (
     <div class="flow library-list">
-      {drafts && drafts.length > 0 && (
+      {!searching && drafts && drafts.length > 0 && (
         <details class="library-drafts" open={drafts.length <= 3}>
           <summary>
             Drafts not adopted <span class="library-list__count">{drafts.length}</span>
@@ -121,7 +130,7 @@ export function LibraryScreen() {
           </ul>
         </details>
       )}
-      <div class="segmented library-list__lists" role="group" aria-label="Show">
+      <div class="segmented library-list__lists" role="group" aria-label="Show" hidden={searching}>
         {(Object.keys(LIST_LABEL) as ListKind[]).map((k) => (
           <button key={k} type="button" class="button" aria-pressed={shownList === k ? 'true' : 'false'} onClick={() => chooseList(k)}>
             <span class="library-list__label">{LIST_LABEL[k]}</span> {index && <span class="library-list__count">{count(k)}</span>}
@@ -130,7 +139,7 @@ export function LibraryScreen() {
       </div>
       <p class="library-search">
         <label class="visually-hidden" for="library-filter">
-          Find in {LIST_LABEL[shownList].toLowerCase()}
+          Search the Library
         </label>
         <Icon name="search" />
         <input
@@ -138,40 +147,54 @@ export function LibraryScreen() {
           class="input"
           type="search"
           value={filter}
-          placeholder={`Find in ${LIST_LABEL[shownList].toLowerCase()}`}
+          placeholder="Search the Library"
           onInput={(e) => setFilter((e.currentTarget as HTMLInputElement).value)}
+          onKeyDown={(e) => {
+            // Escape empties the search and brings the lists back.
+            if (e.key === 'Escape' && filter) {
+              e.preventDefault();
+              setFilter('');
+            }
+          }}
           autocomplete="off"
+          spellcheck={false}
         />
       </p>
-      <div class="cluster">
-        <button type="button" class="button" data-variant="ghost" onClick={() => setCreating(shownList)}>
-          {NEW_LABEL[shownList]}
-        </button>
-        {(archivedCount > 0 || showArchived) && (
-          <label class="choice">
-            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)} />
-            <span>Show archived ({archivedCount})</span>
-          </label>
-        )}
-      </div>
-      {index === undefined ? (
-        <p>Opening…</p>
-      ) : items.length === 0 ? (
-        <p>{filter ? 'Nothing by that name.' : `No ${LIST_LABEL[shownList].toLowerCase()} yet.`}</p>
+      {searching ? (
+        <SearchResults view={results} query={filter} archived={showArchived} onArchived={setShowArchived} current={kind && id ? `${kind}:${id}` : null} />
       ) : (
-        <ul class="record-list" role="list" aria-label={LIST_LABEL[shownList]}>
-          {items.map((item) => {
-            const detail = [item.archived ? 'archived' : null, detailOf(item) || null].filter(Boolean).join(' · ');
-            return (
-              <li key={item.id}>
-                <a class="record-row" href={`/library/${RECORD_OF[shownList]}/${item.id}`} aria-current={item.id === id ? 'page' : undefined} data-archived={item.archived ? 'true' : undefined}>
-                  <span class="record-row__name">{item.name}</span>
-                  {detail && <span class="record-row__detail">{detail}</span>}
-                </a>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <div class="cluster">
+            <button type="button" class="button" data-variant="ghost" onClick={() => setCreating(shownList)}>
+              {NEW_LABEL[shownList]}
+            </button>
+            {(archivedCount > 0 || showArchived) && (
+              <label class="choice">
+                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)} />
+                <span>Show archived ({archivedCount})</span>
+              </label>
+            )}
+          </div>
+          {index === undefined ? (
+            <p>Opening…</p>
+          ) : items.length === 0 ? (
+            <p>{`No ${LIST_LABEL[shownList].toLowerCase()} yet.`}</p>
+          ) : (
+            <ul class="record-list" role="list" aria-label={LIST_LABEL[shownList]}>
+              {items.map((item) => {
+                const detail = [item.archived ? 'archived' : null, detailOf(item) || null].filter(Boolean).join(' · ');
+                return (
+                  <li key={item.id}>
+                    <a class="record-row" href={`/library/${RECORD_OF[shownList]}/${item.id}`} aria-current={item.id === id ? 'page' : undefined} data-archived={item.archived ? 'true' : undefined}>
+                      <span class="record-row__name">{item.name}</span>
+                      {detail && <span class="record-row__detail">{detail}</span>}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );

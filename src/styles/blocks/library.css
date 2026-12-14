@@ -596,3 +596,31 @@ li.record-row:has(> .button) {
     grid-column: 1 / -1;
   }
 }
+
+/* ---------- Search results (W6): what each result is, and why it matched ---------- */
+
+.search-results {
+  --flow-space: var(--space-s);
+}
+
+.search-results__summary {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* Where the words were found, beneath the name: a line of the record, shortened around them. */
+.search-reason {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+/* The searched words: marked by a tint and weight, never by colour alone. */
+.search-results mark {
+  padding-inline: 0.1em;
+  border-radius: 0.2em;
+  background-color: color-mix(in oklab, var(--color-action) 16%, transparent);
+  color: inherit;
+  font-weight: var(--weight-medium);
+}
