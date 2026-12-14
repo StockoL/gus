@@ -18,7 +18,7 @@ import { addDishLine, assertionNow, createDish, lineAssignments, moveDishLine, r
 import { kitchensList, lineChoices, pickable, type DishLineView } from '../../data/library';
 import type { Dish } from '../../data/schema';
 import { displayQuantity } from '../../domain/quantity/format';
-import type { Restriction } from '../../domain/restriction/restriction';
+import { isAtLeastAsStrict, type Restriction } from '../../domain/restriction/restriction';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Dialog } from '../../ui/primitives/Dialog';
 import { Notice } from '../../ui/primitives/Page';
@@ -87,7 +87,8 @@ export function DishDetailsDialog({ open, onClose, dish, onDone }: { open: boole
       onClose={onClose}
       title={dish.name}
       confirm="Save"
-      disabled={!name.trim()}
+      // Loosening is the chef's assertion: nothing is saved until it is made.
+      disabled={!name.trim() || (!isAtLeastAsStrict(restriction, dish.restriction) && !asserted)}
       onConfirm={async () => {
         await updateDish(notebook, dish.id, { name, description, platingSpec: plating, kitchenId: kitchen || null, tagIds: tags });
         if (restriction !== dish.restriction) await setDishRestriction(notebook, dish.id, restriction, asserted ? await assertionNow(notebook) : null);

@@ -1,7 +1,8 @@
 /** W5: the Library's lists, pickers and record views, with archived records (W5.7). */
 import { afterEach, describe, expect, it } from 'vitest';
 import { KITCHEN } from '../domain/culinary/difficultCases';
-import { setArchived } from './archive';
+import { archiveFormulation, formulationArchivePlan, setArchived } from './archive';
+import { comparisonData } from './development';
 import { lineChoices, libraryIndex, menuView, pickable, supplierView } from './library';
 import { findOrAddListValue, LISTS } from './lists';
 import { addMenuDish, createMenu } from './menus';
@@ -90,5 +91,20 @@ describe('menu and supplier views (W5.4, W5.6)', () => {
     const product = await createProduct(db, 'ing-cream', { kitchenId: KITCHEN, supplierId, brand: 'Double', pack: null, contains: ['milk'], mayContain: [], checkedOn: null });
     const view = (await supplierView(db, supplierId))!;
     expect(view.products).toEqual([{ id: product, brand: 'Double', ingredientId: 'ing-cream', ingredientName: expect.any(String), archived: false }]);
+  });
+});
+
+describe('comparison (W5.7)', () => {
+  it('reads only what the sides name, and marks archived ingredients and formulations', async () => {
+    const db = await seeded();
+    await setArchived(db, 'ingredients', 'ing-almond', true);
+    const plan = await formulationArchivePlan(db, 'f-romesco-own');
+    await archiveFormulation(db, 'f-romesco-own', Object.fromEntries(plan.servesIn.flatMap((x) => (x.contextId ? [[x.contextId, { keep: true } as const]] : []))), plan.signature);
+    const data = await comparisonData(db, 'f:f-romesco-kitchen', 'f:f-romesco-own');
+    expect(data.names['ing-almond']).toMatch(/\(archived\)$/);
+    expect(data.names['ing-pepper']).not.toMatch(/archived/);
+    expect(Object.keys(data.names)).not.toContain('ing-mayo');
+    expect(data.b!.label).toMatch(/\(archived\)/);
+    expect(data.options.some((o) => /\(archived\)/.test(o.group))).toBe(true);
   });
 });

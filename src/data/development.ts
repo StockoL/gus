@@ -9,6 +9,7 @@ import type { FormulationContent, LineTarget, RevisionYield } from '../domain/cu
 import type { Weights } from '../domain/scaling/scaling';
 import { contentReferences } from './culinary';
 import { draftOf, headRevision } from './drafts';
+import { shownName } from './library';
 import { project } from './projection';
 import type { Formulation, FormulationDraft, FormulationRevision, GusDatabase, Kitchen } from './schema';
 
@@ -170,24 +171,30 @@ async function loadSide(db: GusDatabase, token: SideToken | null, kitchenName: M
   if (!formulation || !content) return null;
   const preparation = await db.preparations.get(formulation.preparationId);
   const name = formulationLabel(formulation, formulation.kitchenId ? (kitchenName.get(formulation.kitchenId) ?? null) : null);
-  return { token, label: `${preparation?.name ?? 'Preparation'}: ${name}, ${label}`, content, yield: yieldValue, preparationId: formulation.preparationId, formulationId: formulation.id };
+  return { token, label: `${preparation ? shownName(preparation.name, preparation.archivedAt) : 'Preparation'}: ${shownName(name, formulation.archivedAt)}, ${label}`, content, yield: yieldValue, preparationId: formulation.preparationId, formulationId: formulation.id };
 }
 
-/** The sides to offer for a preparation: each formulation, its revisions and its draft; plus derivation relatives. */
+/**
+ * The sides to offer for a preparation: each formulation, its revisions and
+ * its draft; plus derivation relatives. W5: derivation is found over a field
+ * projection (no index names it), then only the related preparations'
+ * formulations are read whole; archived ones are offered, marked.
+ */
 async function sideOptions(db: GusDatabase, preparationIds: string[], kitchenName: Map<string, string>): Promise<SideOption[]> {
-  const formulations = live(await db.formulations.toArray());
+  if (!preparationIds.length) return [];
+  const links = await project<{ preparationId: string; derivedFrom: Formulation['derivedFrom'] }>(db, 'formulations', ['preparationId', 'derivedFrom']);
   // Derivation relatives: formulations derived from these, and what these were derived from.
-  const mine = formulations.filter((f) => preparationIds.includes(f.preparationId));
+  const mine = links.filter((f) => preparationIds.includes(f.preparationId));
   const related = new Set(preparationIds);
-  for (const f of formulations) {
+  for (const f of links) {
     if (f.derivedFrom && mine.some((m) => m.id === f.derivedFrom!.formulationId)) related.add(f.preparationId);
     if (mine.some((m) => m.derivedFrom?.formulationId === f.id)) related.add(f.preparationId);
   }
   const options: SideOption[] = [];
   for (const preparationId of related) {
     const preparation = await db.preparations.get(preparationId);
-    for (const f of formulations.filter((x) => x.preparationId === preparationId)) {
-      const group = `${preparation?.name ?? ''}: ${formulationLabel(f, f.kitchenId ? (kitchenName.get(f.kitchenId) ?? null) : null)}`;
+    for (const f of live(await db.formulations.where('preparationId').equals(preparationId).toArray())) {
+      const group = `${preparation ? shownName(preparation.name, preparation.archivedAt) : ''}: ${shownName(formulationLabel(f, f.kitchenId ? (kitchenName.get(f.kitchenId) ?? null) : null), f.archivedAt)}`;
       const revisions = live(await db.formulationRevisions.where('formulationId').equals(f.id).toArray()).sort((a, b) => b.number - a.number);
       if (revisions.length) options.push({ token: `f:${f.id}`, label: 'Current', group });
       if (await draftOf(db, f.id)) options.push({ token: `d:${f.id}`, label: 'Draft (not adopted)', group });
@@ -200,14 +207,18 @@ async function sideOptions(db: GusDatabase, preparationIds: string[], kitchenNam
 export async function comparisonData(db: GusDatabase, a: SideToken | null, b: SideToken | null): Promise<ComparisonData> {
   const kitchens = live(await db.kitchens.toArray());
   const kitchenName = new Map(kitchens.map((k) => [k.id, k.name]));
-  const [sideA, sideB, ingredients, preparations] = await Promise.all([loadSide(db, a, kitchenName), loadSide(db, b, kitchenName), db.ingredients.toArray(), db.preparations.toArray()]);
+  const [sideA, sideB] = await Promise.all([loadSide(db, a, kitchenName), loadSide(db, b, kitchenName)]);
+  // Only what the two sides name, read by key (W5 collection scalability); archived ones marked (W5.7).
+  const refs = [sideA, sideB].flatMap((side) => (side ? [contentReferences(side.content)] : []));
+  const [ingredients, preparations] = await Promise.all([db.ingredients.bulkGet([...new Set(refs.flatMap((r) => r.ingredientIds))]), db.preparations.bulkGet([...new Set(refs.flatMap((r) => r.preparationIds))])]);
   const names: Record<string, string> = {};
   const weights: Record<string, Weights> = {};
   for (const i of ingredients) {
-    names[i.id] = i.name;
+    if (!i) continue;
+    names[i.id] = shownName(i.name, i.archivedAt);
     weights[i.id] = { density: i.density, unitWeights: i.unitWeights };
   }
-  for (const p of preparations) names[p.id] = p.name;
+  for (const p of preparations) if (p) names[p.id] = shownName(p.name, p.archivedAt);
   const preparationIds = [...new Set([sideA?.preparationId, sideB?.preparationId].filter((x): x is string => Boolean(x)))];
   return { a: sideA, b: sideB, options: await sideOptions(db, preparationIds, kitchenName), names, weights };
 }

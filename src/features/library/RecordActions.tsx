@@ -34,6 +34,7 @@ export interface Message {
 /** A confirmation where the chef acted, with Undo when it can be undone. */
 export function MessageNotice({ message, onDone }: { message: Message | null; onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => setError(null), [message]);
   if (!message) return null;
   return (
     <Notice tone={error ? 'warning' : 'success'}>

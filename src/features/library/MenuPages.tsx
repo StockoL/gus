@@ -23,7 +23,7 @@ import { assertionNow } from '../../data/dishes';
 import { kitchensList, menuView, pickable, supplierView, type MenuView } from '../../data/library';
 import { addMenuDish, createMenu, moveMenuDish, removeMenuDish, setMenuDishCourse, setMenuRestriction, updateMenu } from '../../data/menus';
 import type { Menu } from '../../data/schema';
-import type { Restriction } from '../../domain/restriction/restriction';
+import { isAtLeastAsStrict, type Restriction } from '../../domain/restriction/restriction';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Notice } from '../../ui/primitives/Page';
 import { ListValueField, RestrictionField } from './Fields';
@@ -96,7 +96,8 @@ function MenuDetailsDialog({ open, onClose, menu, onDone }: { open: boolean; onC
       onClose={onClose}
       title={menu.name}
       confirm="Save"
-      disabled={!name.trim()}
+      // Loosening is the chef's assertion: nothing is saved until it is made.
+      disabled={!name.trim() || (!isAtLeastAsStrict(restriction, menu.restriction) && !asserted)}
       onConfirm={async () => {
         await updateMenu(notebook, menu.id, { name, kitchenId: kitchen || null, typeId, days: days.length === 7 ? [] : days, ...(everyService ? { everyService: true as const } : {}) });
         if (restriction !== menu.restriction) await setMenuRestriction(notebook, menu.id, restriction, asserted ? await assertionNow(notebook) : null);
