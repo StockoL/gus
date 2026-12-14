@@ -144,7 +144,9 @@ function anchorIn(section: HTMLElement, y: number): Element | null {
     const box = el.getBoundingClientRect();
     if (box.height === 0) continue;
     if (box.top >= y - 1) {
-      if (box.top > y + 160) break;
+      // Not `break`: in a recipe read in two columns the document runs down the ingredients before
+      // the method, so an ingredient further down says nothing about the method beside it.
+      if (box.top > y + 160) continue;
       first ??= el;
       if (!widest || box.width > widest.width + 1) widest = { el, width: box.width };
     } else if (!across && box.bottom > y + Math.min(24, box.height / 2)) across = el;

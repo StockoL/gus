@@ -113,11 +113,16 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     await page.locator('#main').focus();
 
     // Just below the Library's threshold the record is alone, and the chef reads down it: the page scrolls.
-    await resize(page, 1382);
-    expect(await wide(page)).toBe('false');
-    await page.locator('.record .method-steps > li').nth(5).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-    await page.waitForTimeout(100); // the scroll is noted as the chef's own
-    const before = await readingAt(page);
+    // Read at a step the record can still bring to the same place beside the list (one so near its end
+    // that the record's region can't scroll that far stays as far down as it can: GUS_DESIGN §7).
+    const where = async (step: number) => {
+      await resize(page, 1382);
+      expect(await wide(page)).toBe('false');
+      await page.locator('.record .method-steps > li').nth(step).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await page.waitForTimeout(100); // the scroll is noted as the chef's own
+      return readingAt(page);
+    };
+    const before = await where(2);
     expect((await pageAround(page)).scroll, 'reading down the record scrolls the page').toBeGreaterThan(200);
 
     for (let round = 0; round < 2; round++) {
