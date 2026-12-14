@@ -118,6 +118,9 @@ test.describe('resizing keeps the working context (W7a, F2-14)', () => {
     const where = async (step: number) => {
       await resize(page, 1382);
       expect(await wide(page)).toBe('false');
+      // The chef reads on once the record is alone (a scroll with no input of theirs, inside the moment
+      // the composition settles, is taken as the layout's, not theirs).
+      await page.waitForTimeout(450);
       await page.locator('.record .method-steps > li').nth(step).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
       await page.waitForTimeout(100); // the scroll is noted as the chef's own
       return readingAt(page);

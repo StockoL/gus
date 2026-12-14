@@ -178,6 +178,11 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     ours.current.set(scroller, { top: scroller.scrollTop, at: performance.now() });
   };
   const scrollBy = (scroller: HTMLElement, delta: number) => scrollTo(scroller, scroller.scrollTop + delta);
+  // For a moment after the composition changes, its regions' content is still settling, and the
+  // browser moves their scroll as it does (clamping it to a range that changes): those moves aren't
+  // the chef's. Until it settles, a scroll counts as the chef's only after their own input.
+  const settlingSince = useRef(-Infinity);
+  const lastInput = useRef(-Infinity);
   /** Whether a scroll event is one of ours: the scroller is where this composition left it, just now. */
   const isOurs = (target: EventTarget | null) => {
     const mark = target instanceof Element ? ours.current.get(target) : undefined;
@@ -269,14 +274,20 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     let frame = 0;
     const onScroll = (event: Event) => {
       if (event.type === 'scroll' && isOurs(event.target)) return;
+      const now = performance.now();
+      if (event.type === 'scroll' && now - settlingSince.current < 400 && lastInput.current < settlingSince.current) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(noteLooking);
     };
+    const input = () => (lastInput.current = performance.now());
+    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
     main.addEventListener('scroll', onScroll, { passive: true });
     root.addEventListener('scroll', onScroll, { passive: true, capture: true });
     root.addEventListener('focusin', onScroll);
+    for (const type of inputs) window.addEventListener(type, input, { passive: true, capture: true });
     noteLooking();
     return () => {
+      for (const type of inputs) window.removeEventListener(type, input, { capture: true });
       cancelAnimationFrame(frame);
       main.removeEventListener('scroll', onScroll);
       root.removeEventListener('scroll', onScroll, { capture: true });
@@ -320,6 +331,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     wideNow.current = wide;
     if (!k) return;
     kept.current = null;
+    settlingSince.current = performance.now();
     const root = container.current!;
     const main = scrollContainer();
     if (wide && main.scrollTop !== 0) scrollTo(main, 0);
