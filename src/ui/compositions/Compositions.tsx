@@ -29,6 +29,11 @@
  * composition, the caret and the selection are never interrupted. Side by side, the
  * regions own the scrolling: the page around them is put back at its top when they
  * unfold, and the reading positions are restored inside them.
+ *
+ * A region may take the composition alone for a while (`alone`, W7b): searching the
+ * Library with nothing chosen, the results use the room the list and a record would
+ * share, instead of leaving the record's place empty. Going alone or back beside the
+ * other is a change of composition like a resize: what's in view is kept the same way.
  */
 
 import type { ComponentChildren } from 'preact';
@@ -115,6 +120,8 @@ interface RegionsProps {
   onActiveChange?: (id: string) => void;
   /** How much room each region needs (bounds.ts). */
   bounds: [RegionBounds, RegionBounds];
+  /** A region shown on its own whatever the width, with its `alone` bound (null: as the width allows). */
+  alone?: string | null;
 }
 
 /** What a change of composition must keep: noted while the old one is still on screen. */
@@ -155,7 +162,7 @@ function anchorIn(section: HTMLElement, y: number): Element | null {
 }
 
 /** Shared by the three multi-region compositions. */
-function Regions({ name, layout, regions, active: controlled, onActiveChange, bounds }: RegionsProps) {
+function Regions({ name, layout, regions, active: controlled, onActiveChange, bounds, alone = null }: RegionsProps) {
   const container = useRef<HTMLDivElement>(null);
   const [uncontrolled, setUncontrolled] = useState(regions[0].id);
   const active = controlled ?? uncontrolled;
@@ -221,7 +228,8 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     }
   };
 
-  const fits = useRoomFor(container, bounds[0].comfortable + REGION_GAP + bounds[1].comfortable, (next) => {
+  /** Notes what a change of composition must keep, while the old composition is still on screen. */
+  const noteKept = () => {
     const root = container.current!;
     settledWidth.current = root.clientWidth;
     const focused = document.activeElement;
@@ -241,6 +249,12 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       }
     }
     kept.current = { focus, anchors };
+    return focus;
+  };
+
+  const fits = useRoomFor(container, bounds[0].comfortable + REGION_GAP + bounds[1].comfortable, (next) => {
+    const focus = noteKept();
+    if (alone !== null) return;
     // Folding: the region being worked in stays shown (one update with the fold: never hidden, not even for a frame).
     if (!next && focus && focus !== active) {
       if (layout === 'collection-detail') setHeld(focus);
@@ -249,8 +263,15 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
     }
     if (next) setHeld(null);
   }, keepLooking);
-  const wide = fits;
-  const shownId = !wide && held ? held : active;
+  // A region alone shows as on a narrow screen. Going alone or back is noted before the change is drawn,
+  // as a resize is (the page still shows the old composition while this renders).
+  const wide = fits && alone === null;
+  const aloneWas = useRef(alone);
+  if (aloneWas.current !== alone) {
+    if (container.current && wide !== wideNow.current) noteKept();
+    aloneWas.current = alone;
+  }
+  const shownId = alone ?? (!wide && held ? held : active);
   const scrollPositions = useRef(new Map<string, number>());
   // What was at the top of a region when a fold hid it, to give back if it's beside the other again first.
   const hiddenAnchors = useRef(new Map<string, { el: Element; y: number; ownScroll: number }>());
@@ -364,6 +385,17 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       // What was intended, not where it landed: a later resize may give it the room.
       looking.current.set(id, { el: anchor.el, y: anchor.y });
     }
+    // The item chosen in a list now beside its record stays in view in the list (choosing a search result).
+    if (wide) {
+      const chosen = root.querySelector<HTMLElement>(':scope > .regions__region:not([hidden]) [aria-current="page"]');
+      const section = chosen?.closest<HTMLElement>('.regions__region');
+      if (chosen && section) {
+        const area = section.getBoundingClientRect();
+        const box = chosen.getBoundingClientRect();
+        const delta = box.top < area.top ? box.top - area.top : box.bottom > area.bottom ? Math.min(box.bottom - area.bottom, box.top - area.top) : 0;
+        if (delta !== 0) scrollBy(section, delta);
+      }
+    }
     const focused = document.activeElement;
     if (k.focus && focused instanceof HTMLElement && root.contains(focused)) {
       // The caret stays in view; nothing else about the field changes, and the focus never moves.
@@ -419,6 +451,7 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
       ref={container}
       data-layout={layout}
       data-wide={wide ? 'true' : 'false'}
+      data-alone={alone ?? undefined}
       // Choosing a record in a held list shows it, as on a narrow screen.
       onClickCapture={(event) => {
         if (held && (event.target as Element).closest?.(`[data-region="${held}"] a[href]`)) setHeld(null);
@@ -492,8 +525,8 @@ function Regions({ name, layout, regions, active: controlled, onActiveChange, bo
  * choosing an item shows the detail (call `onActiveChange('detail')`), and
  * "Back to …" returns to the list where it was.
  */
-export function CollectionDetail(props: { name: string; collection: Region; detail: Region; active?: string; onActiveChange?: (id: string) => void; bounds?: [RegionBounds, RegionBounds] }) {
-  return <Regions name={props.name} layout="collection-detail" regions={[props.collection, props.detail]} active={props.active} onActiveChange={props.onActiveChange} bounds={props.bounds ?? [COLLECTION, RECORD]} />;
+export function CollectionDetail(props: { name: string; collection: Region; detail: Region; active?: string; onActiveChange?: (id: string) => void; bounds?: [RegionBounds, RegionBounds]; alone?: string | null }) {
+  return <Regions name={props.name} layout="collection-detail" regions={[props.collection, props.detail]} active={props.active} onActiveChange={props.onActiveChange} bounds={props.bounds ?? [COLLECTION, RECORD]} alone={props.alone} />;
 }
 
 /** A record with its surroundings beside it, or a tab away. */
