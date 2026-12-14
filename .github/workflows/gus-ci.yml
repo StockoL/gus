@@ -1,13 +1,13 @@
-# Gus CI (GUS_ROADMAP §4): every push to the gus branches and every pull request into gus.
+# Gus CI (GUS_ROADMAP §4): every push to main and the gus branches, and every pull request into them.
 # Never deploys (D160: Gus is an installed app; the web version is kept at the tag gus-web-final).
-# Mep's own workflow lives only on main.
+# Mep's deployment workflow is kept on the mep branch and at the tag mep-final (D168); it isn't part of Gus.
 name: Gus checks
 
 on:
   push:
-    branches: [gus, 'gus/**']
+    branches: [main, gus, 'gus/**']
   pull_request:
-    branches: [gus]
+    branches: [main, gus]
 
 permissions:
   contents: read
