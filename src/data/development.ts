@@ -7,7 +7,9 @@
 import type { ComparisonSide } from '../domain/comparison/compare';
 import type { FormulationContent, LineTarget, RevisionYield } from '../domain/culinary/types';
 import type { Weights } from '../domain/scaling/scaling';
+import { contentReferences } from './culinary';
 import { draftOf, headRevision } from './drafts';
+import { project } from './projection';
 import type { Formulation, FormulationDraft, FormulationRevision, GusDatabase, Kitchen } from './schema';
 
 const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
@@ -34,7 +36,9 @@ export interface EditorView {
   /** For pinning a preparation line: each preparation's formulations. */
   formulationsByPreparation: Record<string, { id: string; label: string }[]>;
   kitchens: Kitchen[];
+  /** Plain names (line text is made from them); `archived` says which are archived, for marking. */
   names: Record<string, string>;
+  archived: string[];
   revisionCount: number;
 }
 
@@ -43,15 +47,22 @@ export function formulationLabel(f: Formulation, kitchenName: string | null): st
   return f.name || kitchenName || (f.personalPractice === true ? 'Your practice' : 'Formulation');
 }
 
+/**
+ * The editor (S2). Matching typed names needs every ingredient's and
+ * preparation's name and other names (the "known" lists), so those two tables
+ * are read whole, but as field projections only (W5 collection scalability).
+ * Formulations are read only for the preparations the draft and its revisions
+ * name (for pinning a line); names for anything else they name are read by key.
+ */
 export async function editorView(db: GusDatabase, formulationId: string): Promise<EditorView | null> {
   const formulation = await db.formulations.get(formulationId);
   if (!formulation || formulation.deletedAt) return null;
   const preparation = await db.preparations.get(formulation.preparationId);
   if (!preparation || preparation.deletedAt) return null;
-  const [ingredients, preparations, formulations, kitchens, draft, head, revisions] = await Promise.all([
-    db.ingredients.toArray(),
-    db.preparations.toArray(),
-    db.formulations.toArray(),
+  type Named = { name: string; aliases: string[]; archivedAt: string | null };
+  const [ingredients, preparations, kitchens, draft, head, revisions] = await Promise.all([
+    project<Named>(db, 'ingredients', ['name', 'aliases', 'archivedAt']),
+    project<Named>(db, 'preparations', ['name', 'aliases', 'archivedAt']),
     db.kitchens.toArray(),
     draftOf(db, formulationId),
     headRevision(db, formulation),
@@ -59,14 +70,24 @@ export async function editorView(db: GusDatabase, formulationId: string): Promis
   ]);
   const kitchenName = new Map(live(kitchens).map((k) => [k.id, k.name]));
   const base = draft?.baseRevisionId ? ((await db.formulationRevisions.get(draft.baseRevisionId)) ?? null) : null;
+  const contents = [draft?.content, base?.content, head?.content].filter((c): c is FormulationContent => Boolean(c));
+  const refs = contents.map(contentReferences);
+  const named = { ingredientIds: new Set(refs.flatMap((r) => r.ingredientIds)), preparationIds: new Set(refs.flatMap((r) => r.preparationIds)) };
+  const formulations = named.preparationIds.size ? await db.formulations.where('preparationId').anyOf([...named.preparationIds]).toArray() : [];
   const formulationsByPreparation: EditorView['formulationsByPreparation'] = {};
   // Pickers for new references leave archived records out (W5.7); names still resolve every one.
   for (const f of live(formulations).filter((f) => !f.archivedAt)) {
     (formulationsByPreparation[f.preparationId] ??= []).push({ id: f.id, label: formulationLabel(f, f.kitchenId ? (kitchenName.get(f.kitchenId) ?? null) : null) });
   }
   const names: Record<string, string> = {};
-  for (const i of ingredients) names[i.id] = i.name;
-  for (const p of preparations) names[p.id] = p.name;
+  const archived = new Set<string>();
+  for (const r of [...ingredients, ...preparations]) {
+    names[r.id] = r.name;
+    if (r.archivedAt) archived.add(r.id);
+  }
+  // Deleted records a line still names keep their names (read by key).
+  const missing = { ingredients: [...named.ingredientIds].filter((id) => !(id in names)), preparations: [...named.preparationIds].filter((id) => !(id in names)) };
+  for (const r of [...(await db.ingredients.bulkGet(missing.ingredients)), ...(await db.preparations.bulkGet(missing.preparations))]) if (r) names[r.id] = r.name;
   return {
     formulation,
     preparation: { id: preparation.id, name: preparation.name, aliases: preparation.aliases },
@@ -74,11 +95,12 @@ export async function editorView(db: GusDatabase, formulationId: string): Promis
     draft,
     base,
     head,
-    ingredients: live(ingredients).filter((i) => !i.archivedAt).map((i) => ({ id: i.id, name: i.name, aliases: i.aliases })).sort(byName),
-    preparations: live(preparations).filter((p) => !p.archivedAt).map((p) => ({ id: p.id, name: p.name, aliases: p.aliases })).sort(byName),
+    ingredients: ingredients.filter((i) => !i.archivedAt).map((i) => ({ id: i.id, name: i.name, aliases: i.aliases })).sort(byName),
+    preparations: preparations.filter((p) => !p.archivedAt).map((p) => ({ id: p.id, name: p.name, aliases: p.aliases })).sort(byName),
     formulationsByPreparation,
     kitchens: live(kitchens).filter((k) => !k.archived).sort(byName),
     names,
+    archived: [...archived],
     revisionCount: live(revisions).length,
   };
 }

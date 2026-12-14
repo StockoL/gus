@@ -20,11 +20,14 @@ import { writeFileSync } from 'node:fs';
 import { describe, it } from 'vitest';
 import { adoptDraft } from '../../../src/app/formulations/adopt';
 import { createPreparation } from '../../../src/app/formulations/create';
-import { loadCulinaryDataFor, updatePreparation } from '../../../src/data/culinary';
+import { archiveFormulation, formulationArchivePlan, restoreFormulation, setArchived } from '../../../src/data/archive';
+import { addIngredient, loadCulinaryDataFor, updatePreparation } from '../../../src/data/culinary';
+import { deletionBlockers } from '../../../src/data/deletion';
+import { editorView } from '../../../src/data/development';
+import { addDishLine } from '../../../src/data/dishes';
 import { openDraft, saveDraft } from '../../../src/data/drafts';
-import { dishView, libraryIndex, preparationView } from '../../../src/data/library';
-import { createRecord } from '../../../src/data/records';
-import type { Dish, DishLine, GusDatabase } from '../../../src/data/schema';
+import { dishView, ingredientView, libraryIndex, preparationView } from '../../../src/data/library';
+import type { GusDatabase } from '../../../src/data/schema';
 import { engine, setEngine, type Engine } from '../../../src/data/store/engine';
 import { freshNotebook } from '../../../src/data/testing';
 import { addLines, newLine } from '../../../src/domain/formulations/editing';
@@ -157,21 +160,27 @@ async function operations(db: GusDatabase, kitchenId: string, n: number) {
   });
   out.adoptFormulation = await profile((i) => adoptDraft(db, formulationOf(target(i).id), { kind: 'revision', note: 'profiled' }));
   out.renamePreparation = await profile((i) => updatePreparation(db, target(i).id, { name: `${target(i).name} (renamed)` }));
-  // The dish page. largeSpec has no dishes (dish editing is W5), so a few are
-  // made here as build.ts makes them: two preparations and an ingredient each.
-  const dishes: string[] = [];
-  for (let i = 0; i < RUNS; i++) {
-    const dishId = await createRecord<Dish>(db, 'dishes', { name: `Profiled dish ${i}`, description: '', kitchenId, restriction: 'workplace', platingPhotoId: null, platingSpec: '', tagIds: [], archivedAt: null });
-    const targets: DishLine['target'][] = [
-      { kind: 'preparation', preparationId: target(i).id, formulationId: null },
-      { kind: 'preparation', preparationId: target(i + RUNS).id, formulationId: null },
-      { kind: 'ingredient', ingredientId: ingredient.id, productId: null },
-    ];
-    for (const [order, t] of targets.entries()) await createRecord<DishLine>(db, 'dishLines', { dishId, target: t, quantityPerPortion: null, state: '', inPrep: t.kind === 'ingredient' ? false : null, order });
-    dishes.push(dishId);
-  }
-  out.readDish = await profile((i) => dishView(db, dishes[i]!, kitchenId));
+  // The dish page: largeSpec's dishes (two preparations and two ingredients each, W5).
+  const dishes = (await db.dishes.toArray()).sort((a, b) => a.name.localeCompare(b.name)).map((d) => d.id);
+  const dish = (i: number) => dishes[Math.floor(dishes.length / 2) + i]!;
+  out.readDish = await profile((i) => dishView(db, dish(i), kitchenId));
+  // W5 collection operations (F2_PLAN §0.5): the Library list, the ingredient page, matching by name, the editor's pickers.
   out.readCollection = await profile(() => libraryIndex(db));
+  const used = (await db.ingredients.toArray()).filter((x) => !x.archivedAt).sort((a, b) => a.name.localeCompare(b.name));
+  out.readIngredient = await profile((i) => ingredientView(db, used[i]!.id));
+  out.matchIngredientByName = await profile((i) => addIngredient(db, used[i]!.name.toLowerCase()));
+  out.openEditor = await profile((i) => editorView(db, formulationOf(target(i).id)));
+  // W5 writes and their checks.
+  out.addDishLine = await profile((i) => addDishLine(db, dish(i), { kind: 'preparation', preparationId: target(i).id, formulationId: null }));
+  out.archivePlan = await profile((i) => formulationArchivePlan(db, formulationOf(target(i + RUNS).id)));
+  out.archiveFormulation = await profile(async (i) => {
+    const id = formulationOf(target(i + 2 * RUNS).id);
+    const plan = await formulationArchivePlan(db, id);
+    await archiveFormulation(db, id, Object.fromEntries(plan.servesIn.flatMap((s) => (s.contextId ? [[s.contextId, { keep: true }]] : []))), plan.signature);
+  });
+  out.restoreFormulation = await profile((i) => restoreFormulation(db, formulationOf(target(i + 2 * RUNS).id)));
+  out.archiveDish = await profile((i) => setArchived(db, 'dishes', dish(i + RUNS), true));
+  out.deletionCheck = await profile((i) => deletionBlockers(db, 'ingredients', used[i + RUNS]!.id));
   return out;
 }
 
