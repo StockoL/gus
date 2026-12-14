@@ -1,0 +1,22 @@
+{
+  "fixture": "library.zip",
+  "purpose": "Library reading, editing and design journeys: varied preparations, formulations in force, nested preparations, dishes, a product and a menu",
+  "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
+  "synthetic": true,
+  "schemaVersion": 6,
+  "counts": {
+    "kitchens": 1,
+    "ingredients": 46,
+    "products": 1,
+    "preparations": 13,
+    "formulations": 16,
+    "formulationRevisions": 15,
+    "formulationDrafts": 2,
+    "formulationChoices": 0,
+    "dishes": 3,
+    "dishLines": 9,
+    "menus": 1,
+    "menuDishes": 2,
+    "mediaRecords": 2
+  }
+}
