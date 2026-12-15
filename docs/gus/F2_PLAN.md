@@ -23,7 +23,7 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 
 Read this section first. Where it differs from §1 to §11, it wins. **H (consolidation) is accepted with recorded qualifications (D171).** Requirements written for Mep or for importing Mep are history, not instructions (§0.2).
 
-**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5, W6 and W7b are accepted; W8's automated part is accepted; its foreground session waits for Louis's readiness.**
+**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5, W6, W7b and W8 are accepted; the final verification is reported for review (`reports/F2-FINAL.md`).**
 
 ### 0.1 Work
 
@@ -37,15 +37,15 @@ Read this section first. Where it differs from §1 to §11, it wins. **H (consol
 | W7a Fluid foundations | **Done** (D167) | |
 | Schema v7 | **Done** (D169) | Mep tables and fields removed by a versioned upgrade; `reports/H-DISPOSITION.md` |
 | Notebook-size performance | **Corrected** (14 Dec) | §0.3 |
-| Backup memory (Option A, D170) | **Corrected** (14 Dec); accepted (D171) | §0.3; restore still to be bounded, before adoption |
+| Backup memory (Option A, D170) | **Corrected** (14 Dec); accepted (D171). Restore **bounded** (15 Dec) | §0.3; `reports/F2-FINAL.md` §3 |
 | H consolidation | **Accepted** (D171) | `reports/H-CONSOLIDATION.md`, `H-DISPOSITION.md`, `H-CLOSURE.md` |
 | v7 resolution exceptions | **Accepted as they are** (D171) | A previously undecided preparation may now resolve; a personal formulation may not resolve with no kitchen. No extra choice state, kitchen, suggestion interface or invented decision |
-| Recovery copies: Put back… | **Outstanding, before adoption**, not authorised yet | Settings → Recovery copies → Put back… → confirmation (D171; `reports/H-CLOSURE.md` §6) |
+| Recovery copies: Put back… | **Done** (15 Dec) | Settings → Recovery copies → Put back… → confirmation (D171; `reports/H-CLOSURE.md` §6; `reports/F2-FINAL.md` §5) |
 | W5 Library completeness, menus | **Accepted** (14 Dec) | §3 W5, read with §0.2; `reports/F2-W5.md` (§9: review clarifications) |
 | W6 Search | **Accepted** (14 Dec; D172) | §3 W6, read with §0.2 and §0.3; `reports/F2-W6.md` (§8: refinements) |
 | W7b Refinement and verification | **Accepted and closed** (14 Dec) | §3 W7b, with the W7b directive's composition principles; `reports/F2-W7B.md` |
-| W8 Desktop input and accessibility | **Automated part accepted** (14 Dec); foreground session approved and prepared, not run (waits for Louis) | §3 W8; `reports/F2-W8.md`; DEVICE_CHECKS §15 |
-| Final verification and report | **Outstanding** | §3, end |
+| W8 Desktop input and accessibility | **Accepted** (15 Dec): automated part, and the foreground session on Louis's general assessment (no individual outcomes) | §3 W8; `reports/F2-W8.md`; `reports/F2-FINAL.md` §1 |
+| Final verification and report | **Done, for review** (15 Dec) | `reports/F2-FINAL.md`: bounded restore, large-file intake, Put back…, intermittent failures |
 | Real-backup rehearsal (F2-Q7) | **Cancelled** | Never authorised or run |
 
 ### 0.2 Retired: don't build or verify these
@@ -66,7 +66,7 @@ The large structured notebook (`largeSpec(5000)`: 5,000 preparations of 8 lines 
 - **W5 settled** (`reports/F2-W5.md` §4): the ingredient page, the editor's name lists, comparison, the drafts list, the pickers and deletion checks read by key, as field projections or in the core; the Library list, the drafts list and the pickers still list everything (337, 267 and 108 ms at 5,000, as field projections), and matching a new ingredient by name reads every ingredient (18 ms at 300 ingredients).
 - **Still proportional to the notebook** (as found before W5), each to be profiled at 5,000 when its screen is built or changed: the Library collection list (`libraryIndex`, about 1.2 s at 5,000; listing everything is inherent, but W5 can page or index it); the ingredient page (`ingredientView` reads formulations, preparations and dishes whole for names); history and comparison (`development.ts`); matching a new ingredient by name (`createIngredient` reads every ingredient). Rebuilding indexes, the integrity check and upgrades read everything by nature. W6's search index must not read whole tables per keystroke.
 - **W6 settled** (`reports/F2-W6.md` §4): search reads no whole table; the index is in the storage core (FTS5) and a derived table kept in step by the commit. At 5,000: keystroke to rendered results in the app p95 124 ms (max 156); the storage and TypeScript part alone p95 77 ms while typing; writes about 1–2 ms more. A restore now also rebuilds the search index (one more pass over the records).
-- **Backup** (D170, `reports/H-CLOSURE.md` §4): the core held the whole notebook several times over while backing up (2.3 GB at 5,000). It now streams `data.json` from rows as stored: about 4 MB at 1,000, 2,000 and 5,000 preparations, and quicker (1.2 s against 5.4 s at 5,000). **Restore is still proportional** (the core peaks at about 1.3 GB at 5,000, because the whole data is parsed and passed to the page to be planned and written). That is what F2-6's replacement measures, so it must be bounded **before adoption**; it isn't needed for W5 or W6.
+- **Backup** (D170, `reports/H-CLOSURE.md` §4): the core held the whole notebook several times over while backing up (2.3 GB at 5,000). It now streams `data.json` from rows as stored: about 4 MB at 1,000, 2,000 and 5,000 preparations, and quicker (1.2 s against 5.4 s at 5,000). **Restore is still proportional** (the core peaks at about 1.3 GB at 5,000, because the whole data is parsed and passed to the page to be planned and written). That is what F2-6's replacement measures, so it must be bounded **before adoption**; it isn't needed for W5 or W6. **Bounded on 15 Dec** (`reports/F2-FINAL.md` §3): the core streams the records into staging; core peak 133 MB and whole app 666 MB at 5,000.
 
 ### 0.4 Estimate
 

@@ -403,3 +403,12 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Corrected**: Enter during an IME composition only ends it everywhere text is added (steps, guidance, tags, list values; Escape in search, Ctrl+Enter in the editor); a pressed button that becomes disabled keeps the focus nearby (`ui/keepFocus.ts`); removing an ingredient or a step puts the focus on the row that takes its place, and adding a list value returns it to the list; "Remove ingredient" and "Remove step" say which.
 - **Journeys**: `e2e/w8-input.spec.ts`: dead-key accents and Japanese composition saved as composed (CDP emulation), formatted paste arriving plain, the caret kept while another window saves, focus kept, removal names, keyboard alone through the Library with rings and 48 px targets, one main heading and window titles naming the record, and a long recipe typed, pasted, corrected and navigated while another window keeps saving.
 - **Not yet**: the foreground session (DEVICE_CHECKS §15: real keyboards and input method, clipboard, window activation, Narrator) awaits Louis's agreement. Report: `reports/F2-W8.md`.
+
+## F2 final verification and closure (15 December 2026)
+
+- **Bounded restore**: the storage core streams a backup's records straight into the staging notebook, as their exact text, in one transaction that commits only after the whole archive is checked. The page applies row fixes, identity, indexes and search in batches. At 5,000 preparations the whole app peaks at 666 MB (4,232 MB before), the core at 133 MB (1,348 MB), in about 24 s (93 s). The backup format is unchanged.
+- **Large files**: the 1 GB synthetic failure is the Testing tools sending files through the page (F1's finding); adding chosen files, which the core streams from disk, takes 1 GB with a rise of 6–54 MB, then backs up and restores it. Adding a file is kill-tested.
+- **Put back…** in Settings → Recovery copies, with H-CLOSURE §6's wording and confirmation; refused with another window open; the replaced notebook kept.
+- **Resume**: the screen to resume on is remembered before it is shown (the intermittent resume failure's cause).
+- **W8 accepted** on Louis's general assessment; no individual outcomes recorded.
+- **Verification**: recorded build 63143e7, unit 1,030 passed, core 40, journeys 180 passed with 4 worker terminations (passed when run on their own) and 6 refused by design; latency p95 140 ms. Report: `reports/F2-FINAL.md`.
