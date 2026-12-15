@@ -6,12 +6,13 @@
  */
 
 import { captureLabel, countMedia, type MediaCounts } from '../domain/capture/capture';
-import { isEvidential, refKey, type AssociationRole, type CaptureStatus, type EvidenceNow, type EvidenceOutcome, type RecordKind, type RecordRef } from '../domain/capture/types';
+import { isEvidential, refKey, type AssociationRole, type CaptureStatus, type EvidenceNow, type EvidenceOutcome, type RecordKind, type RecordRef, type UncertaintyKind, type UncertaintyResolution } from '../domain/capture/types';
 import type { Restriction } from '../domain/restriction/restriction';
 import { lineText } from '../domain/search/entries';
 import { capturesWithStatus, linksFrom, linksTo } from './captures';
 import { headRevision } from './drafts';
-import type { Capture, FormulationRevision, GusDatabase, MediaRecord } from './schema';
+import type { Capture, Dot, FormulationRevision, GusDatabase, MediaRecord, Uncertainty } from './schema';
+import { effectiveRestriction, uncertaintiesAbout } from './uncertainties';
 
 const live = <T extends { deletedAt: string | null }>(row: T | undefined): row is T => Boolean(row && !row.deletedAt);
 
@@ -316,4 +317,115 @@ export async function currentElements(db: GusDatabase, formulationId: string): P
 export async function formulationsOf(db: GusDatabase, preparationId: string): Promise<{ id: string; name: string; hasVersion: boolean }[]> {
   const fs = (await db.formulations.where('preparationId').equals(preparationId).toArray()).filter(live);
   return Promise.all(fs.map(async (f) => ({ id: f.id, name: f.name || 'Main recipe', hasVersion: Boolean(await headRevision(db, f)) })));
+}
+
+// ─── F3-C: uncertainty and disagreeing evidence (D176) ──────────────────
+
+/** One piece of evidence in a disagreement, shown with the others. */
+export interface DisagreeingPiece {
+  associationId: string;
+  /** Null when the capture or the link has since been deleted: the disagreement still says it was there. */
+  captureId: string | null;
+  label: string;
+  capturedAt: string | null;
+  part: string | null;
+  outcome: EvidenceOutcome | null;
+  revisionNumber: number | null;
+  element: string | null;
+  now: EvidenceNow | null;
+}
+
+export interface UncertaintyView {
+  id: string;
+  /** The change it was shown at: passed back so a stale action is refused. */
+  dot: Dot;
+  kind: UncertaintyKind;
+  note: string;
+  status: 'open' | 'resolved';
+  resolution: UncertaintyResolution | null;
+  earlierResolutions: UncertaintyResolution[];
+  /** As it stands: never lower than recorded, stricter if what it's about was tightened. */
+  restriction: Restriction;
+  /** What it's about, as it is now. */
+  about: { kind: RecordKind; id: string; name: string; href: string | null; deleted: boolean };
+  /** About a recipe's line or step: that version, its words then, and how it compares now. */
+  revisionNumber: number | null;
+  element: string | null;
+  now: EvidenceNow | null;
+  /** Disagreements: every piece, in the order they were captured. Empty otherwise. */
+  pieces: DisagreeingPiece[];
+  createdAt: string;
+}
+
+async function piece(db: GusDatabase, associationId: string): Promise<DisagreeingPiece> {
+  const a = await db.associations.get(associationId);
+  const c = a && a.from.kind === 'capture' ? await db.captures.get(a.from.id) : undefined;
+  const gone = !live(a) || !live(c);
+  const ev = a && isEvidential(a.to) ? await elementWords(db, a.to.revisionId, a.to.elementId) : { number: null, element: null };
+  const media = live(c) ? await mediaById(db, c.mediaRecordIds) : new Map<string, MediaRecord>();
+  return {
+    associationId,
+    captureId: gone ? null : c!.id,
+    label: gone ? 'Deleted evidence' : captureLabel(c!, c!.mediaRecordIds.map((m) => media.get(m)?.type ?? '').filter(Boolean)),
+    capturedAt: live(c) ? c.capturedAt : null,
+    part: a?.part ?? null,
+    outcome: a?.outcome ?? null,
+    revisionNumber: ev.number,
+    element: ev.element,
+    now: a && isEvidential(a.to) ? await evidenceNow(db, a.to) : null,
+  };
+}
+
+async function uncertaintyView(db: GusDatabase, u: Uncertainty): Promise<UncertaintyView> {
+  const d = await describe(db, u.about);
+  const ev = isEvidential(u.about) ? await elementWords(db, u.about.revisionId, u.about.elementId) : { number: null, element: null };
+  const pieces = await Promise.all(u.evidenceIds.map((id) => piece(db, id)));
+  pieces.sort((x, y) => (x.capturedAt ?? '').localeCompare(y.capturedAt ?? ''));
+  return {
+    id: u.id,
+    dot: u.dot,
+    kind: u.kind,
+    note: u.note,
+    status: u.status,
+    resolution: u.resolution,
+    earlierResolutions: u.earlierResolutions,
+    restriction: await effectiveRestriction(db, u),
+    about: { kind: u.about.kind, id: u.about.id, ...d },
+    revisionNumber: ev.number,
+    element: ev.element,
+    now: isEvidential(u.about) ? await evidenceNow(db, u.about) : null,
+    pieces,
+    createdAt: u.createdAt,
+  };
+}
+
+/**
+ * What the chef noted as uncertain, and the disagreements, for a record: a
+ * capture (about it, or with its evidence in a disagreement), a recipe, or a
+ * preparation (each of its recipes). Open ones first, then newest first.
+ * Found by index, never by reading every capture.
+ */
+export async function uncertaintiesFor(db: GusDatabase, ref: { kind: 'capture' | 'formulation' | 'preparation'; id: string }): Promise<UncertaintyView[]> {
+  const found = new Map<string, Uncertainty>();
+  const add = (rows: Uncertainty[], keep: (u: Uncertainty) => boolean = () => true) => rows.filter(keep).forEach((u) => found.set(u.id, u));
+  if (ref.kind === 'capture') {
+    add(await uncertaintiesAbout(db, ref));
+    const evidence = (await linksFrom(db, ref)).filter((a) => a.role === 'evidence' && isEvidential(a.to));
+    const ids = new Set(evidence.map((a) => a.id));
+    for (const f of new Set(evidence.map((a) => a.to.id))) add(await uncertaintiesAbout(db, { kind: 'formulation', id: f }), (u) => u.evidenceIds.some((e) => ids.has(e)));
+  } else {
+    const formulations = ref.kind === 'formulation' ? [ref.id] : (await db.formulations.where('preparationId').equals(ref.id).toArray()).filter(live).map((f) => f.id);
+    for (const f of formulations) add(await uncertaintiesAbout(db, { kind: 'formulation', id: f }));
+  }
+  const views = await Promise.all([...found.values()].map((u) => uncertaintyView(db, u)));
+  return views.sort((a, b) => (a.status === b.status ? b.createdAt.localeCompare(a.createdAt) : a.status === 'open' ? -1 : 1));
+}
+
+/** Other evidence for the same recipe, from any capture: what a piece can be said to disagree with. */
+export async function otherEvidenceFor(db: GusDatabase, associationId: string): Promise<DisagreeingPiece[]> {
+  const a = await db.associations.get(associationId);
+  if (!live(a) || a.role !== 'evidence' || !isEvidential(a.to)) return [];
+  const others = (await linksTo(db, { kind: 'formulation', id: a.to.id })).filter((o) => o.id !== associationId && o.role === 'evidence' && o.from.kind === 'capture');
+  const pieces = await Promise.all(others.map((o) => piece(db, o.id)));
+  return pieces.filter((p) => p.captureId).sort((x, y) => (y.capturedAt ?? '').localeCompare(x.capturedAt ?? ''));
 }

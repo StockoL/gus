@@ -54,12 +54,14 @@ import { upgradeToV7 } from './upgrades/v7';
  *      from (`origin`), `filename`, `capturedAt` (null: unknown) and `derivatives`.
  *      An earlier build would drop captures from its backups of this notebook and
  *      couldn't show what a photo is evidence for, so it refuses it (D136).
+ * 12 — F3-C: `uncertainties` (additive). An earlier build would drop the chef's recorded
+ *      doubts and disagreements from its backups, so it refuses the notebook (D136).
  *
  * The principle (D136): this version advances whenever an older build could interpret
  * newer records in a materially misleading or unsafe way, even when the stored
  * structure is still physically compatible.
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 /** A change by one device: its id and its counter at that change (CONTINUITY.md §4). */
 export interface Dot {
@@ -228,6 +230,8 @@ export interface PreparationUse {
 export type Capture = K.Capture & RecordBase;
 /** A supplementary link between two records, with a role (D111). Its own aggregate. */
 export type Association = K.Association & RecordBase;
+/** F3-C: an uncertainty or disagreement the chef recorded (D176). Its own aggregate. */
+export type Uncertainty = K.Uncertainty & RecordBase;
 
 export const TERMINAL_RUN_STATES: readonly RunState[] = ['complete', 'failed'];
 
@@ -253,6 +257,7 @@ export const RECORD_TABLES = [
   'sources',
   'captures',
   'associations',
+  'uncertainties',
 ] as const;
 
 /** Tables schema v7 retired (D169): accepted in an older backup and discarded. */
@@ -289,6 +294,7 @@ export class GusDatabase extends Database {
   declare searchEntries: EntityTable<SearchEntry, 'id'>;
   declare captures: EntityTable<Capture, 'id'>;
   declare associations: EntityTable<Association, 'id'>;
+  declare uncertainties: EntityTable<Uncertainty, 'id'>;
 
   /**
    * Search entries are kept current in every commit (searchIndex.ts). A restore
@@ -376,6 +382,10 @@ export class GusDatabase extends Database {
       .upgrade(async (db) => {
         await db.table('mediaRecords').toCollection().modify((row: Record<string, unknown>) => void fixMediaV11(row));
       });
+    // F3-C (D176): uncertainties and disagreements. Additive: existing data needs no upgrade.
+    this.version(12).stores({
+      uncertainties: 'id, aggregateId, aboutKey, status',
+    });
   }
 
   protected override isRecordTable(table: string): boolean {

@@ -3,7 +3,7 @@
   "purpose": "Composition refinement (W7b): the library notebook with sixteen drafts not adopted, so the collection is judged with drafts in realistic numbers",
   "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
   "synthetic": true,
-  "schemaVersion": 11,
+  "schemaVersion": 12,
   "counts": {
     "kitchens": 1,
     "ingredients": 47,

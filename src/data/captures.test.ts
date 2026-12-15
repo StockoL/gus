@@ -29,7 +29,7 @@ import {
 import { checkIntegrity } from './integrity';
 import { addMedia, unreferencedBlobs } from './mediaStore';
 import { fixMediaV11, upgradeRows } from './rowFixes';
-import { GusDatabase } from './schema';
+import { GusDatabase, SCHEMA_VERSION } from './schema';
 import { searchNotebook } from './search';
 import { emptyDatabase, freshDatabase, syntheticImage } from './testing';
 
@@ -268,7 +268,7 @@ describe('upgrades and backups', () => {
     const db = new GusDatabase(name);
     opened.push(db);
     await db.open();
-    expect(db.verno).toBe(11);
+    expect(db.verno).toBe(SCHEMA_VERSION);
     expect((await db.mediaRecords.get(id))!).toEqual({ ...asBefore, origin: 'unknown', filename: null, capturedAt: null, derivatives: [] });
     expect(await db.captures.count()).toBe(0);
     expect(await checkIntegrity(db)).toEqual([]);

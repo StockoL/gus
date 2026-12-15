@@ -10,7 +10,7 @@ import { contentProblems } from '../domain/formulations/editing';
 import { isAtLeastAsStrict, type Restriction } from '../domain/restriction/restriction';
 import { isEvidential, refKey, type RecordKind } from '../domain/capture/types';
 import { checkBlobFiles } from './mediaStore';
-import { RECORD_TABLES, TERMINAL_RUN_STATES, type Association, type Capture, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product } from './schema';
+import { RECORD_TABLES, TERMINAL_RUN_STATES, type Association, type Capture, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product, type Uncertainty } from './schema';
 import { engine } from './store/engine';
 
 export interface IntegrityProblem {
@@ -270,12 +270,43 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
       if (!a.outcome || !OUTCOMES.has(a.outcome)) report('associations', a.id, 'evidence has no outcome');
     } else if (a.outcome !== null) report('associations', a.id, 'only evidence has an outcome');
   });
+
+  // F3-C (D176): uncertainties and disagreements. Evidence is checked against every link,
+  // live or deleted: a disagreement keeps a piece whose capture was deleted since.
+  const evidenceFor = new Map<string, string>();
+  await picks<Row & { role: string; to: { kind: string; id: string; revisionId?: string } }>(
+    'associations',
+    ['id', 'role', 'to'],
+    (a) => void (a.role === 'evidence' && a.to.revisionId && evidenceFor.set(a.id, a.to.id)),
+    false,
+  );
+  await each<Uncertainty>('uncertainties', (u) => {
+    if (!UNCERTAINTY_KINDS.has(u.kind)) report('uncertainties', u.id, `unknown kind "${u.kind}"`);
+    if (!RESTRICTIONS.has(u.restriction)) report('uncertainties', u.id, `unknown restriction "${u.restriction}"`);
+    if (u.status !== 'open' && u.status !== 'resolved') report('uncertainties', u.id, `unknown status "${String(u.status)}"`);
+    if ((u.status === 'resolved') !== Boolean(u.resolution)) report('uncertainties', u.id, 'a resolution is kept exactly when it is resolved');
+    for (const r of [...(u.resolution ? [u.resolution] : []), ...u.earlierResolutions]) {
+      if (!RESOLUTIONS.has(r.kind)) report('uncertainties', u.id, `unknown resolution "${r.kind}"`);
+      else if (r.kind === 'context' && !r.note.trim()) report('uncertainties', u.id, 'a resolution by context says nothing of the contexts');
+    }
+    if (u.about.kind !== 'capture' && u.about.kind !== 'formulation') report('uncertainties', u.id, `about: unknown kind "${String(u.about.kind)}"`);
+    else if (!ends[u.about.kind].has(u.about.id)) report('uncertainties', u.id, `about: ${u.about.kind} ${u.about.id} is missing`);
+    if (u.aboutKey !== refKey(u.about)) report('uncertainties', u.id, "about: its index key doesn't match the record it points at");
+    if (isEvidential(u.about) && revisionById.get(u.about.revisionId)?.formulationId !== u.about.id) report('uncertainties', u.id, 'about: a version that is missing or belongs to another recipe');
+    if (u.kind === 'conflicting-evidence') {
+      if (u.about.kind !== 'formulation' || isEvidential(u.about)) report('uncertainties', u.id, 'a disagreement is about a recipe');
+      if (new Set(u.evidenceIds).size < 2 || new Set(u.evidenceIds).size !== u.evidenceIds.length) report('uncertainties', u.id, 'a disagreement needs two or more different pieces of evidence');
+      for (const id of u.evidenceIds) if (evidenceFor.get(id) !== u.about.id) report('uncertainties', u.id, `evidence ${id} is missing or for another recipe`);
+    } else if (u.evidenceIds.length) report('uncertainties', u.id, 'only a disagreement joins evidence');
+  });
   return problems;
 }
 
 const CAPTURE_STATUSES = new Set<string>(['open', 'organised', 'set-aside']);
 const ROLES = new Set<string>(['about', 'evidence', 'related', 'mentions']);
 const OUTCOMES = new Set<string>(['pending', 'worked-in', 'kept-separate', 'set-aside']);
+const UNCERTAINTY_KINDS = new Set<string>(['missing-quantity', 'ambiguous-unit', 'unclear-handwriting', 'inferred-ingredient', 'unconfirmed-instruction', 'unknown-yield', 'unknown-storage', 'conflicting-evidence', 'other']);
+const RESOLUTIONS = new Set<string>(['corrected', 'separate', 'context', 'confirmed', 'other']);
 
 /** What content's references are checked against. */
 export interface ContentReferences {

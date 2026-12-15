@@ -22,6 +22,7 @@ import { isEvidential, refKey, type AssociationOrigin, type AssociationRole, typ
 import { isAtLeastAsStrict, loosen, type LooseningAssertion, type Restriction } from '../domain/restriction/restriction';
 import type { Deleted } from './deletion';
 import { createRecord, tombstone, updateRecord } from './records';
+import { tightenUncertaintiesFor, uncertaintiesAbout } from './uncertainties';
 import type { Association, Capture, GusDatabase, MediaRecord } from './schema';
 
 export class CaptureError extends Error {}
@@ -144,6 +145,9 @@ export async function setCaptureRestriction(db: GusDatabase, id: string, request
     const result = loosen(capture.restriction, requested, assertion);
     await updateRecord<Capture>(db, 'captures', id, { restriction: result.restriction, restrictionAssertion: result.assertion });
     await tightenMedia(db, capture.mediaRecordIds, result.restriction);
+    // F3-C: what the chef noted about it, or about its evidence, goes with it (only ever tightened).
+    const evidence = (await linksFrom(db, { kind: 'capture', id })).filter((a) => a.role === 'evidence');
+    await tightenUncertaintiesFor(db, id, result.restriction, evidence);
   });
 }
 
@@ -231,7 +235,8 @@ export async function capturesWithStatus(db: GusDatabase, status: CaptureStatus)
 }
 
 /**
- * Deletes a capture: the capture, its links (either way) and its media, each
+ * Deletes a capture: the capture, its links (either way), its media and what
+ * was noted about it (F3-C), each
  * a tombstone, in one change. Undo (`undoDeleteCapture`) brings back exactly
  * these.
  */
@@ -243,6 +248,12 @@ export async function deleteCapture(db: GusDatabase, id: string): Promise<Captur
     for (const a of [...(await linksFrom(db, ref)), ...(await linksTo(db, ref))]) {
       await tombstone(db, 'associations', a.id);
       rows.push({ table: 'associations', id: a.id });
+    }
+    // F3-C: what was noted about the capture itself goes with it. A disagreement its
+    // evidence was in stays with the recipe, showing that piece as deleted.
+    for (const u of await uncertaintiesAbout(db, ref)) {
+      await tombstone(db, 'uncertainties', u.id);
+      rows.push({ table: 'uncertainties', id: u.id });
     }
     for (const m of capture.mediaRecordIds) {
       if (!live(await db.mediaRecords.get(m))) continue;

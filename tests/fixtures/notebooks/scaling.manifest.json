@@ -3,7 +3,7 @@
   "purpose": "Working quantities (F2-S): an exact, approximate and range anchor, fixed, adjust and not-scalable lines, a nested preparation line, a recipe without a yield, and a dish with amounts per portion",
   "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
   "synthetic": true,
-  "schemaVersion": 11,
+  "schemaVersion": 12,
   "counts": {
     "kitchens": 1,
     "ingredients": 15,

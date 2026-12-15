@@ -118,3 +118,57 @@ export type EvidenceNow =
   | { state: 'element-changed'; currentNumber: number; now: string }
   | { state: 'element-removed'; currentNumber: number }
   | { state: 'gone' };
+
+/**
+ * F3-C (GUS §43–44, D176): what the chef isn't sure of, recorded by hand.
+ * Optional and never a task: nothing asks for one, nothing counts them, and
+ * nothing here works out a conflict or a correction by itself.
+ *
+ * `conflicting-evidence` holds two or more pieces of evidence (associations)
+ * for one recipe that the chef says disagree. Neither the newer nor the first
+ * of them is taken as right: they're shown together until the chef records
+ * what was decided, or that both hold in different contexts.
+ */
+export type UncertaintyKind =
+  | 'missing-quantity'
+  | 'ambiguous-unit'
+  | 'unclear-handwriting'
+  | 'inferred-ingredient'
+  | 'unconfirmed-instruction'
+  | 'unknown-yield'
+  | 'unknown-storage'
+  | 'conflicting-evidence'
+  | 'other';
+
+/** How an uncertainty was settled, by the chef. The evidence itself is never changed by it. */
+export type ResolutionKind = 'corrected' | 'separate' | 'context' | 'confirmed' | 'other';
+
+export interface UncertaintyResolution {
+  kind: ResolutionKind;
+  /** The chef's words: what was decided, or the contexts in which each holds. Required for `context`. */
+  note: string;
+  at: string;
+}
+
+export interface Uncertainty {
+  kind: UncertaintyKind;
+  /**
+   * What it's about: a capture (as it is now), or a recipe. A recipe is named
+   * by its exact version, and line or step where given (`EvidentialRef`), so
+   * the doubt stays with the words it was about; a disagreement names the
+   * recipe only (`NavigationalRef`), its evidence carrying the versions.
+   */
+  about: RecordRef;
+  /** `refKey(about)`: indexed, so a record's uncertainties are found from it. */
+  aboutKey: string;
+  /** Conflicting evidence only: the evidence associations that disagree (two or more, one recipe). */
+  evidenceIds: string[];
+  note: string;
+  status: 'open' | 'resolved';
+  /** Set when resolved; null while open. */
+  resolution: UncertaintyResolution | null;
+  /** Resolutions made before it was reopened, oldest first: a deliberate decision is never lost. */
+  earlierResolutions: UncertaintyResolution[];
+  /** At least as restricted as what it was about when recorded (§7.4); only ever tightened. */
+  restriction: Restriction;
+}
