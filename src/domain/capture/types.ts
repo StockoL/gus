@@ -105,3 +105,16 @@ export interface MediaDerivative {
   purpose: 'display' | 'thumbnail';
   blobHash: string;
 }
+
+/**
+ * Evidence against the recipe as it is now (F3.4). Evidence always points at
+ * the exact version it was kept against; this says whether that's still the
+ * current one, and if not, what became of the line or step.
+ */
+export type EvidenceNow =
+  | { state: 'current' }
+  | { state: 'earlier'; currentNumber: number }
+  | { state: 'element-same'; currentNumber: number }
+  | { state: 'element-changed'; currentNumber: number; now: string }
+  | { state: 'element-removed'; currentNumber: number }
+  | { state: 'gone' };

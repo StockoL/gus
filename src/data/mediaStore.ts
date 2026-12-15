@@ -81,20 +81,33 @@ export async function addChosenFile(
   options: { restriction?: Restriction; origin?: Extract<MediaOrigin, 'file' | 'import'> } = {},
 ): Promise<string> {
   const stored = await engine().addFile(path);
-  const type = typeFromName(path);
-  await recordBlob(db, stored, type);
-  return createRecord<MediaRecord>(db, 'mediaRecords', {
-    blobHash: stored.hash,
-    type,
-    size: stored.size,
-    restriction: options.restriction ?? 'unknown',
-    inherentlyWorkplace: false,
-    original: true,
-    origin: options.origin ?? 'file',
-    filename: path.split(/[\\/]/).pop() || null,
-    // When a chosen file was taken isn't known: its file dates say when it was copied, not when it was captured.
-    capturedAt: null,
-    derivatives: [],
+  return recordStoredFile(db, stored, { type: typeFromName(path), filename: path.split(/[\\/]/).pop() || null, origin: options.origin ?? 'file', restriction: options.restriction });
+}
+
+/**
+ * The media record for a file the core has already stored (`addFile`): the
+ * blob's row and the record, together. When it was taken isn't known: a
+ * file's dates say when it was copied or changed, not when it was captured.
+ */
+export async function recordStoredFile(
+  db: GusDatabase,
+  stored: { hash: string; size: number },
+  options: { type: string; filename: string | null; origin: Extract<MediaOrigin, 'file' | 'import'>; restriction?: Restriction },
+): Promise<string> {
+  return db.transaction(async (db) => {
+    await recordBlob(db, stored, options.type);
+    return createRecord<MediaRecord>(db, 'mediaRecords', {
+      blobHash: stored.hash,
+      type: options.type,
+      size: stored.size,
+      restriction: options.restriction ?? 'unknown',
+      inherentlyWorkplace: false,
+      original: true,
+      origin: options.origin,
+      filename: options.filename,
+      capturedAt: null,
+      derivatives: [],
+    });
   });
 }
 

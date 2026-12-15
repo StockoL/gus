@@ -1,0 +1,358 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, invoke, test, type Page } from './app';
+import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp, restoreFixture, setTextSize } from './helpers';
+import { RUN_DIR } from './runDir';
+
+/**
+ * F3.2: capture and the quiet Inbox, as the chef uses them. Typed words kept
+ * in two taps; what's being written survives Escape and closing; the record
+ * on screen offered as what it's about, and removable; photos and files kept
+ * as originals; links found on the records themselves; set aside, edit,
+ * delete with Undo. Synthetic data only (the scaling fixture, a generated
+ * image).
+ */
+
+const captureButton = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Capture' });
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Capture' });
+const words = (page: Page) => dialog(page).getByRole('textbox', { name: 'What do you want to keep?' });
+
+/** A tiny synthetic PNG (a 2×2 image), written to a temporary file. */
+function syntheticPng(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'gus-capture-'));
+  const path = join(dir, 'board-by-the-pass.png');
+  writeFileSync(path, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==', 'base64'));
+  return path;
+}
+
+async function shot(page: Page, name: string) {
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) if (Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) a.finish();
+  });
+  mkdirSync(join(RUN_DIR, 'f3-shots'), { recursive: true });
+  await page.screenshot({ path: join(RUN_DIR, 'f3-shots', `${test.info().project.name}-${name}.png`) });
+}
+
+async function openPreparation(page: Page, name: string): Promise<string> {
+  await openApp(page, '/library');
+  await page.getByRole('list', { name: 'Preparations' }).getByRole('link', { name: new RegExp(`^${name}`) }).click();
+  await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+  return new URL(page.url()).pathname;
+}
+
+test.describe('F3: capture and the Inbox', () => {
+  test('typed words kept in two taps, back where the chef was, waiting in the Inbox', async ({ page }) => {
+    await restoreFixture(page, 'scaling');
+    const where = await openPreparation(page, 'Velouté');
+    await captureButton(page).click();
+    await expect(words(page)).toBeFocused();
+    // Nothing to classify first; the record on screen is offered, and can be removed.
+    await expect(dialog(page)).toContainText('About the preparation Velouté');
+    await dialog(page).getByRole('button', { name: 'Not about this' }).click();
+    await expect(dialog(page)).not.toContainText('About the preparation');
+    await words(page).fill('Chef: rest the lamb twelve minutes before carving\nthen glaze');
+    await dialog(page).getByRole('button', { name: 'Keep' }).click();
+    await expect(dialog(page)).toBeHidden();
+    // Back where they were, with where it went.
+    expect(new URL(page.url()).pathname).toBe(where);
+    const kept = page.getByRole('status').filter({ hasText: 'Kept in the Inbox' });
+    await expect(kept).toContainText('Chef: rest the lamb twelve minutes before carving');
+    await shot(page, 'kept');
+    await kept.getByRole('link', { name: 'View' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Chef: rest the lamb twelve minutes before carving' })).toBeVisible();
+    await expect(page.locator('.capture-page__words')).toHaveText('Chef: rest the lamb twelve minutes before carving\nthen glaze');
+    await expect(page.locator('.capture-page')).toContainText('Not linked to anything yet');
+    await expectNoAxeViolations(page, 'capture page');
+    await expectNoHorizontalOverflow(page, 'capture page');
+    await shot(page, 'capture-page');
+
+    // Set aside, then brought back.
+    await page.getByRole('button', { name: 'Set aside' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Set aside.' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Waiting to be sorted' })).toHaveCount(0);
+    await page.getByRole('checkbox', { name: /Show set aside/ }).check();
+    await page.getByRole('link', { name: /Chef: rest the lamb/ }).click();
+    await page.getByRole('button', { name: 'Bring back' }).click();
+    // Brought back: the chef stays on it, told where it is, and the list reflects it.
+    await expect(page.getByRole('status').filter({ hasText: 'Back in the Inbox.' })).toBeVisible();
+    await openApp(page, '/inbox');
+    // Nothing set aside now: turning the choice off removes it, quietly (no "(0)" to look after).
+    await page.getByRole('checkbox', { name: /Show set aside/ }).click();
+    await expect(page.getByRole('list', { name: 'Waiting to be sorted' }).getByRole('link', { name: /Chef: rest the lamb/ })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: /Show set aside/ })).toHaveCount(0);
+  });
+
+  test('what’s being written survives Escape and closing; discarding asks', async ({ page, app }, info) => {
+    test.skip(info.project.name === 'phone-320', 'phone-390 and desk cover it');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await words(page).fill('Ask the sous about the pastry order');
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(captureButton(page)).toBeFocused();
+    await captureButton(page).click();
+    await expect(words(page)).toHaveValue('Ask the sous about the pastry order');
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+
+    // Even across closing the app.
+    const again = await app.relaunch();
+    await openApp(again, '/');
+    await captureButton(again).click();
+    await expect(words(again)).toHaveValue('Ask the sous about the pastry order');
+    await dialog(again).getByRole('button', { name: 'Discard…' }).click();
+    await expect(dialog(again)).toContainText('Discard what you’ve written?');
+    await dialog(again).getByRole('button', { name: 'Keep writing' }).click();
+    await expect(words(again)).toHaveValue('Ask the sous about the pastry order');
+    await dialog(again).getByRole('button', { name: 'Discard…' }).click();
+    await dialog(again).getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(dialog(again)).toBeHidden();
+    await captureButton(again).click();
+    await expect(words(again)).toHaveValue('');
+    await expect(dialog(again).getByRole('button', { name: 'Keep' })).toBeDisabled();
+  });
+
+  test('about the record on screen: found on that record, never only in the Inbox', async ({ page }) => {
+    await restoreFixture(page, 'scaling');
+    const velouté = await openPreparation(page, 'Velouté');
+    await captureButton(page).click();
+    await words(page).fill('Thinner for the fish course');
+    await dialog(page).getByRole('button', { name: 'Keep' }).click();
+    await expect(dialog(page)).toBeHidden();
+    await openApp(page, velouté);
+    const linked = page.getByRole('region', { name: 'Captures' });
+    await expect(linked.getByRole('link', { name: /Thinner for the fish course/ })).toBeVisible();
+    await linked.getByRole('link', { name: /Thinner for the fish course/ }).click();
+    await expect(page.locator('.capture-links')).toContainText('About Velouté');
+    // The recipe is untouched.
+    await openApp(page, velouté);
+    await expect(page.getByRole('list').filter({ hasText: 'Revision 1' }).getByRole('listitem')).toHaveCount(1);
+  });
+
+  test('a photo kept as the original, linked by the chef, tightened, then deleted and undone', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'once is enough; the phone widths check the page');
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await invoke(page, 'test_choose_next', { path: syntheticPng() });
+    await dialog(page).getByRole('button', { name: 'Add photo or file…' }).click();
+    await expect(dialog(page).getByRole('list', { name: 'Photos and files' })).toContainText('board-by-the-pass.png');
+    await dialog(page).getByRole('textbox', { name: /What’s in it\?/ }).fill('Whiteboard: tonight’s garnish changes');
+    await dialog(page).getByRole('button', { name: 'Keep' }).click();
+    await page.getByRole('status').filter({ hasText: 'Kept in the Inbox' }).getByRole('link', { name: 'View' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Whiteboard: tonight’s garnish changes' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'board-by-the-pass.png' })).toBeVisible();
+
+    // Linked by the chef, through search.
+    await page.getByRole('button', { name: 'Link to…' }).click();
+    const link = page.getByRole('dialog', { name: 'Link to…' });
+    await link.getByRole('searchbox', { name: /Find a recipe/ }).fill('dill oil');
+    await link.getByRole('radio', { name: /^Dill oil\s*Preparation$/ }).check();
+    await link.getByRole('button', { name: 'Link', exact: true }).click();
+    await expect(page.locator('.capture-links')).toContainText('About Dill oil');
+
+    // Workplace status: tightening needs nothing; loosening needs the chef's recorded choice.
+    await page.getByRole('button', { name: 'Workplace status…' }).click();
+    const status = page.getByRole('dialog', { name: 'Workplace status' });
+    await status.getByRole('combobox', { name: 'Workplace status' }).selectOption('workplace');
+    await status.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('.capture-page__mark')).toHaveText('Workplace material');
+    await page.getByRole('button', { name: 'Workplace status…' }).click();
+    await status.getByRole('combobox', { name: 'Workplace status' }).selectOption('personal');
+    await expect(status.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await status.getByRole('checkbox', { name: /I’m recording that this capture/ }).check();
+    await status.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('.capture-page__mark')).toHaveCount(0);
+
+    // Found by search, by what the chef wrote about it.
+    await openApp(page, '/library');
+    await page.getByRole('searchbox', { name: 'Search the Library' }).fill('garnish');
+    await expect(page.getByRole('link', { name: /Whiteboard: tonight’s garnish changes/ })).toBeVisible();
+
+    // Deleted with its photo and links, and Undo brings it all back.
+    await page.getByRole('link', { name: /Whiteboard: tonight’s garnish changes/ }).click();
+    await page.getByRole('button', { name: 'Delete…' }).click();
+    await page.getByRole('dialog', { name: 'Delete this capture?' }).getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText('Deleted “Whiteboard: tonight’s garnish changes”.')).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('link', { name: /Whiteboard: tonight’s garnish changes/ }).click();
+    await expect(page.getByRole('img', { name: 'board-by-the-pass.png' })).toBeVisible();
+    await expect(page.locator('.capture-links')).toContainText('About Dill oil');
+  });
+
+  test('a voice note kept as audio, never transcribed; dictated words are text', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'the synthetic microphone once is enough');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await words(page).fill('Dictated: check the walk-in temperature');
+    await dialog(page).getByRole('button', { name: 'Record a voice note' }).click();
+    const live = dialog(page).getByRole('status').filter({ hasText: 'Recording' });
+    await expect(live).toBeVisible();
+    await expect(dialog(page)).toContainText('Ask before recording anyone else');
+    await page.waitForTimeout(1500);
+    await live.getByRole('button', { name: 'Stop' }).click();
+    await expect(dialog(page).getByRole('list', { name: 'Photos and files' })).toContainText('Recording');
+    await dialog(page).getByRole('button', { name: 'Keep' }).click();
+    await page.getByRole('status').filter({ hasText: 'Kept in the Inbox' }).getByRole('link', { name: 'View' }).click();
+    await expect(page.locator('.capture-page__words')).toHaveText('Dictated: check the walk-in temperature');
+    const audio = page.locator('audio.capture-media__audio');
+    await expect(audio).toHaveCount(1);
+    expect(await audio.evaluate((a: HTMLAudioElement) => a.src.startsWith('blob:'))).toBe(true);
+    // Kept as recorded, with when it was made; nothing claims to know what was said.
+    await expect(page.locator('.capture-media__caption')).toContainText(/Recording · taken \d+ \w+ \d{4}/);
+    await expect(page.locator('.capture-page')).not.toContainText('Transcript');
+  });
+
+  test('a capture used as evidence, worked from beside the draft, and a new recipe made from another', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone-320', 'phone-390 and desk cover it');
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/');
+    const keepAndView = async (text: string) => {
+      await captureButton(page).click();
+      await words(page).fill(text);
+      await dialog(page).getByRole('button', { name: 'Keep' }).click();
+      await page.getByRole('status').filter({ hasText: 'Kept in the Inbox' }).getByRole('link', { name: 'View' }).click();
+      await expect(page.locator('.capture-page__words')).toHaveText(text);
+    };
+
+    // Evidence: kept against the recipe's current version and one step, with the part it comes from.
+    await keepAndView('Chef: blanch the dill ten seconds, not thirty');
+    await page.getByRole('button', { name: 'Use as evidence for…' }).click();
+    const ev = page.getByRole('dialog', { name: 'Use as evidence for…' });
+    await ev.getByRole('searchbox', { name: 'Find the recipe' }).fill('dill oil');
+    await ev.getByRole('radio', { name: 'Dill oil' }).check();
+    const element = ev.getByRole('combobox', { name: /About a line or step/ });
+    await expect(element.getByRole('option', { name: 'The whole recipe' })).toHaveCount(1);
+    const step = (await element.getByRole('option').allTextContents()).find((t) => t.startsWith('Step '))!;
+    await element.selectOption({ label: step });
+    await ev.getByRole('textbox', { name: /Which part of this capture/ }).fill('the first sentence');
+    await ev.getByRole('button', { name: 'Keep as evidence' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /Kept as evidence for Dill oil, version \d+\. The recipe hasn’t changed\./ })).toBeVisible();
+    await expect(page.locator('.capture-links')).toContainText('Evidence for Dill oil');
+    await expect(page.locator('.capture-links')).toContainText('Kept against still the current version.');
+    await expect(page.locator('.capture-links')).toContainText('Not yet worked in.');
+    await shot(page, 'evidence-kept');
+
+    // Found on the recipe, and worked from beside the draft.
+    await page.locator('.capture-links').getByRole('link', { name: 'Dill oil', exact: true }).click();
+    const linked = page.getByRole('region', { name: 'Captures' });
+    await expect(linked).toContainText('not yet worked in');
+    await linked.getByRole('link', { name: /Work from this/ }).click();
+    await expect(page).toHaveURL(/\/library\/edit\/[^?]+\?from=/);
+    if (info.project.name !== 'desk-1400') await page.getByRole('tab', { name: 'Working from' }).click();
+    const from = page.locator('.working-from');
+    await expect(from.locator('.capture-page__words')).toHaveText('Chef: blanch the dill ten seconds, not thirty');
+    await expect(from).toContainText('this recipe takes the first sentence');
+    await expect(from).toContainText(/Evidence kept against version \d+, about “.+”: still the current version\./);
+    await expectNoAxeViolations(page, 'working from');
+    await expectNoHorizontalOverflow(page, 'working from');
+    await shot(page, 'working-from');
+    await from.getByRole('button', { name: 'Worked in' }).click();
+    await expect(page.getByText(/^Worked in\./)).toBeVisible();
+    await expect(from.getByRole('button', { name: 'Worked in' })).toHaveAttribute('aria-pressed', 'true');
+    // How the draft reads is one tap away.
+    await from.getByRole('button', { name: 'Show how your draft reads' }).click();
+    await expect(page.getByRole('button', { name: 'Show what you’re working from' })).toBeVisible();
+
+    // Nothing pending: it has left the Inbox, and says what happened on its page.
+    await openApp(page, '/inbox');
+    await expect(page.getByRole('link', { name: /blanch the dill/ })).toHaveCount(0);
+
+    // A new recipe from another capture: a probable repeat is pointed out, never merged.
+    await keepAndView('Cucumber relish: salt, then vinegar, sugar and dill');
+    await page.getByRole('button', { name: 'New recipe from this…' }).click();
+    const nr = page.getByRole('dialog', { name: 'New recipe from this' });
+    const name = nr.getByRole('textbox', { name: 'Name' });
+    await expect(name).toHaveValue('Cucumber relish: salt, then vinegar, sugar and dill');
+    await name.fill('Pickled shallots');
+    await expect(nr.getByRole('note')).toContainText('Already in the notebook:');
+    await expect(nr.getByRole('note').getByRole('link', { name: 'Pickled shallots' })).toBeVisible();
+    await name.fill('Cucumber relish');
+    await expect(nr.getByRole('note')).toHaveCount(0);
+    await expect(nr.getByRole('radio', { name: 'Not workplace material' })).toHaveCount(0);
+    await nr.getByRole('textbox', { name: /Which part of this capture/ }).fill('the whole note');
+    await nr.getByRole('button', { name: 'Make the recipe' }).click();
+    await expect(page).toHaveURL(/\/library\/edit\/[^?]+\?from=/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Cucumber relish');
+    if (info.project.name !== 'desk-1400') await page.getByRole('tab', { name: 'Working from' }).click();
+    await expect(page.locator('.working-from .capture-page__words')).toHaveText('Cucumber relish: salt, then vinegar, sugar and dill');
+    await expect(page.locator('.working-from')).not.toContainText('Evidence kept against');
+  });
+
+  test('a folder of notes, photos and files imported as captures, with provenance and unknown dates', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'the native folder choice once is enough');
+    const root = join(mkdtempSync(join(tmpdir(), 'gus-import-')), 'Old notes');
+    mkdirSync(join(root, 'photos'), { recursive: true });
+    writeFileSync(join(root, 'beurre blanc.txt'), 'Beurre blanc\nReduce shallots in white wine, mount with cold butter.');
+    writeFileSync(join(root, 'photos', 'pass.png'), readFileSync(syntheticPng()));
+    writeFileSync(join(root, 'costing.pdf'), '%PDF-1.4 synthetic');
+    writeFileSync(join(root, '.DS_Store'), 'hidden');
+    const elsewhere = mkdtempSync(join(tmpdir(), 'gus-not-chosen-'));
+
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/inbox');
+    // Only a folder the chef chose can be looked in.
+    await expect(invoke(page, 'list_folder', { path: elsewhere })).rejects.toThrow(/only look in a folder you chose/);
+    await invoke(page, 'test_choose_next', { path: root });
+    await page.getByRole('button', { name: 'Import a folder…' }).click();
+    const review = page.getByRole('dialog', { name: 'Import “Old notes”?' });
+    await expect(review).toContainText('3 files: 1 note, 1 photo, 1 other file kept as they are.');
+    await expect(review).toContainText('1 hidden or system file, or link, left out.');
+    await expectNoAxeViolations(page, 'import review');
+    await shot(page, 'import-review');
+    await review.getByRole('button', { name: 'Import' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Imported from “Old notes” into the Inbox: 1 note, 1 photo, 1 other file kept as they are.' })).toBeVisible();
+    const list = page.getByRole('list', { name: 'Waiting to be sorted' });
+    await expect(list.getByRole('link')).toHaveCount(3);
+    await list.getByRole('link', { name: /beurre blanc/ }).click();
+    await expect(page.locator('.capture-page__words')).toHaveText('Beurre blanc\nReduce shallots in white wine, mount with cold butter.');
+    await expect(page.locator('.capture-page__meta')).toContainText('Imported from Old notes/beurre blanc.txt');
+    await expect(page.locator('.capture-page__meta')).toContainText('when it was captured isn’t known');
+    await expect(page.locator('.capture-page__meta')).toContainText('file last changed');
+    await shot(page, 'imported');
+    // Usable before it's interpreted: found by its words.
+    await openApp(page, '/library');
+    await page.getByRole('searchbox', { name: 'Search the Library' }).fill('shallots');
+    await expect(page.getByRole('link', { name: /beurre blanc/ })).toBeVisible();
+  });
+
+  test('the Inbox and a capture read well: axe light and dark, 200 % text, 48 px controls, no overflow', async ({ page }) => {
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/');
+    for (const text of ['Sous: more acid in the beurre blanc', 'Supplier: wild garlic in from Thursday']) {
+      await captureButton(page).click();
+      await words(page).fill(text);
+      // Kept while the last one's notice still shows: the notice never stands in the way, and
+      // what was typed straight after opening is what's kept.
+      await expect(words(page)).toHaveValue(text, { timeout: 5000 });
+      await expect(dialog(page).getByRole('button', { name: 'Keep' })).toBeEnabled({ timeout: 5000 });
+      await dialog(page).getByRole('button', { name: 'Keep' }).click({ timeout: 10_000 });
+      await expect(dialog(page)).toBeHidden();
+    }
+    await openApp(page, '/inbox');
+    await expect(page.getByRole('list', { name: 'Waiting to be sorted' }).getByRole('listitem')).toHaveCount(2);
+    await expectNoAxeViolations(page, 'inbox');
+    await expectNoHorizontalOverflow(page, 'inbox');
+    await shot(page, 'inbox');
+    await page.getByRole('link', { name: /Sous: more acid/ }).click();
+    for (const scheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expectNoAxeViolations(page, `capture ${scheme}`);
+    }
+    await setTextSize(page, 200);
+    await expectNoHorizontalOverflow(page, 'capture at 200 % text');
+    await setTextSize(page, 100);
+    for (const name of ['Link to…', 'Edit…', 'Workplace status…', 'Set aside', 'Delete…']) {
+      const box = await page.getByRole('button', { name }).boundingBox();
+      expect(box!.height, name).toBeGreaterThanOrEqual(47.5);
+    }
+    await captureButton(page).click();
+    await expectNoAxeViolations(page, 'capture dialog');
+    await shot(page, 'capture-dialog');
+    for (const name of ['Add photo or file…', 'Close']) {
+      const box = await dialog(page).getByRole('button', { name }).boundingBox();
+      expect(box!.height, name).toBeGreaterThanOrEqual(47.5);
+    }
+  });
+});

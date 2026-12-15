@@ -7,7 +7,8 @@
 import { LocationProvider, Route, Router, useLocation } from 'preact-iso';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { DEPLOYMENT, DEPLOYMENT_NOTICE } from './config/deployment';
-import { CaptureDialog } from './features/capture/CaptureDialog';
+import { CaptureDialog, KeptNotice, type Kept } from './features/capture/CaptureDialog';
+import { InboxScreen } from './features/capture/InboxScreen';
 import { JournalScreen, KitchenScreen, NotFoundScreen, TodayScreen } from './features/destinations/Destinations';
 import { CompareScreen } from './features/library/CompareScreen';
 import { FormulationEditorScreen } from './features/library/FormulationEditor';
@@ -28,14 +29,15 @@ const DESTINATIONS: Destination[] = [
 ];
 
 /** Paths worth reopening at start-up. Dialogs and the camera are never restored. */
-const RESUMABLE = new Set(['/', '/library', '/journal', '/kitchen', '/settings']);
+const RESUMABLE = new Set(['/', '/library', '/journal', '/kitchen', '/settings', '/inbox']);
 // The editor is resumable, so unfinished work reopens after a restart (S2).
-const resumable = (path: string) => RESUMABLE.has(path) || /^\/library\/(preparation|dish|ingredient|menu|supplier|edit)\/[^/]+$/.test(path);
+const resumable = (path: string) => RESUMABLE.has(path) || /^\/library\/(preparation|dish|ingredient|menu|supplier|edit)\/[^/]+$/.test(path) || /^\/inbox\/[^/]+$/.test(path);
 const RESUME_KEY = 'resume';
 
 function Shell() {
   const location = useLocation();
   const [capturing, setCapturing] = useState(false);
+  const [kept, setKept] = useState<Kept | null>(null);
   const first = useRef(true);
 
   // Where the chef was when Gus last ran, read once before anything below remembers this start's screen.
@@ -84,6 +86,8 @@ function Shell() {
         <Route path="/library/edit/:id" component={FormulationEditorScreen} />
         <Route path="/library/compare" component={CompareScreen} />
         <Route path="/library/:kind/:id" component={LibraryScreen} />
+        <Route path="/inbox" component={InboxScreen} />
+        <Route path="/inbox/:id" component={InboxScreen} />
         <Route path="/journal" component={JournalScreen} />
         <Route path="/kitchen" component={KitchenScreen} />
         <Route path="/settings" component={SettingsScreen} />
@@ -92,7 +96,8 @@ function Shell() {
         <Route path="/dev/tools" component={DEPLOYMENT === 'production' ? NotFoundScreen : ToolsScreen} />
         <Route default component={NotFoundScreen} />
       </Router>
-      <CaptureDialog open={capturing} onClose={() => setCapturing(false)} />
+      <CaptureDialog open={capturing} path={location.path} onClose={() => setCapturing(false)} onKept={setKept} />
+      <KeptNotice kept={kept} onDone={() => setKept(null)} />
     </AppShell>
   );
 }

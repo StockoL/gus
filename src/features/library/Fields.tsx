@@ -10,10 +10,8 @@ import { useRef, useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
 import { findOrAddListValue, listValues, type ListName } from '../../data/lists';
 import { ALLERGENS, type AllergenCode } from '../../domain/allergens/allergens';
-import { isAtLeastAsStrict, type Restriction } from '../../domain/restriction/restriction';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { errorText } from './RecordActions';
-import { RESTRICTION_TEXT } from './words';
 
 /** One value from an editable list, or none; "New…" adds one. */
 export function ListValueField({ id, label, list, value, onChange }: { id: string; label: string; list: ListName; value: string | null; onChange: (id: string | null) => void }) {
@@ -130,31 +128,7 @@ export function TagsField({ id, value, onChange }: { id: string; value: string[]
   );
 }
 
-/** Workplace status: tightening is free; loosening needs the chef's assertion (shown only then). */
-export function RestrictionField({ id, current, value, onChange, asserted, onAsserted, what }: { id: string; current: Restriction; value: Restriction; onChange: (r: Restriction) => void; asserted: boolean; onAsserted: (a: boolean) => void; what: string }) {
-  const loosening = !isAtLeastAsStrict(value, current);
-  return (
-    <div class="flow field-group">
-      <label for={id}>Workplace status</label>
-      <select id={id} class="select" value={value} onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value as Restriction)}>
-        {(['workplace', 'unknown', 'personal'] as Restriction[]).map((r) => (
-          <option key={r} value={r}>
-            {RESTRICTION_TEXT[r]}
-          </option>
-        ))}
-      </select>
-      {loosening && (
-        <label class="choice">
-          <input type="checkbox" checked={asserted} onChange={(e) => onAsserted((e.currentTarget as HTMLInputElement).checked)} />
-          <span>
-            I’m recording that this {what} is {RESTRICTION_TEXT[value].toLowerCase()}.
-            <span class="choice__hint">This is your assertion, kept with the {what}. It doesn’t establish ownership or rights.</span>
-          </span>
-        </label>
-      )}
-    </div>
-  );
-}
+export { RestrictionField } from '../../ui/primitives/RestrictionField';
 
 /** Some of the fixed 14 (sub-types are kept as they are when already recorded). */
 export function AllergenChoices({ legend, value, onChange }: { legend: string; value: readonly AllergenCode[]; onChange: (codes: AllergenCode[]) => void }) {

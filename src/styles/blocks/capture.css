@@ -1,0 +1,234 @@
+/* ---------- Capture and the Inbox (F3) ---------- */
+
+.capture-dialog__words {
+  min-block-size: 7lh;
+  resize: vertical;
+}
+
+.capture-dialog__hint {
+  font-size: var(--text-small);
+}
+
+.capture-dialog__about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-xs);
+}
+
+.capture-dialog__inbox {
+  font-size: var(--text-small);
+}
+
+.capture-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--color-rule);
+}
+
+.capture-files__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3xs) var(--space-xs);
+  min-block-size: var(--tap);
+}
+
+.capture-files__item + .capture-files__item {
+  border-block-start: 1px solid var(--color-rule);
+}
+
+.capture-files__name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* After Keep: where it went, over the foot of the screen the chef is back on (never over the navigation). */
+.capture-kept {
+  position: sticky;
+  inset-block-end: var(--space-s);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-s);
+  margin-block-start: var(--space-m);
+  margin-inline: auto;
+  inline-size: min(100%, var(--measure));
+  padding: var(--space-xs) var(--space-s);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-group);
+  box-shadow: var(--elevation-floating);
+}
+
+.capture-kept__text {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A capture's page: the words as kept (line breaks too), then its media and links. */
+.capture-page__title {
+  overflow-wrap: anywhere;
+}
+
+.capture-page__meta,
+.capture-page__mark {
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.capture-page__mark {
+  color: var(--color-status-warning-text);
+}
+
+.capture-page__path {
+  overflow-wrap: anywhere;
+}
+
+.capture-page__words {
+  max-inline-size: var(--measure);
+  font-family: var(--font-reading);
+  font-size: var(--reading-size);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.capture-page__description {
+  max-inline-size: var(--measure);
+  color: var(--color-text-muted);
+}
+
+.capture-media-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-s);
+}
+
+.capture-media {
+  display: grid;
+  gap: var(--space-3xs);
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.capture-media__photo {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-sunken);
+}
+
+.capture-media__audio {
+  inline-size: 100%;
+  min-block-size: var(--tap);
+}
+
+.capture-media__placeholder {
+  display: grid;
+  place-items: center;
+  min-block-size: 6rem;
+  padding: var(--space-xs);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.capture-media__caption {
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.capture-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.capture-links__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3xs) var(--space-xs);
+  min-block-size: var(--tap);
+  border-block-end: 1px solid var(--color-rule);
+}
+
+.capture-links__what {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Evidence (F3.4): how it compares with the recipe now, on its own line, and what can be done with it. */
+.capture-links__now {
+  display: block;
+}
+
+.capture-links__evidence {
+  gap: var(--space-3xs);
+}
+
+.linked-captures__work {
+  margin-block-start: var(--space-3xs);
+}
+
+/* Recipes already called something like a new one: pointed out, never merged. */
+.new-recipe__repeats {
+  padding: var(--space-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.new-recipe__repeats ul {
+  margin: 0;
+  padding-inline-start: var(--space-s);
+}
+
+/* The capture beside the draft. */
+.working-from__evidence {
+  overflow-wrap: anywhere;
+}
+
+.link-choices {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.link-choices__option {
+  min-block-size: var(--tap);
+}
+
+.library-inbox {
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.library-inbox a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap);
+  font-weight: var(--weight-medium);
+}
+
+/* Recording a voice note: a marked, timed state with Stop at hand. */
+.recorder__live {
+  align-items: center;
+}
+
+.recorder__dot {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-status-danger);
+}
+
+.capture-dialog__camera {
+  position: relative;
+}

@@ -78,7 +78,8 @@ async function launch(ownFolder = false, existing?: string): Promise<Running> {
       ...(ownFolder ? {} : { GUS_DATA_DIR: join(data, 'notebook') }),
       GUS_QUIET: '1',
       WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview'),
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+      // A synthetic microphone (a tone), never the real one, and no permission prompt on the screen (F3.3).
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --use-fake-device-for-media-stream --use-fake-ui-for-media-stream`,
     },
   });
   let browser: Browser | null = null;

@@ -8,7 +8,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 
-export type FilePurpose = 'saveBackup' | 'openBackup' | 'addFile';
+export type FilePurpose = 'saveBackup' | 'openBackup' | 'addFile' | 'importFolder';
 
 /** Shows the native dialog; the chosen path, or null if the chef cancelled. */
 export async function chooseFile(purpose: FilePurpose, suggestedName?: string): Promise<string | null> {
@@ -31,4 +31,20 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   link.remove();
   // Give the browser time to start reading it before the URL is released.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** One file in a folder chosen to import from (F3.5). */
+export interface ListedFile {
+  path: string;
+  relative: string;
+  size: number;
+  modifiedMs: number | null;
+}
+
+/**
+ * The files in a folder the chef chose with purpose `importFolder`, in name
+ * order; hidden and system files and links left out. Names and sizes only.
+ */
+export async function listFolder(path: string): Promise<{ entries: ListedFile[]; skipped: number; truncated: boolean }> {
+  return invoke('list_folder', { path });
 }

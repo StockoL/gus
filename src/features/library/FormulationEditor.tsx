@@ -66,15 +66,17 @@ import { baseIndex, useRowKeys } from './editorRows';
 import { IngredientsEditor } from './IngredientEditor';
 import { GuidanceSections, MethodSteps } from './Reading';
 import { useDraft, type SaveStatus, type Working } from './useDraft';
+import { WorkingFromPanel } from './WorkingFrom';
 import { CUE_TEXT } from './words';
 
 export function FormulationEditorScreen() {
-  const { params } = useRoute();
+  const { params, query } = useRoute();
   const id = params.id!;
   const view = useLiveQuery(() => editorView(notebook, id), [id]);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This formulation isn’t in the notebook.</Notice>;
-  return <Editor key={id} view={view} />;
+  // ?from=<link>: a capture the chef is working from, shown beside the draft (F3.4).
+  return <Editor key={id} view={view} from={query.from ?? null} />;
 }
 
 /** What the editor starts from: the draft, else the head, else nothing yet. */
@@ -93,7 +95,7 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   elsewhere: 'Saved as this window’s version · not adopted yet',
 };
 
-function Editor({ view }: { view: EditorView }) {
+function Editor({ view, from }: { view: EditorView; from: string | null }) {
   const [kitchenId] = useStored<string | null>('kitchen', null);
   const start = useMemo(() => startingPoint(view), []);
   const draft = useDraft(view.formulation.id, { content: start.content, yield: start.yield }, { baseRevisionId: start.baseRevisionId, hasDraft: Boolean(view.draft), contentVersion: view.draft?.contentVersion ?? 0 });
@@ -104,6 +106,8 @@ function Editor({ view }: { view: EditorView }) {
   const [discarding, setDiscarding] = useState(false);
   const [message, setMessage] = useState<{ text: string; undo?: () => Promise<void>; href?: string } | null>(null);
   const [active, setActive] = useState('edit');
+  // Beside the draft: the capture being worked from, or how the draft reads. The chef switches.
+  const [beside, setBeside] = useState<'from' | 'preview'>(from ? 'from' : 'preview');
   // D135: the draft as the chef sees it when the Adopt dialog opens (saved first).
   const [snapshot, setSnapshot] = useState<DraftSnapshot | null>(null);
   useEffect(() => {
@@ -355,7 +359,24 @@ function Editor({ view }: { view: EditorView }) {
         onActiveChange={setActive}
         regions={[
           { id: 'edit', label: 'Edit', content: editor },
-          { id: 'preview', label: 'How it reads', content: preview },
+          from && beside === 'from'
+            ? { id: 'preview', label: 'Working from', content: <WorkingFromPanel associationId={from} onShowPreview={() => setBeside('preview')} onMessage={setMessage} /> }
+            : {
+                id: 'preview',
+                label: 'How it reads',
+                content: from ? (
+                  <div class="flow">
+                    <p>
+                      <button type="button" class="button" data-variant="ghost" onClick={() => setBeside('from')}>
+                        Show what you’re working from
+                      </button>
+                    </p>
+                    {preview}
+                  </div>
+                ) : (
+                  preview
+                ),
+              },
         ]}
       />
       <div class="editor-bar" role="group" aria-label="Draft">

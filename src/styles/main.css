@@ -26,6 +26,7 @@
 @import './blocks/dev.css' layer(blocks);
 @import './blocks/library.css' layer(blocks);
 @import './blocks/development.css' layer(blocks);
+@import './blocks/capture.css' layer(blocks);
 
 /* 5. Motion (subordinate to interaction; off with reduced motion). */
 @import './blocks/motion.css' layer(motion);

@@ -44,8 +44,8 @@ fn lock(core: &Core) -> Result<std::sync::MutexGuard<'_, Store>, StoreError> {
 
 /// Every storage operation except blob bytes: see store/src/protocol.rs.
 #[tauri::command(async)]
-fn store(app: AppHandle, window: tauri::Window, core: State<'_, Core>, granted: State<'_, files::Granted>, message: Value) -> Result<Value, StoreError> {
-    files::check(&granted, &message)?;
+fn store(app: AppHandle, window: tauri::Window, core: State<'_, Core>, granted: State<'_, files::Granted>, folders: State<'_, files::GrantedFolders>, message: Value) -> Result<Value, StoreError> {
+    files::check(&granted, &folders, &message)?;
     #[cfg(feature = "test-hooks")]
     hold::wait_for(&message);
     let op = message.get("op").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -149,9 +149,9 @@ fn data_folder(app: &AppHandle) -> Result<(PathBuf, PathBuf), Box<dyn std::error
 /// The commands the page may call; test builds add the hold for browser tests.
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     #[cfg(feature = "test-hooks")]
-    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, clock::moment, closing::ready_to_close, files::choose_file, hold::test_hold, hold::test_release, files::test::test_choose_next, windows::test_close_window];
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, clock::moment, closing::ready_to_close, files::choose_file, files::list_folder, hold::test_hold, hold::test_release, files::test::test_choose_next, windows::test_close_window];
     #[cfg(not(feature = "test-hooks"))]
-    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, clock::moment, closing::ready_to_close, files::choose_file];
+    return tauri::generate_handler![store, store_put_blob, store_get_blob, about, new_window, clock::moment, closing::ready_to_close, files::choose_file, files::list_folder];
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -164,6 +164,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .manage(files::Granted::default())
+        .manage(files::GrantedFolders::default())
         .manage(closing::Closing::default())
         .on_window_event(closing::on_window_event)
         .setup(|app| {

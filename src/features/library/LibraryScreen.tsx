@@ -48,6 +48,7 @@ import { DishPage, IngredientPage } from './OtherPages';
 import { leaveMessage, MessageNotice, takeMessage, type Message } from './RecordActions';
 import { formatDate } from './words';
 import { PreparationPage } from './PreparationPage';
+import { LinkedCaptures } from './LinkedCaptures';
 import { SearchResults } from './SearchResults';
 
 type ListKind = keyof LibraryIndex;
@@ -82,6 +83,8 @@ export function LibraryScreen() {
   const [creating, setCreating] = useState<ListKind | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const drafts = useLiveQuery(() => draftsWaiting(notebook), []);
+  // Whether anything has been captured: then the Inbox is one link away from the Library (never a count of work owed).
+  const captured = useLiveQuery(async () => (await notebook.captures.where('status').equals('open').toArray()).some((c) => !c.deletedAt), []);
   const index = useLiveQuery(() => libraryIndex(notebook), []);
   const kitchens = useLiveQuery(() => kitchensList(notebook), []);
   const kitchenName = kitchens?.find((k) => k.id === kitchenId)?.name ?? null;
@@ -212,6 +215,11 @@ export function LibraryScreen() {
               })}
             </ul>
           )}
+          {captured && (
+            <p class="library-inbox">
+              <a href="/inbox">Inbox</a> <span class="text-muted">captures waiting to be sorted</span>
+            </p>
+          )}
           {(archivedCount > 0 || showArchived) && (
             <label class="choice">
               <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)} />
@@ -223,10 +231,8 @@ export function LibraryScreen() {
     </div>
   );
 
-  const detail =
-    !kind || !id ? (
-      <p class="text-muted">Choose something from the list.</p>
-    ) : kind === 'preparation' ? (
+  const page =
+    !kind || !id ? null : kind === 'preparation' ? (
       <PreparationPage id={id} kitchenId={kitchenId} kitchenName={kitchenName} query={location.query} />
     ) : kind === 'dish' ? (
       <DishPage id={id} kitchenId={kitchenId} kitchenName={kitchenName} />
@@ -236,6 +242,16 @@ export function LibraryScreen() {
       <SupplierPage id={id} kitchenId={kitchenId} />
     ) : (
       <IngredientPage id={id} kitchenId={kitchenId} />
+    );
+  // A record's captures follow it (GUS §38): never only in the Inbox.
+  const detail =
+    !kind || !id ? (
+      <p class="text-muted">Choose something from the list.</p>
+    ) : (
+      <div class="flow">
+        {page}
+        <LinkedCaptures kind={kind} id={id} />
+      </div>
     );
 
   return (

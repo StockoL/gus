@@ -2,14 +2,8 @@
 
 import type { UnscaledReason } from '../../domain/formulations/walk';
 import type { ScaleNote } from '../../domain/quantity/format';
-import type { Restriction } from '../../domain/restriction/restriction';
 
-/** Disclosure restriction only (D112): never ownership, never rights. */
-export const RESTRICTION_TEXT: Record<Restriction, string> = {
-  workplace: 'Workplace material',
-  personal: 'Not workplace material',
-  unknown: 'Workplace status not known yet',
-};
+export { RESTRICTION_TEXT } from '../../ui/words';
 
 /** Personal practice (D123). Not recorded says nothing: it isn't a "no". */
 export const PERSONAL_PRACTICE_TEXT = { yes: 'Your personal practice', no: 'Not your personal practice' } as const;
@@ -37,10 +31,7 @@ export const CHANGE_KIND_TEXT: Record<string, string> = {
   import: 'imported',
 };
 
-export function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-}
+export { formatDate } from '../../ui/words';
 
 /** Step cues (D129). Observations and hypotheses aren't cues: they go to the Journal. */
 export const CUE_TEXT: Record<'working' | 'ready' | 'watch', string> = {

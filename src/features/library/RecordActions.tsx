@@ -18,7 +18,6 @@ import { useLocation } from 'preact-iso';
 import { notebook } from '../../app/notebook';
 import { setArchived, type SimplyArchived } from '../../data/archive';
 import { deleteRecord, deletionBlockers, undoDelete, type DeletableKind, type Deleted } from '../../data/deletion';
-import { Dialog } from '../../ui/primitives/Dialog';
 import { Notice } from '../../ui/primitives/Page';
 import { formatDate } from './words';
 
@@ -50,86 +49,8 @@ export function SectionHead({ id, title, what, editing, onEditing }: { id: strin
   );
 }
 
-export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-export interface Message {
-  text: string;
-  undo?: () => Promise<void>;
-}
-
-/** A confirmation where the chef acted, with Undo when it can be undone. */
-export function MessageNotice({ message, onDone }: { message: Message | null; onDone: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setError(null), [message]);
-  if (!message) return null;
-  return (
-    <Notice tone={error ? 'warning' : 'success'}>
-      {error ?? message.text}{' '}
-      {message.undo && !error && (
-        <button
-          type="button"
-          class="button"
-          data-variant="ghost"
-          onClick={async () => {
-            try {
-              await message.undo!();
-              onDone();
-            } catch (e) {
-              setError(`Undo didn’t work: ${errorText(e)}`);
-            }
-          }}
-        >
-          Undo
-        </button>
-      )}
-    </Notice>
-  );
-}
-
-/** A dialog with one deliberate action; what it says is the children. Errors are shown in it. */
-/** A dialog that asks before an action. With no `confirm`, it only informs: its one way out is Close, and `actions` (an alternative) leads. */
-export function ActionDialog(props: { open: boolean; title: string; confirm: string | null; onClose: () => void; onConfirm: () => Promise<void>; disabled?: boolean; children: ComponentChildren; id: string; actions?: ComponentChildren }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (props.open) setError(null);
-  }, [props.open]);
-  return (
-    <Dialog open={props.open} onClose={props.onClose} labelledBy={`${props.id}-title`}>
-      <h2 id={`${props.id}-title`}>{props.title}</h2>
-      {props.children}
-      {error && <Notice tone="warning">{error}</Notice>}
-      <div class="cluster">
-        <button type="button" class="button" onClick={props.onClose}>
-          {props.confirm === null ? 'Close' : 'Cancel'}
-        </button>
-        {props.actions}
-        {props.confirm !== null && (
-        <button
-          type="button"
-          class="button"
-          data-variant="primary"
-          disabled={busy || props.disabled}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await props.onConfirm();
-            } catch (e) {
-              setError(errorText(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {props.confirm}
-        </button>
-        )}
-      </div>
-    </Dialog>
-  );
-}
+export { ActionDialog, errorText, MessageNotice, type Message } from '../../ui/primitives/Actions';
+import { ActionDialog, errorText, type Message } from '../../ui/primitives/Actions';
 
 /** First on an archived record's page: it is archived, still resolvable where named, and can be restored. */
 export function ArchivedNotice({ what, archivedAt, onRestore, children }: { what: string; archivedAt: string; onRestore: () => Promise<void>; children?: ComponentChildren }) {
