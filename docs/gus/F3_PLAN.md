@@ -2,7 +2,7 @@
 
 Part of `docs/gus/`. Roadmap step F3 (`GUS_ROADMAP.md` §5a; `FPU_RECONCILIATION.md` §7): *capture and evidence*, S3 with A-11, for the **Notebook release** (D150). Authorised 15 Dec 2026 ("F2-S acceptance and progression to F3", D175). This is the short preparation DEVELOPMENT.md §3 asks for, not a new proposal.
 
-**Status (15 Dec 2026)**: F3.1 to F3.6 done; principal implementation accepted (D176). The import identity correction and F3-C (§7) done; stopped for final F3 acceptance before F9. Reports: `reports/F3.md`, `reports/F3-C.md`.
+**Status (15 Dec 2026)**: F3.1 to F3.6 done; principal implementation accepted (D176). The import identity correction and F3-C (§7) done. **F3 accepted as complete (D177)**, with search latency recorded as a qualified exception. Reports: `reports/F3.md`, `reports/F3-C.md`.
 
 ## 1. Scope
 
