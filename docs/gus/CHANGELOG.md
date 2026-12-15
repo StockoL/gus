@@ -412,3 +412,13 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Resume**: the screen to resume on is remembered before it is shown (the intermittent resume failure's cause).
 - **W8 accepted** on Louis's general assessment; no individual outcomes recorded.
 - **Verification**: recorded build 63143e7, unit 1,030 passed, core 40, journeys 180 passed with 4 worker terminations (passed when run on their own) and 6 refused by design; latency p95 140 ms. Report: `reports/F2-FINAL.md`.
+
+## F2-S: working quantities (15 December 2026)
+
+- **Scale…** on a preparation's reading page: from what I have (a line's amount, including a direct nested preparation such as 750 ml of a 1 l stock line), to make (a yield), or any multiplier from 0.01 to 1,000. ×½ ×1 ×2 ×4 stay as one-tap shortcuts.
+- **Anchors** (D174): exact amounts directly; approximate ones by their nominal amount, marked approximate; ranges only through an amount the chef enters; fixed, adjust, not-scalable and non-computable lines refused with the reason. Density, own weights, rounding and exceptions as before, through the existing walker (no new engine).
+- **Kept** per formulation in local app state (method and input, with the revision); another revision shows as written, with "Use it on this revision". Change, Show as written, Forget it.
+- **Dish portions**: theoretical totals from the amounts per portion, labelled as such.
+- **Non-destructive**: nothing writes to the notebook; a data test compares every table before and after.
+- **Decisions**: D173 (F2 closure accepted with qualifications), D174 (working quantities; maps Mep DECISION 43). Roadmap §23, FPU reconciliation §3.2 and the F2 survey corrected.
+- **Verification**: recorded build 712a5e0, unit 1,055 passed, journeys 196 passed with 1 worker termination (passed when run on its own) and 6 refused by design; latency p95 124 ms. Report: `reports/F2-S.md`.
