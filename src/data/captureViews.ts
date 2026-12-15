@@ -6,12 +6,12 @@
  */
 
 import { captureLabel, countMedia, type MediaCounts } from '../domain/capture/capture';
-import { isEvidential, refKey, type AssociationRole, type CaptureStatus, type EvidenceNow, type EvidenceOutcome, type RecordKind, type RecordRef, type UncertaintyKind, type UncertaintyResolution } from '../domain/capture/types';
+import { isEvidential, refKey, type AssociationRole, type CaptureStatus, type EvidenceNow, type EvidenceOutcome, type RecordKind, type RecordRef, type DisagreeingPiece, type UncertaintyView } from '../domain/capture/types';
 import type { Restriction } from '../domain/restriction/restriction';
 import { lineText } from '../domain/search/entries';
 import { capturesWithStatus, linksFrom, linksTo } from './captures';
 import { headRevision } from './drafts';
-import type { Capture, Dot, FormulationRevision, GusDatabase, MediaRecord, Uncertainty } from './schema';
+import type { Capture, FormulationRevision, GusDatabase, MediaRecord, Uncertainty } from './schema';
 import { effectiveRestriction, uncertaintiesAbout } from './uncertainties';
 
 const live = <T extends { deletedAt: string | null }>(row: T | undefined): row is T => Boolean(row && !row.deletedAt);
@@ -303,14 +303,14 @@ export async function workingFrom(db: GusDatabase, associationId: string): Promi
 }
 
 /** The lines and steps of a formulation's current version, for choosing what evidence is about. */
-export async function currentElements(db: GusDatabase, formulationId: string): Promise<{ revisionNumber: number; elements: { id: string; kind: 'line' | 'step'; text: string }[] } | null> {
+export async function currentElements(db: GusDatabase, formulationId: string): Promise<{ revisionId: string; revisionNumber: number; elements: { id: string; kind: 'line' | 'step'; text: string }[] } | null> {
   const f = await db.formulations.get(formulationId);
   if (!live(f)) return null;
   const head = await headRevision(db, f);
   if (!head) return null;
   const lines = head.content.groups.flatMap((g) => g.lines.map((l) => ({ id: l.id, kind: 'line' as const, text: l.written ?? lineText(l) })));
   const steps = head.content.steps.map((s, i) => ({ id: s.id, kind: 'step' as const, text: `${i + 1}. ${s.text}` }));
-  return { revisionNumber: head.number, elements: [...lines, ...steps] };
+  return { revisionId: head.id, revisionNumber: head.number, elements: [...lines, ...steps] };
 }
 
 /** A preparation's formulations, for choosing which one evidence is for. */
@@ -321,41 +321,7 @@ export async function formulationsOf(db: GusDatabase, preparationId: string): Pr
 
 // ─── F3-C: uncertainty and disagreeing evidence (D176) ──────────────────
 
-/** One piece of evidence in a disagreement, shown with the others. */
-export interface DisagreeingPiece {
-  associationId: string;
-  /** Null when the capture or the link has since been deleted: the disagreement still says it was there. */
-  captureId: string | null;
-  label: string;
-  capturedAt: string | null;
-  part: string | null;
-  outcome: EvidenceOutcome | null;
-  revisionNumber: number | null;
-  element: string | null;
-  now: EvidenceNow | null;
-}
-
-export interface UncertaintyView {
-  id: string;
-  /** The change it was shown at: passed back so a stale action is refused. */
-  dot: Dot;
-  kind: UncertaintyKind;
-  note: string;
-  status: 'open' | 'resolved';
-  resolution: UncertaintyResolution | null;
-  earlierResolutions: UncertaintyResolution[];
-  /** As it stands: never lower than recorded, stricter if what it's about was tightened. */
-  restriction: Restriction;
-  /** What it's about, as it is now. */
-  about: { kind: RecordKind; id: string; name: string; href: string | null; deleted: boolean };
-  /** About a recipe's line or step: that version, its words then, and how it compares now. */
-  revisionNumber: number | null;
-  element: string | null;
-  now: EvidenceNow | null;
-  /** Disagreements: every piece, in the order they were captured. Empty otherwise. */
-  pieces: DisagreeingPiece[];
-  createdAt: string;
-}
+export type { DisagreeingPiece, UncertaintyView };
 
 async function piece(db: GusDatabase, associationId: string): Promise<DisagreeingPiece> {
   const a = await db.associations.get(associationId);

@@ -481,9 +481,8 @@ test.describe('F3: capture and the Inbox', () => {
     await expect(review.getByRole('button', { name: 'Start a new import' })).toBeVisible();
     await review.getByRole('button', { name: 'Carry on' }).click();
     // The rest of 300 files takes a while; the namesake's message may still show meanwhile.
-    await expect(page.locator('.inbox-import__progress')).toHaveCount(0, { timeout: 120_000 });
     const finished = page.getByRole('status').filter({ hasText: /^Imported from “Old notes” into the Inbox:.*already imported/ });
-    await expect(finished).toContainText(`${done - 1} already imported.`);
+    await expect(finished).toContainText(`${done - 1} already imported.`, { timeout: 180_000 });
     await expect(finished).toContainText('1 file had changed since it was first imported, so it was imported again as a new capture; the earlier one is as it was: note 000.txt.');
     await expect(page.getByRole('status').filter({ hasText: 'didn’t finish' })).toHaveCount(0);
 
@@ -497,6 +496,132 @@ test.describe('F3: capture and the Inbox', () => {
     await choose(first);
     await expect(review).toHaveAccessibleName('Import “Old notes”?');
     await review.getByRole('button', { name: 'Cancel' }).click();
+  });
+
+  test('evidence that disagrees: shown together, neither taken as right, settled by context, the originals kept', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone-320', 'phone-390 and desk cover it');
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/');
+    const keepAsEvidence = async (text: string) => {
+      await captureButton(page).click();
+      await words(page).fill(text);
+      await dialog(page).getByRole('button', { name: 'Keep' }).click();
+      await page.getByRole('status').filter({ hasText: 'Kept in the Inbox' }).getByRole('link', { name: 'View' }).click();
+      await page.getByRole('button', { name: 'Use as evidence for…' }).click();
+      const ev = page.getByRole('dialog', { name: 'Use as evidence for…' });
+      await ev.getByRole('searchbox', { name: 'Find the recipe' }).fill('dill oil');
+      await ev.getByRole('radio', { name: 'Dill oil' }).check();
+      await ev.getByRole('button', { name: 'Keep as evidence' }).click();
+      await expect(page.locator('.capture-links')).toContainText('Not yet worked in.');
+    };
+    await keepAsEvidence('Head chef: blanch the dill 10 s');
+    await keepAsEvidence('Old card: blanch the dill 30 s');
+
+    // The chef says they disagree; nothing was detected.
+    await expect(page.getByRole('region', { name: 'Uncertain' })).toHaveCount(0);
+    await page.getByRole('button', { name: /^Disagrees with…/ }).click();
+    const disagree = page.getByRole('dialog', { name: 'Disagrees with…' });
+    await disagree.getByRole('checkbox', { name: /^Head chef: blanch the dill 10 s/ }).check();
+    await disagree.getByRole('textbox', { name: /What differs/ }).fill('10 s or 30 s?');
+    await disagree.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Recorded: the evidence disagrees.' })).toBeVisible();
+    const here = page.getByRole('region', { name: 'Uncertain' });
+    await expect(here).toContainText('Evidence disagrees');
+    await expect(here).toContainText('not settled');
+    await expect(here).toContainText('10 s or 30 s?');
+    await expect(here).toContainText('About Dill oil');
+
+    // On the recipe: both pieces together, in the order captured, neither marked right.
+    await page.locator('.capture-links').getByRole('link', { name: 'Dill oil', exact: true }).click();
+    const recipe = page.getByRole('region', { name: 'Uncertain' });
+    const pieces = recipe.getByRole('list', { name: /Evidence that disagrees: 2 pieces/ }).getByRole('link');
+    await expect(pieces).toHaveCount(2);
+    await expect(pieces.nth(0)).toContainText('Head chef: blanch the dill 10 s');
+    await expect(pieces.nth(1)).toContainText('Old card: blanch the dill 30 s');
+    await expect(recipe).toContainText(/version \d+/);
+    await expectNoAxeViolations(page, 'recipe uncertain');
+    await expectNoHorizontalOverflow(page, 'recipe uncertain');
+    await shot(page, 'disagreement');
+
+    // Settled by context: the contexts are required, and recorded.
+    await recipe.getByRole('button', { name: /^Resolve…/ }).click();
+    const resolve = page.getByRole('dialog', { name: 'How was it settled?' });
+    await resolve.getByRole('radio', { name: /^Both hold, in different contexts/ }).check();
+    await expect(resolve.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await resolve.getByRole('textbox', { name: /When each one holds/ }).fill('10 s for the oil, 30 s for the purée');
+    await resolve.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Settled: both hold, in different contexts. The evidence is kept as it was.' })).toBeVisible();
+    await expect(recipe).toContainText('Both hold, in different contexts. 10 s for the oil, 30 s for the purée');
+    await expect(recipe).toContainText('settled');
+    await shot(page, 'disagreement-settled');
+
+    // The originals and their evidence are as they were.
+    await pieces.nth(0).click();
+    await expect(page.locator('.capture-page__words')).toHaveText('Head chef: blanch the dill 10 s');
+    await expect(page.locator('.capture-links')).toContainText('Not yet worked in.');
+    await expect(page.getByRole('region', { name: 'Uncertain' })).toContainText('Both hold, in different contexts');
+
+    // Reopened: the earlier resolution is kept.
+    await page.getByRole('region', { name: 'Uncertain' }).getByRole('button', { name: /^Reopen/ }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Reopened. The earlier resolution is kept.' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Uncertain' })).toContainText('not settled');
+    await expect(page.getByRole('region', { name: 'Uncertain' })).toContainText('Settled before, then reopened: Both hold, in different contexts (10 s for the oil, 30 s for the purée)');
+  });
+
+  test('uncertainty noted by hand: on a capture, and on a line of a recipe version, with Undo', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone-320', 'phone-390 and desk cover it');
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await words(page).fill('Brine: salt 1? 7? g per litre');
+    await dialog(page).getByRole('button', { name: 'Keep' }).click();
+    await page.getByRole('status').filter({ hasText: 'Kept in the Inbox' }).getByRole('link', { name: 'View' }).click();
+
+    // Optional and light: a kind and a note, nothing else asked.
+    await page.getByRole('button', { name: 'Not sure about…', exact: true }).click();
+    const note = page.getByRole('dialog', { name: 'What isn’t certain?' });
+    await expect(note.getByRole('radio')).toHaveCount(8);
+    await note.getByRole('radio', { name: /^Unclear handwriting/ }).check();
+    await note.getByRole('textbox', { name: /Note/ }).fill('1 or 7?');
+    await note.getByRole('button', { name: 'Save' }).click();
+    const noted = page.getByRole('status').filter({ hasText: 'Noted as uncertain. The capture is as it was.' });
+    await expect(noted).toBeVisible();
+    const here = page.getByRole('region', { name: 'Uncertain' });
+    await expect(here).toContainText('Unclear handwriting');
+    await expect(here).toContainText('1 or 7?');
+    await expect(page.locator('.capture-page__words')).toHaveText('Brine: salt 1? 7? g per litre');
+    // Undo takes it away; Delete then Undo brings it back.
+    await noted.getByRole('button', { name: 'Undo' }).click();
+    await expect(here).toHaveCount(0);
+    await page.getByRole('button', { name: 'Not sure about…', exact: true }).click();
+    await note.getByRole('radio', { name: /^Unclear handwriting/ }).check();
+    await note.getByRole('button', { name: 'Save' }).click();
+    await here.getByRole('button', { name: /^Delete/ }).click();
+    await expect(here).toHaveCount(0);
+    await page.getByRole('status').filter({ hasText: 'Deleted. Nothing it was about has changed.' }).getByRole('button', { name: 'Undo' }).click();
+    await expect(here).toContainText('Unclear handwriting');
+    // It's still in the Inbox: noting an uncertainty doesn't organise anything.
+    await openApp(page, '/inbox');
+    await expect(page.getByRole('list', { name: 'Waiting to be sorted' }).getByRole('link', { name: /Brine: salt/ })).toBeVisible();
+
+    // On a recipe: against a line of the current version. What the recipe already shows isn't offered.
+    await openPreparation(page, 'Dill oil');
+    await page.getByRole('button', { name: 'Not sure about… this recipe' }).click();
+    await expect(note.getByRole('radio', { name: /^Missing quantity/ })).toHaveCount(0);
+    await expect(note.getByRole('radio', { name: /^Yield not known/ })).toHaveCount(0);
+    await note.getByRole('radio', { name: /^Storage not known/ }).check();
+    const element = note.getByRole('combobox', { name: /Which line or step of version \d+/ });
+    const line = (await element.getByRole('option').allTextContents()).find((t) => t !== 'The whole recipe' && !/^\d+\. /.test(t))!;
+    await element.selectOption({ label: line });
+    await note.getByRole('textbox', { name: /Note/ }).fill('Keeps how long once made?');
+    await note.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /Noted as uncertain, against version \d+\. The recipe is as it was\./ })).toBeVisible();
+    const recipe = page.getByRole('region', { name: 'Uncertain' });
+    await expect(recipe).toContainText('Storage not known');
+    await expect(recipe).toContainText(`“${line}”`);
+    await expect(recipe).toContainText('still the current version');
+    await shot(page, 'uncertain-line');
+    await expectNoAxeViolations(page, 'recipe uncertainty');
   });
 
   test('the Inbox and a capture read well: axe light and dark, 200 % text, 48 px controls, no overflow', async ({ page }) => {

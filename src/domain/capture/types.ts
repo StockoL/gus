@@ -172,3 +172,40 @@ export interface Uncertainty {
   /** At least as restricted as what it was about when recorded (§7.4); only ever tightened. */
   restriction: Restriction;
 }
+
+/** One piece of evidence in a disagreement, shown with the others (src/data/captureViews.ts). */
+export interface DisagreeingPiece {
+  associationId: string;
+  /** Null when the capture or the link has since been deleted: the disagreement still says it was there. */
+  captureId: string | null;
+  label: string;
+  capturedAt: string | null;
+  part: string | null;
+  outcome: EvidenceOutcome | null;
+  revisionNumber: number | null;
+  element: string | null;
+  now: EvidenceNow | null;
+}
+
+export interface UncertaintyView {
+  id: string;
+  /** The change it was shown at: passed back so a stale action is refused. */
+  dot: { deviceId: string; counter: number };
+  kind: UncertaintyKind;
+  note: string;
+  status: 'open' | 'resolved';
+  resolution: UncertaintyResolution | null;
+  earlierResolutions: UncertaintyResolution[];
+  /** As it stands: never lower than recorded, stricter if what it's about was tightened. */
+  restriction: Restriction;
+  /** What it's about, as it is now. */
+  about: { kind: RecordKind; id: string; name: string; href: string | null; deleted: boolean };
+  /** About a recipe's line or step: that version, its words then, and how it compares now. */
+  revisionNumber: number | null;
+  element: string | null;
+  now: EvidenceNow | null;
+  /** Disagreements: every piece, in the order they were captured. Empty otherwise. */
+  pieces: DisagreeingPiece[];
+  createdAt: string;
+}
+

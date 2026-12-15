@@ -49,6 +49,7 @@ import { leaveMessage, MessageNotice, takeMessage, type Message } from './Record
 import { formatDate } from './words';
 import { PreparationPage } from './PreparationPage';
 import { LinkedCaptures } from './LinkedCaptures';
+import { RecipeUncertainties } from './RecipeUncertainties';
 import { SearchResults } from './SearchResults';
 
 type ListKind = keyof LibraryIndex;
@@ -250,6 +251,7 @@ export function LibraryScreen() {
     ) : (
       <div class="flow">
         {page}
+        {kind === 'preparation' && <RecipeUncertainties preparationId={id} formulationId={location.query.f ?? null} onDone={setMessage} />}
         <LinkedCaptures kind={kind} id={id} />
       </div>
     );

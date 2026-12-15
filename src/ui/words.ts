@@ -1,6 +1,6 @@
 /** Words every feature uses the same way (moved from the Library for capture, F3). */
 
-import type { EvidenceNow, EvidenceOutcome } from '../domain/capture/types';
+import type { EvidenceNow, EvidenceOutcome, ResolutionKind, UncertaintyKind } from '../domain/capture/types';
 import type { Restriction } from '../domain/restriction/restriction';
 
 /** Disclosure restriction only (D112): never ownership, never rights. */
@@ -65,3 +65,39 @@ export function outcomeDoneText(outcome: Exclude<EvidenceOutcome, 'pending'>, ti
   const label = OUTCOME_CHOICES.find((o) => o.value === outcome)!.label;
   return tightenedTo ? `${label}. The recipe is now marked “${RESTRICTION_TEXT[tightenedTo]}”, like the capture.` : `${label}.`;
 }
+
+/** What the chef isn't sure of (F3-C, GUS §44), in their words. */
+export const UNCERTAINTY_TEXT: Record<UncertaintyKind, string> = {
+  'missing-quantity': 'Missing quantity',
+  'ambiguous-unit': 'Unclear unit',
+  'unclear-handwriting': 'Unclear handwriting',
+  'inferred-ingredient': 'Guessed ingredient',
+  'unconfirmed-instruction': 'Instruction not confirmed',
+  'unknown-yield': 'Yield not known',
+  'unknown-storage': 'Storage not known',
+  'conflicting-evidence': 'Evidence disagrees',
+  other: 'Something else',
+};
+
+/** Choices for recording one by hand. Disagreement is recorded from the evidence, not here. */
+export const UNCERTAINTY_CHOICES: { value: Exclude<UncertaintyKind, 'conflicting-evidence'>; hint: string }[] = [
+  { value: 'missing-quantity', hint: 'An amount isn’t given.' },
+  { value: 'ambiguous-unit', hint: 'Teaspoon or tablespoon, grams or millilitres…' },
+  { value: 'unclear-handwriting', hint: 'A word or number can’t be read for sure.' },
+  { value: 'inferred-ingredient', hint: 'An ingredient is guessed, not written.' },
+  { value: 'unconfirmed-instruction', hint: 'A step hasn’t been checked.' },
+  { value: 'unknown-yield', hint: 'How much it makes isn’t known.' },
+  { value: 'unknown-storage', hint: 'How it keeps, or for how long, isn’t known.' },
+  { value: 'other', hint: 'Say what in the note.' },
+];
+
+/** How it was settled, by the chef. */
+export const RESOLUTION_CHOICES: { value: ResolutionKind; label: string; hint: string }[] = [
+  { value: 'corrected', label: 'Corrected', hint: 'The recipe now says what’s right.' },
+  { value: 'separate', label: 'Kept as a separate recipe', hint: 'They are different recipes.' },
+  { value: 'context', label: 'Both hold, in different contexts', hint: 'Say when each one applies.' },
+  { value: 'confirmed', label: 'Confirmed as it is', hint: 'Checked, and nothing needs changing.' },
+  { value: 'other', label: 'Something else', hint: 'Say what was decided.' },
+];
+
+export const RESOLUTION_TEXT: Record<ResolutionKind, string> = Object.fromEntries(RESOLUTION_CHOICES.map((c) => [c.value, c.label])) as Record<ResolutionKind, string>;

@@ -232,3 +232,33 @@
 .capture-dialog__camera {
   position: relative;
 }
+
+/* F3-C: what the chef noted as uncertain, and evidence that disagrees, shown together.
+   Quiet on purpose: no counts, no warning colour; it asks nothing. */
+.uncertainties__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.uncertainties__item {
+  --flow-space: var(--space-3xs);
+  padding-block: var(--space-xs);
+  border-block-end: 1px solid var(--color-rule);
+}
+
+.uncertainties__what,
+.uncertainties__note,
+.uncertainties__resolution {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.uncertainties__note {
+  white-space: pre-wrap;
+}
+
+.uncertainties__pieces {
+  padding-inline-start: var(--space-s);
+  border-inline-start: 2px solid var(--color-border);
+}

@@ -2,7 +2,7 @@
 
 Part of `docs/gus/`. Roadmap step F3 (`GUS_ROADMAP.md` §5a; `FPU_RECONCILIATION.md` §7): *capture and evidence*, S3 with A-11, for the **Notebook release** (D150). Authorised 15 Dec 2026 ("F2-S acceptance and progression to F3", D175). This is the short preparation DEVELOPMENT.md §3 asks for, not a new proposal.
 
-**Status (15 Dec 2026)**: F3.1 to F3.6 done; stopped for review at the F3 acceptance boundary. Report: `reports/F3.md`.
+**Status (15 Dec 2026)**: F3.1 to F3.6 done; principal implementation accepted (D176). The import identity correction and F3-C (§7) done; stopped for final F3 acceptance before F9. Reports: `reports/F3.md`, `reports/F3-C.md`.
 
 ## 1. Scope
 
@@ -56,10 +56,34 @@ Checkpoint: the end of F3 (the acceptance boundary). Defects found in F2 behavio
 - **Probable repeats** are recipes search finds by the new recipe's name, listed in the dialog with a pointer to "Use as evidence" instead. Never merged.
 - **Folder import**: every file becomes one capture with its original kept as media (origin `import`): `.txt`/`.md` files are also shown as words (UTF-8, first 200,000 characters), images are shown, other files are kept unread. Title from the file name; source path is the folder's name and the path inside it; `capturedAt` is null; the file's last-changed time is kept as `fileModifiedAt`. Hidden and system files and links are left out (and counted); at most 20,000 files, 16 folders deep, per import.
 - **Folder access**: a folder chosen to import from may be listed, and files inside it read, until Gus closes; nothing outside it, no links out of it, nothing written there (src-tauri/src/files.rs). After a restart the chef chooses the folder again to carry on.
-- **The run** is kept device-locally (`gus.capture.importRun`) until it finishes; carrying on skips the source paths the run already has (by the `importRunId` index). No schema change: each file's bytes are stored first and its media record and capture written in one transaction, so an interruption leaves complete captures and at most unreferenced bytes for garbage collection.
+- **The run** is kept device-locally (`capture.importRuns`, one per unfinished import) until it finishes. It is matched by the folder's canonical full location, which the native side returns when listing; that location is never written to a capture, a media record or a backup. A folder that only shares the name is a new import, and the review says so; the chef may also start a new import of the same folder deliberately. Carrying on skips each file the run already has with the same size and last-changed time (by the `importRunId` index); a file changed since is imported again as a new capture, said so, and the earlier capture is left as it was (D176: no overwriting, no synchronisation). No schema change: each file's bytes are stored first and its media record and capture written in one transaction, so an interruption leaves complete captures and at most unreferenced bytes for garbage collection.
 - **The Inbox list** shows 200 captures at first, with "Show more", so a large import stays quick to open.
 - **A-11 wording** (O-14), proposed for acceptance with F3: *One original (a photograph of a notebook page, an imported note, a document) may give rise to several interpreted items. Each points back to the same original and, where the chef says, to the part it came from. Probable repeats are suggested, never merged. Neither a later date nor position in a source establishes authority. Text and image files exported from other applications can be imported as captures, keeping originals and provenance; an unknown date is recorded as unknown, never replaced by the import date. An interrupted import leaves what it imported complete and identified, and nothing half-written. Imported material is usable and searchable by its text, title and description before it is interpreted. No direct integration with another application is built.*
 
 ## 6. Estimate
 
 F3 stays at **2–2.5 units** (F2-FINAL §10). Risks at its upper end: audio recording in WebView2 and the Android WebView (permissions), and the evidence workspace's narrow-screen views.
+
+## 7. F3-C: evidence and uncertainty (D176)
+
+Authorised with D176, to be completed before F9.
+
+**Scope.** By hand, optional and light:
+
+- **Disagreeing evidence**: from a piece of evidence ("Disagrees with…"), the chef chooses other evidence for the same recipe that disagrees with it. The pieces are shown together on the recipe and on each capture, in the order captured, each with the version, line or step, part and outcome it already had, and how that compares with the recipe now. Neither a later date nor position makes one right. It stays *not settled* until the chef records a resolution: corrected, kept as a separate recipe, both hold in different contexts (the contexts required), confirmed as it is, or something else. Resolving changes nothing else: the captures, media, evidence links and outcomes stay as they were. Reopening keeps the earlier resolution.
+- **Specific uncertainty** (GUS §44): on a capture or a recipe ("Not sure about…") for the whole recipe or one line or step of its current version: missing quantity, unclear unit, unclear handwriting, guessed ingredient, instruction not confirmed, yield not known, storage not known, or something else, with an optional note. A recipe already shows a line with no amount and a yield not recorded in its own structure, so those two aren't offered on a recipe (no duplicate annotation). The same open uncertainty recorded twice is the same record.
+- **Not built**: automatic conflict detection or comparison, AI, automatic correction, a confidence score, counts, reminders or any task workflow, literature, F8.
+
+**Schema.** The no-schema-change approach was checked against the requirements and not taken. Associations are binary links with a role and an evidence outcome. A disagreement joins two or more pieces of evidence and needs a note, a status and a resolution with its history; an uncertainty needs a kind and a note, and may be about an exact version's line or step. Fitting either into associations would have overloaded `part` and `outcome` with meanings an earlier reader would misinterpret. So schema 12 adds one record table, `uncertainties`, additive, that **reuses** the existing references: `about` is a capture or a recipe (`NavigationalRef`) or a recipe's exact revision and element (`EvidentialRef`, the same shape evidence uses), and a disagreement's members are the ids of existing evidence associations. Earlier builds refuse a schema 12 notebook (D136).
+
+**Canonical integrity (now).** Each uncertainty is a `RecordBase` with its own aggregate, version vector, dot, epoch and tombstone. Restriction is the strictest of what it's about when recorded (the capture, the recipe, every capture whose evidence is in it), tightened on every later write and when a capture is made stricter, never loosened; what is shown and what any later transfer uses is the stricter of that and the sources now. Resolve, reopen and note edits carry the dot they were shown at and are refused if it changed (stale-operation precondition). Deleting a capture tombstones what was noted about it in the same change, and Undo brings it back; a disagreement whose piece was deleted stays, showing that piece as deleted. Backup round trip, integrity rules (kinds, statuses, resolutions, references live or deleted, evidence for the same recipe, two or more pieces) and the deep check cover it.
+
+**F9 transfer obligations** (recorded, not built):
+
+1. Referential closure: a transferred disagreement needs its evidence associations, their captures and the revisions they point at, or it is transferred as a disagreement whose pieces are absent (never silently dropped pieces).
+2. Restriction gating uses the effective restriction (stored, tightened by the sources now) and the transfer's own disclosure decision (`canDisclose`); a disagreement involving a workplace capture is workplace.
+3. Concurrent resolution on two devices is a conflict on one record: both resolutions are kept (one current, the other among `earlierResolutions`) rather than one silently winning.
+4. Device-local import run state (`capture.importRuns`, with folder locations) is never transferred; capture provenance stays the folder name and relative path.
+5. Tombstones of uncertainties travel like any other record's.
+
+**Platform** (D176): the Android manifest declares neither `RECORD_AUDIO` nor `CAMERA`, so recording (and possibly the camera) will fail on Android: a known implementation gap, kept with the Android device gate (D158), not changed now. Real Windows microphone permission and physical dictation, microphone, camera and file choice remain to be verified on hardware.

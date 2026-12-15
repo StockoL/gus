@@ -9,7 +9,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { notebook } from '../../app/notebook';
 import { deleteCapture, editCapture, link, setCaptureRestriction, setCaptureStatus, undoCaptureChange, unlink } from '../../data/captures';
-import { captureView, type CaptureMedia, type CaptureView, type LinkedRecord } from '../../data/captureViews';
+import { captureView, otherEvidenceFor, uncertaintiesFor, type CaptureMedia, type CaptureView, type LinkedRecord } from '../../data/captureViews';
+import { deleteUncertainty, recordUncertainty } from '../../data/uncertainties';
+import { recordDisagreement, uncertaintyActions } from '../../app/capture/uncertain';
 import { assertionNow } from '../../data/dishes';
 import { getBlob } from '../../data/mediaStore';
 import { searchNotebook, type SearchResult } from '../../data/search';
@@ -22,10 +24,11 @@ import { ActionDialog, errorText, type Message } from '../../ui/primitives/Actio
 import { Notice } from '../../ui/primitives/Page';
 import { RestrictionField } from '../../ui/primitives/RestrictionField';
 import { MediaItem } from '../../ui/primitives/MediaItem';
+import { DisagreeDialog, RecordUncertaintyDialog, UncertaintyList } from '../../ui/compositions/Uncertainties';
 import { capturedText, evidenceNowText, mediaName, OUTCOME_TEXT, RESTRICTION_TEXT, sizeText } from '../../ui/words';
 import { EvidenceDialog, NewRecipeDialog, OutcomeDialog } from './Interpret';
 
-type Open = 'edit' | 'link' | 'evidence' | 'recipe' | 'restriction' | 'delete' | { outcome: LinkedRecord } | null;
+type Open = 'edit' | 'link' | 'evidence' | 'recipe' | 'restriction' | 'delete' | 'uncertain' | { outcome: LinkedRecord } | { disagree: LinkedRecord } | null;
 
 const ROLE_TEXT: Record<string, string> = { about: 'About', related: 'Related', mentions: 'Mentions', evidence: 'Evidence for' };
 const KIND_TEXT: Record<RecordKind, string> = { capture: 'Capture', preparation: 'Preparation', formulation: 'Formulation', dish: 'Dish', ingredient: 'Ingredient', menu: 'Menu', product: 'Product', supplier: 'Supplier' };
@@ -189,6 +192,9 @@ export function CapturePage({ id, onDone }: { id: string; onDone: (m: Message, l
   const location = useLocation();
   const [open, setOpen] = useState<Open>(null);
   const [error, setError] = useState<string | null>(null);
+  const uncertain = useLiveQuery(() => uncertaintiesFor(notebook, { kind: 'capture', id }), [id]);
+  const disagreeFrom = typeof open === 'object' && open !== null && 'disagree' in open ? open.disagree : null;
+  const others = useLiveQuery(async () => (disagreeFrom ? otherEvidenceFor(notebook, disagreeFrom.associationId) : []), [disagreeFrom?.associationId]);
   if (view === undefined) return null;
   if (view === null) return <p>This capture no longer exists.</p>;
   const c = view.capture;
@@ -268,6 +274,9 @@ export function CapturePage({ id, onDone }: { id: string; onDone: (m: Message, l
                     <button type="button" class="button" data-variant="ghost" onClick={() => setOpen({ outcome: l })}>
                       Outcome…<span class="visually-hidden"> for {l.name}</span>
                     </button>
+                    <button type="button" class="button" data-variant="ghost" onClick={() => setOpen({ disagree: l })}>
+                      Disagrees with…<span class="visually-hidden"> other evidence for {l.name}</span>
+                    </button>
                   </span>
                 )}
                 <button
@@ -301,6 +310,8 @@ export function CapturePage({ id, onDone }: { id: string; onDone: (m: Message, l
         )}
       </section>
 
+      <UncertaintyList items={uncertain ?? []} id={`capture-${c.id}`} actions={uncertaintyActions(notebook)} onDone={onDone} showAbout />
+
       {error && <Notice tone="warning">{error}</Notice>}
       <div class="cluster capture-page__actions">
         <button type="button" class="button" onClick={() => setOpen('evidence')}>
@@ -314,6 +325,9 @@ export function CapturePage({ id, onDone }: { id: string; onDone: (m: Message, l
         </button>
         <button type="button" class="button" onClick={() => setOpen('edit')}>
           Edit…
+        </button>
+        <button type="button" class="button" onClick={() => setOpen('uncertain')}>
+          Not sure about…
         </button>
         <button type="button" class="button" onClick={() => setOpen('restriction')}>
           Workplace status…
@@ -344,7 +358,28 @@ export function CapturePage({ id, onDone }: { id: string; onDone: (m: Message, l
         label={view.label}
         onMade={(made) => location.route(`/library/edit/${made.formulationId}?from=${made.associationId}`)}
       />
-      <OutcomeDialog open={typeof open === 'object' && open !== null} onClose={() => setOpen(null)} link={typeof open === 'object' && open !== null ? open.outcome : null} onDone={onDone} />
+      <OutcomeDialog open={typeof open === 'object' && open !== null && 'outcome' in open} onClose={() => setOpen(null)} link={typeof open === 'object' && open !== null && 'outcome' in open ? open.outcome : null} onDone={onDone} />
+      <DisagreeDialog
+        open={disagreeFrom !== null}
+        onClose={() => setOpen(null)}
+        recipe={disagreeFrom?.name ?? ''}
+        others={others}
+        onRecord={async ({ associationIds, note }) => {
+          const made = await recordDisagreement(notebook, { associationId: disagreeFrom!.associationId, formulationId: disagreeFrom!.id }, associationIds, note);
+          onDone({ text: `Recorded: the evidence disagrees. It’s shown together here and on ${disagreeFrom!.name}, not settled.`, undo: async () => void (await deleteUncertainty(notebook, made)) });
+          setOpen(null);
+        }}
+      />
+      <RecordUncertaintyDialog
+        open={open === 'uncertain'}
+        onClose={() => setOpen(null)}
+        intro="Note what you aren’t sure of in this capture. It’s kept with it, and asks nothing of you."
+        onRecord={async ({ kind, note }) => {
+          const made = await recordUncertainty(notebook, { kind, about: { kind: 'capture', id: c.id }, note });
+          onDone({ text: 'Noted as uncertain. The capture is as it was.', undo: async () => void (await deleteUncertainty(notebook, made)) });
+          setOpen(null);
+        }}
+      />
       <EditDialog open={open === 'edit'} onClose={() => setOpen(null)} view={view} onDone={onDone} />
       <RestrictionDialog open={open === 'restriction'} onClose={() => setOpen(null)} view={view} onDone={onDone} />
       <ActionDialog
@@ -360,7 +395,7 @@ export function CapturePage({ id, onDone }: { id: string; onDone: (m: Message, l
         }}
       >
         <p>
-          It goes with its {view.media.length ? 'photos, recordings and files, and its ' : ''}links. The recipes it was linked to don’t change. You can undo this straight away.
+          It goes with its {view.media.length ? 'photos, recordings and files, its ' : ''}links{uncertain?.some((u) => u.about.kind === 'capture') ? ' and what you noted as uncertain about it' : ''}. The recipes it was linked to don’t change. You can undo this straight away.
         </p>
       </ActionDialog>
     </article>
