@@ -728,7 +728,7 @@ Narrator on (**Windows + Ctrl + Enter**). Keyboard only; try not to look at the 
 
 Tell me each step's result (pass, fail, or what happened instead) and anything else you noticed.
 
-## 16. F10 stage B: the release candidate on Windows (D180; to run only once approved)
+## 16. F10 stage B: the release candidate on Windows (D180; sitting 1 approved by D181; sitting 2 waits for its own approval)
 
 **Two sittings of about 45 minutes**, at the desk, in front of the screen, each only once Louis has agreed to it. Everything that could be checked hidden was checked first (stage A, `reports/F10-STAGE-A.md`). These are what can't be: the real installer and SmartScreen, the real microphone and its permission, the camera and dictation, real input methods and Narrator, sleep and restart, and the transfer wording read as a chef would. Synthetic data only.
 
@@ -756,6 +756,7 @@ Each record (`.json`) is beside its installer in `.builds\`. The production inst
 **Prepared (15 Dec, nothing changed)**:
 - `F:\gus-f10-session\original-settings`: the keyboard list (`language-list.xml`: *English (United Kingdom)* with United Kingdom and United Kingdom Extended) and the microphone and camera privacy values (`privacy-values.txt`: all **Allow**), read only.
 - `F:\gus-f10-session\w8\notebook`: prepared hidden by `prepare-f10-session.mjs`; the candidate's test program reported that folder as its data folder (test build, `io.github.stockol.notebook.test`, test hooks), with the synthetic library fixture restored and Example Kitchen chosen. No Gus process was left running.
+- **Corrected the same day**: a notebook restored on a new installation is read-only until editing is taken there (F9), which would have stopped W1 at its first step. Editing authority was taken in it through Settings → Transfer (`w8-authority.mjs`), and *Romesco sauce* offers **Edit**.
 - `restore-settings.ps1` compared against the recording without applying it: they match. `F:\gus-w8-session` is untouched.
 
 **Evidence kept**: both notebooks are copied as they are at the end of each sitting, before anything else opens them. Afterwards I compare them with what you report (the exact characters typed, the recordings and photos kept, the restored records). No screen recording. **If a window flickers or stops responding**, §14's instructions apply.

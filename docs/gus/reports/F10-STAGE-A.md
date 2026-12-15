@@ -51,7 +51,7 @@ Applicability as in `F10_PLAN.md` §3.2. "Device" parts are stage B, C or E, nev
 | **S-8** (backup part) A backup restored gives the same notebook | `e2e/backup.spec.ts`; `tests/fixtures/notebooks/restore.test.ts` (identical tables after restore) | The tablet's power loss and clock (W7.1, W7.2): stage E and F4 |
 | **S-9** An interrupted collection import | `capture.spec.ts`: "a folder of notes, photos and files imported as captures, with provenance and unknown dates", "an import carried on only for the same folder"; `src/data/captureImport.test.ts`: "stops between files with only complete captures, and carrying on skips what was done" | — |
 | **S-10** A complete day of transfer | `transfer.spec.ts` first journey; `handover.test.ts` S-10 | Stage B T1–T4 |
-| **S-11** An update that keeps the notebook | The installation journey (update in place from `4e80b8a`, schema 12, to the candidate, schema 13; §2); core tests `an_upgrade_needs_a_checked_copy_and_is_one_transaction`, `an_upgrade_that_fails_leaves_the_old_notebook`; "an older build refuses": `a_newer_notebook_is_refused_before_anything_is_read` and `finalAmendments.test.ts` (F1-21), with the real storage core | See §5 (an older **program** wasn't run against a newer notebook: M-5) |
+| **S-11** An update that keeps the notebook | The installation journey (update in place from `4e80b8a`, schema 12, to the candidate, schema 13; §2); core tests `an_upgrade_needs_a_checked_copy_and_is_one_transaction`, `an_upgrade_that_fails_leaves_the_old_notebook`; "an older build refuses": `a_newer_notebook_is_refused_before_anything_is_read` and `finalAmendments.test.ts` (F1-21), with the real storage core | — (a real older program refused too: §5, D181) |
 | **S-12** A forgotten morning transfer | `handover.test.ts` (capture store, restart, capture-only package, incorporation); `transfer.spec.ts` first journey | Stage B |
 | **S-13** A delayed package after exceptional recovery | `reconcile.test.ts` (ten cases); `transfer.spec.ts` third journey | — |
 | **S-14 b** An upgrade failing in rehearsal | Core tests `an_upgrade_that_fails_leaves_the_old_notebook`, `no_room_for_the_pre_upgrade_copy_refuses_the_upgrade_and_changes_nothing` | — |
@@ -68,11 +68,29 @@ Not applicable (retired or not in the Notebook release): S-14 a and S-15 (Mep, D
 
 ## 5. S-11 and M-5: an older program against a newer notebook
 
-S-11 asks that an older build refuse an upgraded notebook. M-5 forbids running an earlier executable against a newer notebook schema. Stage A didn't run the older program against the candidate's notebook. The refusal is shown with the real storage core instead (`a_newer_notebook_is_refused_before_anything_is_read`; F1-21), which is the code an older program would run. If a check with a real older program is wanted, it would be on a synthetic copy in a temporary folder, never a production or session notebook, and needs a decision.
+S-11 asks that an older build refuse an upgraded notebook. M-5 forbids running an earlier executable against a newer notebook schema, so stage A showed the refusal with the real storage core only (`a_newer_notebook_is_refused_before_anything_is_read`; F1-21). **D181 then authorised one check with a real older program**, on a disposable synthetic copy.
+
+**Run** (15 Dec 2026, hidden):
+- The candidate's test program (`23f1df2`, schema 13) made a notebook from the synthetic library fixture, in a new folder.
+- The recorded test program `4e80b8a` (0.1.5, schema 12; built-program sha256 `78eaf7d9…fd212cf8`, as its record states) was started on it twice, and sent to `/library` the second time.
+- The candidate then opened it again.
+
+| Question | Result |
+| --- | --- |
+| Does it refuse? | **Yes**, both times, and at `/library` too. No screen of the app opened. |
+| Does it say why? | **Yes**: "This notebook was last used by a newer version of Gus, so this older version won't open it (it could misread it). Install the newer version of Gus to open it; nothing has been changed." |
+| Records unchanged? | **Yes**. All 37 tables (602 rows), the database schema and the schema version (13) are identical before and after. SQLite's integrity check is clean. |
+| Original media unchanged? | **Yes**: both files are byte-identical. |
+| Does the newer program still open it? | **Yes**, with its Library as before. |
+
+**One file did change on disk, and it isn't a change of content.** `gus.sqlite` differed, and its `-wal` and `-shm` files were gone. The candidate had been ended with saved changes still in SQLite's journal (33 KB). SQLite folds that journal into the main file when the last program closes it, whichever program that is. Folding the same journal into the "before" copy with SQLite alone gives a file **byte-identical** to the one the older program left, so the older program wrote nothing of its own. The refusal's "nothing has been changed" is true of the notebook.
+
+This was a verification exception. M-5 stands: no operational rollback to a program that doesn't understand the notebook's schema. One older build was tested (the last at schema 12), and not every earlier one.
 
 ## 6. Evidence
 
 - `F:\gus-06b\evidence\f10\stage-a\`: the logs above.
+- `F:\gus-06b\evidence\f10\s11\`: the S-11 check (before and after copies, screenshots, hashes, table comparison).
 - `F:\gus-06b\evidence\f10\diagnostic\phase1`, `phase1-run2`, `phase1-run3`: the diagnostic (separate report).
 - `.builds\`: the three installers and their records. Two partial export folders from the stopped and refused attempts (`src-b6aa039-20261215172041`, `src-23f1df2-20261215172328`) are left in place.
 
