@@ -26,6 +26,7 @@ import {
   transferConfirmed,
 } from '../../app/transfer/handover';
 import { cancelHandover, confirmHandover, holdsAuthority, readAuthority, takeAuthorityHere } from '../../data/transfer/authority';
+import { outstandingCount } from '../../data/transfer/reconcile';
 import { TransferError } from '../../data/transfer/package';
 import { chooseFile, fileNameOf } from '../../platform/files';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
@@ -52,7 +53,7 @@ export function TransferSection() {
 
   const state = useLiveQuery(async () => {
     const authority = await readAuthority(notebook);
-    return { authority, holds: await holdsAuthority(notebook), code: await receivedCode(notebook), waiting: await capturesWaiting(notebook) };
+    return { authority, holds: await holdsAuthority(notebook), code: await receivedCode(notebook), waiting: await capturesWaiting(notebook), outstanding: await outstandingCount(notebook) };
   }, []);
   const incorporated = lastIncorporation();
 
@@ -138,7 +139,7 @@ export function TransferSection() {
     run(async () => {
       await takeAuthorityHere(notebook);
       setRecovering(false);
-      return { tone: 'success', text: 'Editing authority taken here. If the other device is edited too, there will be two versions; neither will be lost.' };
+      return { tone: 'success', text: 'Editing authority taken here. If the other device is edited too, there will be two versions; neither will be lost, and you’ll choose between them when its package arrives.' };
     });
 
   const sendCaptures = () =>
@@ -176,6 +177,13 @@ export function TransferSection() {
         <Notice tone="success">
           Received on {when(authority.received!.at)}: editing is on this device now. Type this code on the other device to confirm:{' '}
           <strong data-testid="transfer-code">{state.code}</strong>. The notebook as it was is kept under Recovery copies.
+        </Notice>
+      )}
+
+      {state.outstanding > 0 && (
+        <Notice tone="warning">
+          Both devices were edited before a package arrived, so {state.outstanding} {state.outstanding === 1 ? 'thing differs' : 'things differ'}. This notebook is
+          as it was here; the other device’s versions are kept beside it until you choose. <a href="/reconcile">Settle the versions</a>
         </Notice>
       )}
 

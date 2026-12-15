@@ -8,12 +8,10 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { GusDatabase } from '../../src/data/schema';
 import { engine, setEngine, type Engine } from '../../src/data/store/engine';
 import { CliEngine } from './cliEngine';
-
-const binary = fileURLToPath(new URL(`../../src-tauri/target/debug/gus-store-cli${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url));
+import { binary } from './store';
 
 /** Device-local storage as a page has it. */
 class MemoryStorage {

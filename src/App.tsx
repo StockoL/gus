@@ -15,6 +15,7 @@ import { FormulationEditorScreen } from './features/library/FormulationEditor';
 import { LibraryScreen } from './features/library/LibraryScreen';
 import { CompositionsScreen } from './features/dev/CompositionsScreen';
 import { ToolsScreen } from './features/dev/ToolsScreen';
+import { ReconcileScreen } from './features/settings/ReconcileScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { readStored, writeStored } from './platform/storage';
 import { navigationStarted } from './ui/navigationFocus';
@@ -22,6 +23,7 @@ import { rememberScroll, restoreScroll } from './ui/scrollMemory';
 import { AppShell, type Destination } from './ui/shell/AppShell';
 import { notebook } from './app/notebook';
 import { holdsAuthority } from './data/transfer/authority';
+import { outstandingCount } from './data/transfer/reconcile';
 import { useLiveQuery } from './ui/hooks/useLiveQuery';
 import { Notice } from './ui/primitives/Page';
 import { setReadOnly } from './ui/readOnly';
@@ -34,7 +36,7 @@ const DESTINATIONS: Destination[] = [
 ];
 
 /** Paths worth reopening at start-up. Dialogs and the camera are never restored. */
-const RESUMABLE = new Set(['/', '/library', '/journal', '/kitchen', '/settings', '/inbox']);
+const RESUMABLE = new Set(['/', '/library', '/journal', '/kitchen', '/settings', '/inbox', '/reconcile']);
 // The editor is resumable, so unfinished work reopens after a restart (S2).
 const resumable = (path: string) => RESUMABLE.has(path) || /^\/library\/(preparation|dish|ingredient|menu|supplier|edit)\/[^/]+$/.test(path) || /^\/inbox\/[^/]+$/.test(path);
 const RESUME_KEY = 'resume';
@@ -48,6 +50,18 @@ function ReadOnlyNotice({ path }: { path: string }) {
     <Notice tone="warning">
       Read-only on this device: editing is on your other device. You can read, search and capture; captures join the notebook when editing returns.{' '}
       <a href="/settings#transfer">Transfer</a>
+    </Notice>
+  );
+}
+
+/** Versions from another device still to settle (F9 checkpoint 3): said at the top of every screen until settled. */
+function ReconcileNotice({ path }: { path: string }) {
+  const outstanding = useLiveQuery(() => outstandingCount(notebook), []);
+  if (!outstanding || path === '/reconcile') return null;
+  return (
+    <Notice tone="warning">
+      Reconciliation outstanding: {outstanding} {outstanding === 1 ? 'thing differs' : 'things differ'} between your devices. Both versions are kept until you
+      choose. <a href="/reconcile">Settle…</a>
     </Notice>
   );
 }
@@ -99,6 +113,7 @@ function Shell() {
   return (
     <AppShell destinations={DESTINATIONS} path={location.path} onCapture={() => setCapturing(true)} notice={DEPLOYMENT_NOTICE[DEPLOYMENT]}>
       <ReadOnlyNotice path={location.path} />
+      <ReconcileNotice path={location.path} />
       <Router>
         <Route path="/" component={TodayScreen} />
         <Route path="/library" component={LibraryScreen} />
@@ -111,6 +126,7 @@ function Shell() {
         <Route path="/journal" component={JournalScreen} />
         <Route path="/kitchen" component={KitchenScreen} />
         <Route path="/settings" component={SettingsScreen} />
+        <Route path="/reconcile" component={ReconcileScreen} />
         {/* The layout check never exists in production builds. */}
         <Route path="/dev/compositions" component={DEPLOYMENT === 'production' ? NotFoundScreen : CompositionsScreen} />
         <Route path="/dev/tools" component={DEPLOYMENT === 'production' ? NotFoundScreen : ToolsScreen} />

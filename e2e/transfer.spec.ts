@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, invoke, test, type Page } from './app';
-import { openApp, restoreFixture } from './helpers';
+import { openApp, restoreFixture, takeEditingHere } from './helpers';
 
 /**
  * F9 checkpoint 2: checked transfer between two real installations, each with
@@ -18,6 +18,8 @@ async function capture(page: Page, text: string): Promise<void> {
   await captureButton(page).click();
   await dialog(page).getByRole('textbox', { name: 'What do you want to keep?' }).fill(text);
   await dialog(page).getByRole('button', { name: 'Keep' }).click();
+  // Kept (in the Inbox, or on this device) before anything else happens.
+  await expect(page.getByRole('status').filter({ hasText: `“${text}”` })).toBeVisible();
 }
 
 /** Receives a package that moves authority here: Gus starts again on the received notebook. */
@@ -152,4 +154,70 @@ test.describe('checked transfer between two devices (F9)', () => {
     await openApp(again, '/library');
     await expect(again.getByRole('status').filter({ hasText: 'Read-only on this device' })).toBeVisible();
   });
+
+  test('two devices edited at once: both versions kept, the differences shown, settled deliberately (F9 checkpoint 3, S-13)', async ({ page, devices }, testInfo) => {
+    test.setTimeout(6 * 60_000);
+    let tablet = page;
+    await restoreFixture(tablet, 'scaling');
+    await capture(tablet, 'Stock base');
+    await openApp(tablet, '/settings');
+    await transfer(tablet).getByRole('button', { name: 'I understand: packages are for my own devices' }).click();
+    const evening = testInfo.outputPath('evening.gus-transfer');
+    await invoke(tablet, 'test_choose_next', { path: evening });
+    await transfer(tablet).getByRole('button', { name: 'Hand over editing' }).click();
+    await expect(tablet.getByRole('status').filter({ hasText: 'This device is read-only now' })).toBeVisible();
+
+    // The desk receives and works: it corrects the capture and keeps a new one, then hands back.
+    let desk = await devices.switchTo('other');
+    await receiveAndRestart(desk, evening);
+    await editCapture(desk, 'Stock base', 'Stock base: veal bones, desk');
+    await capture(desk, 'Desk idea: roast the bones darker');
+    await openApp(desk, '/settings');
+    await transfer(desk).getByRole('button', { name: 'I understand: packages are for my own devices' }).click();
+    const back = testInfo.outputPath('back.gus-transfer');
+    await invoke(desk, 'test_choose_next', { path: back });
+    await transfer(desk).getByRole('button', { name: 'Hand over editing' }).click();
+    await expect(desk.getByRole('status').filter({ hasText: 'This device is read-only now' })).toBeVisible();
+
+    // Meanwhile the tablet, thinking its package lost, takes editing back and corrects the same capture.
+    tablet = await devices.switchTo('main');
+    await openApp(tablet, '/settings');
+    await takeEditingHere(tablet);
+    await editCapture(tablet, 'Stock base', 'Stock base: chicken wings, tablet');
+
+    // The desk's package arrives: received, nothing lost, nothing chosen.
+    await receiveAndRestart(tablet, back);
+    await expect(transfer(tablet).getByRole('status').filter({ hasText: 'Both devices were edited before a package arrived' })).toBeVisible();
+    await openApp(tablet, '/inbox');
+    await expect(tablet.getByRole('status').filter({ hasText: 'Reconciliation outstanding' })).toBeVisible();
+    await expect(tablet.getByText('Stock base: chicken wings, tablet').first()).toBeVisible();
+    await tablet.getByRole('status').filter({ hasText: 'Reconciliation outstanding' }).getByRole('link', { name: 'Settle…' }).click();
+    await expect(tablet.getByRole('heading', { level: 1, name: 'Versions to settle' })).toBeVisible();
+    const differences = tablet.getByTestId('reconcile-difference');
+    const both = differences.filter({ hasText: 'Changed on both devices.' });
+    await expect(both).toContainText('What differs: words.');
+    await expect(both).toContainText('Stock base: chicken wings, tablet');
+    await expect(both).toContainText('Stock base: veal bones, desk');
+
+    // The new capture comes across on its own; then the desk's correction is chosen.
+    await tablet.getByRole('button', { name: 'Add it to the notebook' }).first().click();
+    await expect(tablet.getByRole('status').filter({ hasText: /Added (1 capture|.*)/ }).first()).toBeVisible();
+    await both.getByRole('button', { name: 'Use the other device’s' }).click();
+    await expect(tablet.getByRole('status').filter({ hasText: 'This notebook’s is kept as history' })).toBeVisible();
+    await expect(tablet.getByRole('heading', { name: 'Nothing to settle' })).toBeVisible();
+    await openApp(tablet, '/inbox');
+    await expect(tablet.getByRole('status').filter({ hasText: 'Reconciliation outstanding' })).toHaveCount(0);
+    await expect(tablet.getByText('Stock base: veal bones, desk').first()).toBeVisible();
+    await expect(tablet.getByText('Desk idea: roast the bones darker').first()).toBeVisible();
+  });
 });
+
+/** Corrects a capture's words from the Inbox. */
+async function editCapture(page: Page, from: string, to: string): Promise<void> {
+  await openApp(page, '/inbox');
+  await page.getByRole('list', { name: 'Waiting to be sorted' }).getByRole('link', { name: new RegExp(from) }).first().click();
+  await page.getByRole('button', { name: 'Edit…' }).click();
+  await page.getByRole('dialog', { name: 'Edit capture' }).getByLabel('What was kept').fill(to);
+  await page.getByRole('dialog', { name: 'Edit capture' }).getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.capture-page__words')).toHaveText(to);
+}

@@ -273,6 +273,32 @@ describe('settling, deliberately', () => {
   });
 });
 
+describe('what a version needs comes with it', () => {
+  it('using a new capture alone brings its photo, with the bytes, and nothing it doesn’t need', async () => {
+    const { tablet, desk, ids } = await twoBranches();
+    await tablet.run((db) => editCapture(db, ids.c0, { title: 'Tablet' }));
+    const made = await desk.run(async (db) => {
+      await editCapture(db, ids.c0, { title: 'Desk' });
+      const photo = await addMedia(db, syntheticImage(76), { restriction: 'unknown', origin: 'camera' });
+      return { k: await createCapture(db, { body: 'Photo of the sauce', mediaRecordIds: [photo] }), photo, hash: (await db.mediaRecords.get(photo))!.blobHash };
+    });
+    const back = set.file('back');
+    await desk.run((db) => handOver(db, back, APP));
+    await tablet.run((db) => receiveHandover(db, back));
+    await tablet.run(async (db) => {
+      const k = `captures:${made.k}`;
+      const { written } = await useVersion(db, k, (await kept(db, k))[0]!.id, await fingerprintOf(db, k));
+      expect(written.sort()).toEqual([k, `mediaRecords:${made.photo}`].sort());
+      expect((await db.mediaRecords.get(made.photo))!.deletedAt).toBeNull();
+      expect(await sha256Hex(await (await getBlob(db, made.hash))!.arrayBuffer())).toBe(made.hash);
+      // The competing edit of c0 is untouched: still to choose.
+      expect((await db.captures.get(ids.c0))!.title).toBe('Tablet');
+      expect(await outstandingCount(db)).toBe(1);
+      expect(await checkIntegrity(db, { deep: true })).toEqual([]);
+    });
+  });
+});
+
 describe('repeated divergence', () => {
   it('keeps more than two versions of one record, never overwriting an earlier one, until one is chosen', async () => {
     const { tablet, desk, ids } = await twoBranches();

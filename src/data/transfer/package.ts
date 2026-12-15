@@ -263,9 +263,10 @@ export async function receivePackage(db: GusDatabase, path: string, options: { r
     if (kind !== 'adopt' && kind !== 'apply' && kind !== 'replace' && kind !== 'diverged') {
       const replaceable = kind === 'other-epoch' && whole;
       if (!replaceable) throw new TransferError(kind, kind === 'other-epoch' ? RECEIPT_TEXT['other-epoch'] : RECEIPT_TEXT[kind]);
-      const unshared = await unsharedRecords(db, pkg);
+      const { unshared, unsettled } = await unsharedRecords(db, pkg);
+      const versions = unsettled ? ` They include ${unsettled} ${unsettled === 1 ? 'version from another device' : 'versions from other devices'} still to be settled.` : '';
       const counted = unshared
-        ? ` ${unshared} ${unshared === 1 ? 'record here isn’t' : 'records here aren’t'} in the package: replaced, they would be only in the recovery copy.`
+        ? ` ${unshared} ${unshared === 1 ? 'record here isn’t' : 'records here aren’t'} in the package: replaced, they would be only in the recovery copy.${versions}`
         : ' Everything here is in the package too.';
       throw new TransferError(kind, RECEIPT_TEXT['other-epoch-replaceable'] + counted, true, unshared);
     }
@@ -504,20 +505,26 @@ export async function supersedeIncluded(db: GusDatabase, at: string, deviceId: s
 /**
  * How many records the notebook has that a staged complete package doesn't
  * (absent from it, or changed here beyond its version): what replacing the
- * notebook with the package would leave only in the recovery copy (U-2).
+ * notebook with the package would leave only in the recovery copy (U-2),
+ * counting separately the versions still to be settled, so they are named.
  */
-async function unsharedRecords(db: GusDatabase, pkg: GusDatabase): Promise<number> {
-  let count = 0;
+async function unsharedRecords(db: GusDatabase, pkg: GusDatabase): Promise<{ unshared: number; unsettled: number }> {
+  let unshared = 0;
+  let unsettled = 0;
   for (const name of RECORD_TABLES) {
     for await (const rows of db.table<RecordBase>(name).batches(500)) {
       const theirs = await pkg.table<RecordBase>(name).bulkGet(rows.map((r) => r.id));
       rows.forEach((row, i) => {
         const other = theirs[i];
-        if (!other || !covers(other.vv ?? {}, row.vv ?? {})) count++;
+        if (!other || !covers(other.vv ?? {}, row.vv ?? {})) {
+          unshared++;
+          // A version from another branch, still to be settled here, that the package doesn't carry as such.
+          if (name === 'branchRecords' && (row as BranchRecord).state === 'outstanding' && (other as BranchRecord | undefined)?.state !== 'outstanding') unsettled++;
+        }
       });
     }
   }
-  return count;
+  return { unshared, unsettled };
 }
 
 /**
