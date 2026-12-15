@@ -1,0 +1,137 @@
+# F10 entry: bounded diagnostic proposal for the worker terminations
+
+*15 Dec 2026. Required by D179 (§5 of the final F9 acceptance) as an F10 entry requirement. **A proposal only.** Nothing here has been run. The evidence review was read-only: files, `reg query` and the event log. No setting was changed.*
+
+## 1. The evidence reviewed
+
+Every log, run folder and evidence folder since F1 was searched, along with the Application event log (30 days), the WER folders and the WER registry. Found: **26** occurrences of `worker process exited unexpectedly (code=3221226505, signal=null)` (0xC0000409), from 12 to 15 Dec.
+
+| # | When (Dec, UTC) | Run | Project | Spec:line |
+| --- | --- | --- | --- | --- |
+| 1–2 | 12 | F1 `d8a25a9`, `0faf47e` | phone-390, phone-320 | design:118, design:101 |
+| 3 | 12 | W4 `8ea7209` | phone-320 | navigation-focus:106 |
+| 4–8 | 14 | W7a, its corrections, H disposition | phone-390, desk-1400 ×4 | memory:64, shell:171, design:161, design:136, design:113 |
+| 9–16 | 14 | W5, W6, W7b | desk-1400 ×5, phone-320 ×2, phone-390 | design:131, development:21, design:59, continuity:58, navigation-focus:63, design:96, writing:74, resize-continuity:99 |
+| 17 | 14 | W8 affected | phone-390 | paste-responsiveness:86 |
+| 18–21 | 15 | F2 final `63143e7` | desk-1400 ×4 | lifecycle:121, paste-responsiveness:130, shell:115, shell:173 |
+| 22 | 15 | F2-S `712a5e0` | desk-1400 | continuity:58 |
+| 23–24 | 15 | F3 | phone-320 ×2 | capture:283, scaling:51 |
+| 25 | 15 | F9 checkpoint 2 | phone-320 | scaling:97 |
+| 26 | 15 | F9 final | phone-390 | capture:116 |
+
+Paths for each are in the survey's notes. The run folders are in `e2e-runs\`; logs are in `F:\gus-06b\evidence\` (f2-checkpoint, f2-closure, f3, f9) and the session scratchpad. Item 6 (`focused-340c520`) wasn't in H-CLOSURE's list.
+
+**Environment**:
+- Node 24.15.0;
+- `@playwright/test` 1.65.1;
+- `workers: 1`, `retries: 0`;
+- `NODE_OPTIONS=--report-on-fatalerror`.
+
+`e2e/app.ts` starts the test build's `gus.exe` hidden for each test. It then calls `chromium.connectOverCDP` up to 80 times, 250 ms apart, until WebView2's debugging port answers.
+
+## 2. What is established, inferred and unknown
+
+**Established**:
+- **The process that ends is the Playwright worker, `node.exe`**, for the latest case at least:
+  - WER's registry holds `TermReason\27644` (`Terminator=WerSvcKernelMsgDone`, `Reason=1`), created at 15:11:22.
+  - PID 27644 is that run's worker: its own warning at 15:10:51.213 in `e2e-runs\f9-final\worker-output.log`.
+  - Four further `TermReason` entries match the times of #18–21 to the second. Their PIDs can't be tied to a program, because those runs kept no worker output.
+- **It is not a reported Node fatal error**: no Node report was written, although `--report-on-fatalerror` was set.
+- **It prints nothing**: no worker-output log of any run holds an assertion, `FATAL` or abort message.
+- **No Application Error event (1000) or WER report** exists for any termination. The only two 1000 events are the probe's.
+- **When it happens.** In every run with a timeline (13 cases), the worker ended **365 to 426 ms after the test's `gus.exe` was started**. The start time is when its log was created; #26 shows the app started at 15:11:21.667 and the worker ended at 15:11:22.032. That is inside `launch()`'s `connectOverCDP` retry loop, while WebView2 is starting.
+- **The workers weren't fresh**: each had already run 3 to 73 tests. "0 ms" durations are a reporting artefact.
+- **The earlier crash-dump exercise** (F2 W5 to F2 closure; `F:\gus-06b\evidence\wer-config\`):
+  - It added HKLM `LocalDumps` keys for `node.exe`, `gus.exe` and a probe.
+  - The probe (`std::process::abort()`, also 0xC0000409) left a dump.
+  - Thirteen worker terminations (#9–21) happened while the keys were in place, and none left a dump.
+  - The keys were removed elevated on 15 Dec at 02:05, and the LocalDumps section was verified identical to the original export (`RESTORED.md`).
+  - Read today, the configuration still matches the original: WER `Disabled=1`, the empty LocalDumps root with three vendor subkeys, and no HKCU LocalDumps.
+
+**Inferred, not established**:
+- The fail-fast is raised in the worker itself while it connects to a debugging port that is just coming up. That fits the timing, but the faulting code is unknown: it may be Node, a native part of Playwright's connection, or a security check (stack cookie, control-flow guard, heap). **0xC0000409 alone doesn't say which**: `abort()`, `__fastfail` with any of its codes, and a stack-buffer overrun all report it.
+- Whether `gus.exe` or WebView2 do anything abnormal at that moment. Their PIDs and exit codes have never been recorded.
+
+**Corrections to earlier reports**:
+- F2-FINAL §7 suggested the exit "may be ended from outside or by a path that bypasses WER". WER's kernel path did handle #26, so it doesn't bypass WER. Why WER kept no dump is unexplained.
+- F2-W5's "first journey of a freshly started worker" is contradicted: the workers had already run 3 to 73 tests.
+
+**Not established at all**:
+- the faulting module;
+- the fail-fast sub-code;
+- the stack;
+- whether this is a defect in the test tooling, in Node, or something Gus's start-up provokes.
+
+The failures stay unclassified. Nothing here treats them as a test-infrastructure defect.
+
+## 3. Why not repeat the earlier configuration
+
+LocalDumps has already failed 13 times out of 13 for these terminations, while succeeding for the probe. Repeating it would most likely give nothing new. Widening it (machine-wide `DumpType 2`, re-enabling WER, starting `WerSvc`) changes system behaviour for every program, for an uncertain gain.
+
+What is different now is the timing: the failure is tied to one short, reproducible step, starting the app and connecting to it. That allows:
+- a **focused reproduction** that changes nothing on the machine;
+- if needed, a dump taken by a **debugger attached to that one process**. A debugger sees a fail-fast before WER does, so it doesn't depend on the path that kept no dump.
+
+## 4. The proposal
+
+### Phase 1: no machine change (test code and a test script only)
+
+This is F10 execution, so it waits for review of `F10_PLAN.md`. It needs no machine-configuration approval.
+
+1. **Record each launch step durably** in `e2e/app.ts`, with synchronous appends that survive the process ending abruptly, into `<run>\launch-trace.log`:
+   - the worker PID, `gus.exe` PID and port;
+   - each `connectOverCDP` attempt, with its start time, end time and error message;
+   - each later step (page found, `__TAURI_INTERNALS__`, `about`);
+   - at `end`/`stop`: `gus.exe`'s exit code and the `taskkill` result.
+
+   The last line before a termination then names the step and attempt. This stays in the harness permanently: it costs nothing and turns every future termination into evidence.
+2. **A focused reproduction**, `scripts/diagnose-launch.mjs`: in one hidden Node process, repeat what `launch()` and `stop()` do, against the recorded test build with a throwaway data folder each time. Each cycle:
+   1. start `gus.exe` hidden;
+   2. poll `connectOverCDP` as the harness does;
+   3. wait for the page and `about`;
+   4. close and end the tree;
+   5. delete the folder.
+
+   Its own trace is written the same way. It is non-disruptive: hidden windows, test identity, no production data, no other suites running.
+3. **Stopping condition**: the first termination, or **2,000 cycles** (about 1.5 to 2 hours unattended), whichever comes first. The suites have shown roughly one termination per full run (about 230 executed journeys, each one launch or more), so 2,000 cycles should reproduce it if launch and connection alone are the trigger. If it doesn't, that is itself evidence: the trigger needs more than launching and connecting. It is reported as such, and Phase 2 isn't run.
+
+### Phase 2: a debugger on the reproduction only (needs separate explicit approval)
+
+Run only if Phase 1 reproduces the termination.
+
+| Item | Detail |
+| --- | --- |
+| **Change** | <ol><li>**Obtain ProcDump** (Microsoft Sysinternals, one signed executable, no installer) from Microsoft's official download into `F:\gus-06b\tools\sysinternals\`. This is a download from the internet: no project data is sent. Check its Authenticode signature (Microsoft) before use.</li><li>**Run the reproduction under it**: `procdump64.exe -accepteula -ma -e -x F:\gus-06b\evidence\f10\dumps node.exe scripts\diagnose-launch.mjs`. ProcDump starts that one Node process as a debugger and writes a full dump on an unhandled exception, including a fail-fast.</li></ol> |
+| **Scope and affected processes** | Only the reproduction's `node.exe`. **No** system-wide setting: no LocalDumps, no WER values, no `WerSvc` change, no AeDebug (postmortem debugger), no elevation. `gus.exe` and WebView2 are untouched; their exit codes come from Phase 1's trace. |
+| **Settings to preserve** | ProcDump's `-accepteula` writes one per-user value, `HKCU\Software\Sysinternals\ProcDump` `EulaAccepted=1`. Before the run, that key is exported (or its absence recorded) to `F:\gus-06b\evidence\f10\diagnostic\before-HKCU-Sysinternals.reg`. HKLM WER is exported too, for comparison only. |
+| **Evidence intended** | <ul><li>The dump's exception record: the code; the **fail-fast sub-code** (its first parameter, for example 2 stack cookie, 7 fatal app exit or abort, 10 invalid call target); and the **faulting address, mapped to a module** (`node.exe`, `ucrtbase.dll`, `ntdll.dll` or another).</li><li>The thread's stack, as far as it can be read without symbols.</li></ul>It is read by a small minidump parser in the session scratchpad (exception stream and module list), so no further tool is installed. Symbols, which would need Node's symbol server, are a separate, later question. |
+| **Reproduction and stopping** | As in Phase 1, but stopping at the **first dump** or 2,000 cycles. At most one Phase 2 run. |
+| **Duration** | About 10 minutes to prepare, then up to 2 hours unattended. Louis is needed only to approve the download and the run; there is no administrator prompt. |
+| **Restoration and verification** | <ol><li>The ProcDump EULA value is removed, or put back as exported. Afterwards the key is compared with the export: it must be identical, or absent if it was absent.</li><li>The HKLM WER export is compared with the one taken before. It must be identical apart from `TermReason` entries, which Windows writes and expires itself.</li><li>Kept: ProcDump's file (or deleted, as Louis prefers), the dumps, the traces and a `RESTORED.md` like the earlier one.</li></ol> |
+
+### Afterwards
+
+- **A report** with what was found, classified only as far as the dump supports.
+- **What it can lead to**:
+  - a reported Node or Playwright defect, with a test-side mitigation agreed separately (for example, connecting only after WebView2 has written its `DevToolsActivePort` file);
+  - a defect in Gus's start-up, corrected as a release-blocking defect if it affects users;
+  - "not established", with the rule unchanged.
+- **No full suite is rerun** to get a clean result. Stage A's single regression run records any termination under the same rules (D165 (5), D179).
+
+## 5. Not proposed
+
+- HKLM `LocalDumps`.
+- Re-enabling WER, or starting `WerSvc`.
+- AeDebug or any postmortem-debugger registration.
+- Kernel or full-memory dumps.
+- Driver verifier.
+- Elevation.
+- Changing Node or Playwright versions as an experiment.
+- Retrying failed journeys automatically.
+
+## 6. Estimate
+
+| Part | Effort | Louis |
+| --- | --- | --- |
+| Phase 1: trace and reproduction script, run, report | about 0.1 unit; up to 2 hours unattended | none |
+| Phase 2 (if Phase 1 reproduces): download, run, dump reading, restoration, report | about 0.1–0.2 unit; up to 2 hours unattended | the approval, about 5 minutes |
