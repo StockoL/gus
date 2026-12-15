@@ -228,6 +228,18 @@
   .shell-nav__capture:active .icon {
     transform: translateY(1px) scale(0.96);
   }
+
+  /* With a pointer: the place has no fill and dark text, so hovering darkens its circle, never
+     the place (a filled place would put the dark label on dark green). More specific than the
+     hover rule below, which is the desk's. */
+  @media (hover: hover) {
+    .shell-nav .shell-nav__capture:hover {
+      background-color: transparent;
+    }
+    .shell-nav .shell-nav__capture:hover .icon {
+      background-color: var(--color-action-hover);
+    }
+  }
 }
 
 @media (hover: hover) {
@@ -271,6 +283,16 @@
     padding: 0;
     background: none;
     box-shadow: none;
+  }
+
+  /* Filled again here, so hovering fills the place, as on the desk. */
+  @media (hover: hover) {
+    .shell-nav .shell-nav__capture:hover {
+      background-color: var(--color-action-hover);
+    }
+    .shell-nav .shell-nav__capture:hover .icon {
+      background: none;
+    }
   }
 }
 
