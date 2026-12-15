@@ -155,7 +155,7 @@ Evidence: `F:\gus-06b\evidence\f10\diagnostic\phase1`, `phase1-run2` and `phase1
 **The termination (cycle 68)**:
 - `spawned` at 17:40:21.286. The first connection attempt was refused at 17:40:21.288, as in every cycle.
 - The second, `connect-try` attempt 1, began at **17:40:21.547**, 261 ms after the spawn. Nothing follows it: no `connected`, no `connect-failed`.
-- In the 1,999 cycles that completed, `connected` came 271 to 338 ms after the spawn (median 284), always on attempt 1.
+- In the 1,999 cycles that completed, `connected` came 265 to 431 ms after the spawn (medians 284, 287 and 290 in the three runs), always on attempt 1. *(Corrected 15 Dec: this first gave 271 to 338 ms, which was run 1 alone.)*
 - So the process ended while `connectOverCDP` attempt 1 was under way, at about the time WebView2's debugging port normally starts answering. This matches the journeys' window of 365–426 ms after the spawn (which also counts the fixture's own start).
 - **WER**: `HKLM\…\Windows Error Reporting\TermReason\21052` (the Node process's PID), `Terminator=WerSvcKernelMsgDone`, `Reason=1`, created at the termination. That is the same signature as the journeys'.
 - **Not present**: an Application Error event (1000) or WER report, a Node report, and any output from Node.
@@ -196,3 +196,35 @@ Phase 1 reproduced the termination, so phase 2 is presented, as D180 requires. *
 | **Registry, during** | `-accepteula` creates `HKCU\Software\Sysinternals\ProcDump`, `EulaAccepted=1`. Nothing else is written; HKLM is untouched. |
 | **Restoration and verification** | `reg delete "HKCU\Software\Sysinternals" /f` (it didn't exist before). Then `reg query "HKCU\Software\Sysinternals"` must fail ("unable to find"), and a new HKLM WER export must equal the one taken before, apart from `TermReason` entries Windows makes itself. Recorded in `phase2\RESTORED.md`. ProcDump's folder is kept or deleted as Louis prefers. |
 | **Dumps** | Kept outside the repository, under `F:\gus-06b\evidence\f10\diagnostic\phase2\dumps`, with synthetic data only (empty notebooks). Never uploaded. Read locally by a small parser for the exception record (code, fail-fast sub-code, address) and the module list. No symbol server is used without a further decision. |
+
+## 9. Phase 2 results (15 Dec 2026; approved by D181)
+
+**No termination, so no dump. The cause isn't established, and the failure stays unclassified.**
+
+| Step | Result |
+| --- | --- |
+| Download | `Procdump.zip` from `download.sysinternals.com` (sha256 `5FE68E81…CEAD708A2D`), ProcDump 12.02, into `F:\gus-06b\tools\sysinternals\procdump\` |
+| Signature, before running | `procdump64.exe`: **Valid**, Microsoft Corporation (sha256 `22C2A2B0…949C5124`) |
+| Probe | **Captured** with `-ma -e`: exception 0xC0000409 (fail-fast code 7), and a dump that could be read locally down to the faulting module and the whole call stack. So this method does catch this kind of exit. |
+| Run | One, 19:47 to 21:25 UTC (98 minutes): **6,000 of 6,000 cycles completed**. 0 failed connections, 0 apps ending early, 0 errors, 0 terminations. ProcDump: "Dump count not reached". |
+| Build-up | None: no `gus.exe` left, WebView2 count 12, Node 112 to 175 MB, every data folder removed |
+| Registry | ProcDump added one value, `HKCU\Software\Sysinternals\ProcDump\EulaAccepted=1`. The value, then its empty subkey, then the empty parent (absent before) were removed, each checked first. `HKCU\Software\Sysinternals` is gone again. `AeDebug` and the HKCU WER settings are unchanged. In HKLM WER, only the `TermReason` list changed: Windows' own rolling record of ended processes. |
+
+Evidence: `F:\gus-06b\evidence\f10\diagnostic\phase2` (`RESTORED.md`, `signature.txt`, `probe\`, `run\`). Nothing was uploaded.
+
+**One addition to §8's invocation**: `_NO_DEBUG_HEAP=1` was set for that process tree only. Without it, Windows gives a process started by a debugger a different heap, which would have made the run less like phase 1.
+
+**What it adds**:
+- **The WER signature is weakly specific.** The probe's deliberate fail-fast left the same `TermReason` entry as the terminations (`WerSvcKernelMsgDone`, `Reason=1`). Every other entry in both exports (36) reads `HAM`, `Reason=4`. That fits a fail-fast inside the Node process that WER handled. It doesn't say what raised it.
+- **Timing under ProcDump was close to phase 1's but not the same**: connected after 260 to 655 ms (median 275); 7 of 6,000 needed a second attempt after the port came up, which never happened in phase 1.
+
+**Limitations**:
+- At phase 1's rate (1 in 2,000), about 3 terminations would be expected in 6,000 cycles, and none would come about 1 time in 20. That suggests the debugger may suppress the failure. But the rate rests on a single event, so this can't be told apart from chance.
+- Not reproducing it is not resolving it.
+
+**Relevance to ordinary use**:
+- The process that ends is **Node**, running Playwright's connection code. The installed app contains neither, and it opens no debugging port unless an environment variable asks WebView2 for one.
+- No run showed `gus.exe` itself failing, and no notebook was harmed.
+- This is evidence about which process ends. Whether something on WebView2's side of the connection contributes is not known.
+
+**Proposed disposition (for review)**: carry it as a known, unclassified failure of the test harness. The rule is unchanged: every termination is recorded as a failure, and never rerun into a pass. No further diagnostic is proposed. The launch trace stays in the harness, so a future occurrence says which step it was in.

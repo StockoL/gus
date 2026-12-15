@@ -473,3 +473,4 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Correction**: a restore interrupted at `restore:staged` left its staging database behind; restore and verify staging is now cleared at start under the write lock, shown at four interruption points.
 - **Verification**: unit tests 1,172 passed; storage core 40 passed; end-to-end 231 passed, no termination in that run; search p95 138 ms after the suite and 130 ms alone; update in place from 0.1.5 kept the notebook.
 - **Diagnostic phase 1**: 2,000 launches, one worker termination reproduced and traced to the first connection attempt; not classified. Reports: `reports/F10-STAGE-A.md`, `reports/F10-WORKER-DIAGNOSTIC.md`.
+- **Afterwards (D181)**: a real older program (0.1.5, schema 12) refuses a schema 13 notebook, says why and changes nothing. Diagnostic phase 2: 6,000 launches under ProcDump without a termination, so no dump; the failure stays unclassified.
