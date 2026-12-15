@@ -44,7 +44,9 @@ export interface ListedFile {
 /**
  * The files in a folder the chef chose with purpose `importFolder`, in name
  * order; hidden and system files and links left out. Names and sizes only.
+ * `folder` is its canonical location, which identifies it (two folders can
+ * share a name); it stays on this device.
  */
-export async function listFolder(path: string): Promise<{ entries: ListedFile[]; skipped: number; truncated: boolean }> {
+export async function listFolder(path: string): Promise<{ folder: string; entries: ListedFile[]; skipped: number; truncated: boolean }> {
   return invoke('list_folder', { path });
 }

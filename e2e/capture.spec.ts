@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, invoke, test, type Page } from './app';
@@ -364,6 +364,7 @@ test.describe('F3: capture and the Inbox', () => {
 
     // Escape closes and keeps what was typed for next time.
     await page.keyboard.press('Enter');
+    await expect(words(page)).toBeFocused();
     await page.keyboard.type('Half a thought');
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
@@ -428,6 +429,74 @@ test.describe('F3: capture and the Inbox', () => {
     await expect(page.locator('.editor-bar__status')).toHaveText('No changes yet');
     await openApp(page, '/inbox');
     await expect(page.getByRole('link', { name: /less oil/ })).toBeVisible();
+  });
+
+  test('an import carried on only for the same folder: a namesake is a new import, a changed file is imported again', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'the native folder choice once is enough');
+    test.setTimeout(240_000);
+    const make = (count: number) => {
+      const root = join(mkdtempSync(join(tmpdir(), 'gus-import-')), 'Old notes');
+      mkdirSync(root, { recursive: true });
+      for (let i = 0; i < count; i++) writeFileSync(join(root, `note ${String(i).padStart(3, '0')}.txt`), `Note ${i}`);
+      return root;
+    };
+    const first = make(300);
+    const namesake = make(3);
+    const importButton = page.getByRole('button', { name: /^(Import a folder…|Import or carry on…)$/ });
+    const choose = async (folder: string) => {
+      await invoke(page, 'test_choose_next', { path: folder });
+      await importButton.click();
+    };
+    const review = page.getByRole('dialog', { name: /“Old notes”\?$/ });
+
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/inbox');
+    // Interrupted part-way.
+    await choose(first);
+    await review.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.locator('.inbox-import__progress').getByRole('button', { name: 'Stop' }).click();
+    const stopped = page.getByRole('status').filter({ hasText: /^Stopped after \d+ of 300 files from “Old notes”/ });
+    await expect(stopped).toBeVisible();
+    const done = Number((await stopped.textContent())!.match(/Stopped after (\d+)/)![1]);
+    expect(done).toBeGreaterThan(0);
+    expect(done).toBeLessThan(300);
+    await expect(page.getByRole('status').filter({ hasText: 'An import from “Old notes” didn’t finish.' })).toBeVisible();
+
+    // Another folder with the same name is never taken for it.
+    await choose(namesake);
+    await expect(review).toHaveAccessibleName('Import “Old notes”?');
+    await expect(review).toContainText('This isn’t the folder of the unfinished import “Old notes”, only one with the same name.');
+    await review.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Imported from “Old notes” into the Inbox: 3 notes.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'An import from “Old notes” didn’t finish.' })).toBeVisible();
+
+    // A file the interrupted import took is changed before carrying on: imported again, and said so.
+    writeFileSync(join(first, 'note 000.txt'), 'Note 0, corrected');
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(first, 'note 000.txt'), later, later);
+    await choose(first);
+    await expect(review).toHaveAccessibleName('Carry on importing “Old notes”?');
+    await expect(review).toContainText(`${done - 1} already imported by this import and unchanged`);
+    await expect(review).toContainText('1 file has changed since this import first took it: note 000.txt.');
+    await expect(review.getByRole('button', { name: 'Start a new import' })).toBeVisible();
+    await review.getByRole('button', { name: 'Carry on' }).click();
+    // The rest of 300 files takes a while; the namesake's message may still show meanwhile.
+    await expect(page.locator('.inbox-import__progress')).toHaveCount(0, { timeout: 120_000 });
+    const finished = page.getByRole('status').filter({ hasText: /^Imported from “Old notes” into the Inbox:.*already imported/ });
+    await expect(finished).toContainText(`${done - 1} already imported.`);
+    await expect(finished).toContainText('1 file had changed since it was first imported, so it was imported again as a new capture; the earlier one is as it was: note 000.txt.');
+    await expect(page.getByRole('status').filter({ hasText: 'didn’t finish' })).toHaveCount(0);
+
+    // The changed note is there as a new capture (that the earlier one is kept as it was is unit-tested).
+    await openApp(page, '/library');
+    const search = page.getByRole('searchbox', { name: 'Search the Library' });
+    await search.fill('corrected');
+    await expect(page.getByRole('link', { name: /note 000/ })).toHaveCount(1);
+    // Choosing it again now is a new import, not a resumption.
+    await openApp(page, '/inbox');
+    await choose(first);
+    await expect(review).toHaveAccessibleName('Import “Old notes”?');
+    await review.getByRole('button', { name: 'Cancel' }).click();
   });
 
   test('the Inbox and a capture read well: axe light and dark, 200 % text, 48 px controls, no overflow', async ({ page }) => {

@@ -7,7 +7,7 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { restoreBackupFile } from '../../data/backup/fileBackup';
-import { createCapture, linksFrom, setCaptureRestriction, setCaptureStatus } from '../../data/captures';
+import { createCapture, link, linksFrom, setCaptureRestriction, setCaptureStatus, unlink } from '../../data/captures';
 import { capturesLinkedTo, evidenceNow, workingFrom } from '../../data/captureViews';
 import { beginDraft } from '../../data/drafts';
 import type { FormulationContent } from '../../domain/culinary/types';
@@ -205,5 +205,21 @@ describe('undoing an outcome after something else changed', () => {
     await undoA.undo();
     expect((await db.associations.get(a))!.outcome).toBe('pending');
     expect((await db.formulations.get(formulationId))!.restriction).toBe('workplace');
+  });
+});
+
+describe('a capture with no evidence (D176)', () => {
+  it('stays in the Inbox untouched, linked "about", or after its only evidence is unlinked', async () => {
+    const { db, formulationId, preparationId } = await withRecipes();
+    const untouched = await createCapture(db, { body: 'Just a thought' });
+    const about = await createCapture(db, { body: 'About the dill oil' });
+    await link(db, { kind: 'capture', id: about }, { kind: 'preparation', id: preparationId }, { role: 'about', createdBy: 'chef' });
+    const unlinked = await createCapture(db, { body: 'Was evidence' });
+    const id = await useAsEvidence(db, unlinked, { formulationId, elementId: null, part: null });
+    await unlink(db, id);
+    // Another capture's outcome doesn't touch these.
+    const other = await createCapture(db, { body: 'Other' });
+    await recordOutcome(db, await useAsEvidence(db, other, { formulationId, elementId: null, part: null }), 'kept-separate');
+    for (const c of [untouched, about, unlinked]) expect((await db.captures.get(c))!.status).toBe('open');
   });
 });

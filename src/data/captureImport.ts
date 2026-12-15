@@ -9,7 +9,11 @@
  * store first, then its media record and capture are written in one
  * transaction. An interruption leaves every finished file complete and
  * identified by its run, and at most some unreferenced bytes, which garbage
- * collection removes. Carrying on skips what this run already imported.
+ * collection removes. Carrying on skips what this run already imported, as
+ * long as the file is as it was then (same size, same last-changed time). A
+ * file changed since is imported again as a new capture, and said so; the
+ * earlier capture is never overwritten (D176). Which folder a run belongs to
+ * is the app's business (device-local), never the notebook's.
  * Nothing here chooses or lists files: the page does that, through the app.
  */
 
@@ -63,10 +67,45 @@ export function titleOf(relative: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-/** The source paths this run has already imported (by the run's index), to carry on after an interruption. */
-export async function importedIn(db: GusDatabase, runId: string): Promise<Set<string>> {
-  const rows = await db.captures.where('importRunId').equals(runId).toArray();
-  return new Set(rows.filter((c) => !c.deletedAt && c.sourcePath).map((c) => c.sourcePath!));
+/** What this run has already imported (by the run's index): each source path, with the file's last-changed time and size then. */
+export async function importedIn(db: GusDatabase, runId: string): Promise<Map<string, { fileModifiedAt: string | null; size: number | null }[]>> {
+  const rows = (await db.captures.where('importRunId').equals(runId).toArray()).filter((c) => !c.deletedAt && c.sourcePath);
+  const media = new Map((await db.mediaRecords.bulkGet(rows.map((c) => c.mediaRecordIds[0] ?? ''))).filter(Boolean).map((m) => [m!.id, m!]));
+  const out = new Map<string, { fileModifiedAt: string | null; size: number | null }[]>();
+  for (const c of rows) {
+    const seen = out.get(c.sourcePath!) ?? [];
+    seen.push({ fileModifiedAt: c.fileModifiedAt ?? null, size: media.get(c.mediaRecordIds[0] ?? '')?.size ?? null });
+    out.set(c.sourcePath!, seen);
+  }
+  return out;
+}
+
+const modifiedIso = (file: FolderFile) => (file.modifiedMs === null ? null : new Date(file.modifiedMs).toISOString());
+
+export interface ImportPlan {
+  /** Imported by this run already, and unchanged since. */
+  already: FolderFile[];
+  /** Imported by this run, but changed since: imported again as new captures. */
+  changed: FolderFile[];
+  /** Not imported by this run yet. */
+  fresh: FolderFile[];
+}
+
+/**
+ * Sorts the files against what the run already has. A file counts as
+ * imported only if its size and last-changed time are those it had then; a
+ * change that keeps both isn't seen (nothing reads the files to compare).
+ */
+export async function planImport(db: GusDatabase, run: ImportRun, files: readonly FolderFile[]): Promise<ImportPlan> {
+  const done = await importedIn(db, run.id);
+  const plan: ImportPlan = { already: [], changed: [], fresh: [] };
+  for (const file of files) {
+    const seen = done.get(sourcePathOf(run, file));
+    if (!seen) plan.fresh.push(file);
+    else if (seen.some((s) => s.fileModifiedAt === modifiedIso(file) && s.size === file.size)) plan.already.push(file);
+    else plan.changed.push(file);
+  }
+  return plan;
 }
 
 /**
@@ -92,7 +131,7 @@ export async function importFile(db: GusDatabase, run: ImportRun, file: FolderFi
       body,
       mediaRecordIds: [mediaId],
       capturedAt: null,
-      imported: { runId: run.id, sourcePath: sourcePathOf(run, file), fileModifiedAt: file.modifiedMs === null ? null : new Date(file.modifiedMs).toISOString() },
+      imported: { runId: run.id, sourcePath: sourcePathOf(run, file), fileModifiedAt: modifiedIso(file) },
     });
   });
   return { captureId, kind };
@@ -102,8 +141,10 @@ export interface ImportProgress {
   done: number;
   total: number;
   counts: Record<ImportedKind, number>;
-  /** Already imported by this run before (carrying on). */
+  /** Already imported by this run before (carrying on), and unchanged. */
   alreadyDone: number;
+  /** Changed since this run imported them: imported again as new captures. */
+  changed: string[];
   failed: { relative: string; reason: string }[];
 }
 
@@ -118,22 +159,25 @@ export async function importFolder(
   files: readonly FolderFile[],
   options: { onProgress?: (p: ImportProgress) => void; stop?: () => boolean } = {},
 ): Promise<ImportProgress & { stopped: boolean }> {
-  const already = await importedIn(db, run.id);
-  const progress: ImportProgress = { done: 0, total: files.length, counts: { text: 0, image: 0, other: 0 }, alreadyDone: 0, failed: [] };
+  const plan = await planImport(db, run, files);
+  const already = new Set(plan.already);
+  const changed = new Set(plan.changed);
+  const progress: ImportProgress = { done: 0, total: files.length, counts: { text: 0, image: 0, other: 0 }, alreadyDone: 0, changed: [], failed: [] };
   for (const file of files) {
     if (options.stop?.()) return { ...progress, stopped: true };
-    if (already.has(sourcePathOf(run, file))) {
+    if (already.has(file)) {
       progress.alreadyDone += 1;
     } else {
       try {
         const { kind } = await importFile(db, run, file);
         progress.counts[kind] += 1;
+        if (changed.has(file)) progress.changed.push(file.relative);
       } catch (e) {
         progress.failed.push({ relative: file.relative, reason: e instanceof Error ? e.message : String(e) });
       }
     }
     progress.done += 1;
-    options.onProgress?.({ ...progress, counts: { ...progress.counts } });
+    options.onProgress?.({ ...progress, counts: { ...progress.counts }, changed: [...progress.changed] });
   }
   return { ...progress, stopped: false };
 }

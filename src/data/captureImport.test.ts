@@ -4,11 +4,11 @@
  * dates stay unknown; stopping part-way leaves complete captures only, and
  * carrying on skips what was done. Synthetic files only.
  */
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { importFolder, kindOf, titleOf, type FolderFile, type ImportRun } from './captureImport';
+import { importFolder, kindOf, planImport, titleOf, type FolderFile, type ImportRun } from './captureImport';
 import { checkIntegrity } from './integrity';
 import type { GusDatabase } from './schema';
 import { searchNotebook } from './search';
@@ -115,6 +115,37 @@ describe('importing a folder', () => {
     const result = await importFolder(db, run(files.length), files);
     expect(result.failed.map((f) => f.relative)).toEqual(['costing.pdf']);
     expect(result.counts).toEqual({ text: 1, image: 1, other: 0 });
+    expect(await checkIntegrity(db)).toEqual([]);
+  });
+});
+
+describe('a file changed before carrying on (D176)', () => {
+  it('is imported again as a new capture, said so, and the earlier one is left as it was', async () => {
+    const db = await fresh();
+    const files = notesFolder();
+    const r = run(files.length);
+    let n = 0;
+    await importFolder(db, r, files, { stop: () => n++ >= 1 }); // the note only
+    const first = (await db.captures.where('importRunId').equals(r.id).toArray())[0]!;
+    // The note is edited before the import is carried on.
+    const note = files[0]!;
+    writeFileSync(note.path, 'Beurre blanc\nNow with a splash of cream.');
+    const later = new Date('2020-01-01T10:00:00.000Z');
+    utimesSync(note.path, later, later);
+    const now = files.map((f) => (f === note ? { ...f, size: statSync(f.path).size, modifiedMs: later.getTime() } : f));
+    const plan = await planImport(db, r, now);
+    expect(plan.changed.map((f) => f.relative)).toEqual(['beurre blanc.txt']);
+    expect(plan.already).toHaveLength(0);
+    const result = await importFolder(db, r, now);
+    expect(result.changed).toEqual(['beurre blanc.txt']);
+    expect(result.alreadyDone).toBe(0);
+    const notes = (await db.captures.where('importRunId').equals(r.id).toArray()).filter((c) => c.sourcePath === 'Old notes/beurre blanc.txt');
+    expect(notes).toHaveLength(2);
+    expect((await db.captures.get(first.id))!.body).toBe(first.body);
+    expect(notes.find((c) => c.id !== first.id)!.body).toBe('Beurre blanc\nNow with a splash of cream.');
+    // Carrying on once more: nothing is imported a third time.
+    const again = await importFolder(db, r, now);
+    expect(again.alreadyDone).toBe(3);
     expect(await checkIntegrity(db)).toEqual([]);
   });
 });

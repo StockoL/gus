@@ -65,6 +65,8 @@ pub struct FolderEntry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderListing {
+    /// The folder's canonical location: what identifies it, for carrying on an import (kept on this device only).
+    folder: String,
     entries: Vec<FolderEntry>,
     /// Hidden and system files, and links, left out.
     skipped: usize,
@@ -124,7 +126,7 @@ pub fn list_folder(folders: tauri::State<'_, GrantedFolders>, path: String) -> R
     if !folders.0.lock().unwrap_or_else(|p| p.into_inner()).contains(&folder) {
         return Err("Gus can only look in a folder you chose.".into());
     }
-    let mut out = FolderListing { entries: Vec::new(), skipped: 0, truncated: false };
+    let mut out = FolderListing { folder: folder.display().to_string(), entries: Vec::new(), skipped: 0, truncated: false };
     walk(&folder, &folder, 0, &mut out).map_err(|e| format!("That folder couldn't be read: {e}"))?;
     Ok(out)
 }
