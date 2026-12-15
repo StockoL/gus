@@ -23,7 +23,7 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 
 Read this section first. Where it differs from §1 to §11, it wins. **H (consolidation) is accepted with recorded qualifications (D171).** Requirements written for Mep or for importing Mep are history, not instructions (§0.2).
 
-**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5, W6, W7b and W8 are accepted; the final verification is reported for review (`reports/F2-FINAL.md`).**
+**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → **F2-S (working quantities)** → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5, W6, W7b, W8 and the final verification are accepted (D173); F2-S is reported for review (`reports/F2-S.md`).**
 
 ### 0.1 Work
 
@@ -45,7 +45,8 @@ Read this section first. Where it differs from §1 to §11, it wins. **H (consol
 | W6 Search | **Accepted** (14 Dec; D172) | §3 W6, read with §0.2 and §0.3; `reports/F2-W6.md` (§8: refinements) |
 | W7b Refinement and verification | **Accepted and closed** (14 Dec) | §3 W7b, with the W7b directive's composition principles; `reports/F2-W7B.md` |
 | W8 Desktop input and accessibility | **Accepted** (15 Dec): automated part, and the foreground session on Louis's general assessment (no individual outcomes) | §3 W8; `reports/F2-W8.md`; `reports/F2-FINAL.md` §1 |
-| Final verification and report | **Done, for review** (15 Dec) | `reports/F2-FINAL.md`: bounded restore, large-file intake, Put back…, intermittent failures |
+| Final verification and report | **Accepted with recorded qualifications** (15 Dec; D173) | `reports/F2-FINAL.md`: bounded restore, large-file intake, Put back…, intermittent failures |
+| F2-S Working quantities | **Done, for review** (15 Dec; D174) | Corrective slice before F3: any multiplier, to a yield, from what I have, dish portions, the intention kept; `reports/F2-S.md` |
 | Real-backup rehearsal (F2-Q7) | **Cancelled** | Never authorised or run |
 
 ### 0.2 Retired: don't build or verify these
@@ -123,7 +124,7 @@ Surveyed on `2c2dc28` (12 Dec 2026). Facts, not plans. *Historical: the Mep impo
 
 | Area | Now | Gap for the Notebook release |
 | --- | --- | --- |
-| **Preparations** | Read, create, formulation chooser, nested preparations, scaling, allergens, used in, history | No rename, aliases, type or tags editing (`updatePreparation` exists, unused); **no archive or delete** anywhere (`archivedAt` is read, never set) |
+| **Preparations** | Read, create, formulation chooser, nested preparations, scaling *(corrected 15 Dec 2026: only ×½–×4 was reachable; scaling to a yield and from what the chef has existed only as calculations; F2-S, D174)*, allergens, used in, history | No rename, aliases, type or tags editing (`updatePreparation` exists, unused); **no archive or delete** anywhere (`archivedAt` is read, never set) |
 | **Formulations** | Drafts, autosave, adoption (correction or revision), discard with undo, alternatives across windows, rebase, comparison, restore, about and restriction | No archive. In-transaction checks still to become preconditions (`adopt.ts`, `create.ts`, `drafts.ts`, `culinary.ts`) |
 | **Dishes, dish lines** | Read only (lines, plating, allergens) | No creation, editing or deletion; dish-line rule 4 waits for menus |
 | **Ingredients, products** | Read only; `createIngredient` from the link review | No editing (allergens, density, unit weights, aliases), no product screen |

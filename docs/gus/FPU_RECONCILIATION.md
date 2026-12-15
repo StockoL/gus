@@ -72,7 +72,7 @@ The brief marks some of its own statements as proposals: the three assembly guid
 | Brief | Origin | Status | Against |
 | --- | --- | --- | --- |
 | Rapid retrieval of the applicable house formulation | R | **Extends** | D100, D122 resolve the formulation in force (built, S1). *Rapid* needs search (S4, planned) and the menu route below |
-| Non-destructive scaling using supported relationships | R | **Met, built** | D102, D113; working quantities with per-line exceptions (S1) |
+| Non-destructive scaling using supported relationships | R | **Corrected (15 Dec 2026): recorded as met while only a fixed multiplier was reachable.** Ordinary scaling built in F2-S; prep-sheet and production scaling F4 | D102, D113, D174; the calculation since S1; the user workflow (multiplier, yield, from what I have, portions) in F2-S |
 | Preserve qualitative quantities, original wording, unresolved relationships | R | **Met, built** | D102 (qualitative, unknown never zero); D131, D134 (original wording); D113 (unresolved stays visible) |
 | Current menu access without restricting the wider library | R | **Met** | B-12 (scope separate from context); GUS §30; menu views derive records (GUS §60). Menus are planned in S7; FPU needs them earlier (§7) |
 | Operational formulations distinct from personal development and experiments | R | **Met, built** | D99 (independent dimensions), D122 (experimental never in force automatically), D123 (personal practice) |
