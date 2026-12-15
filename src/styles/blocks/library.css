@@ -363,8 +363,105 @@
   margin: 0;
 }
 
-.recipe__head > .scale-control {
-  inline-size: min(100%, 18rem);
+/* ---------- Working quantities (F2-S) ---------- */
+
+.scale-controls {
+  --cluster-space: var(--space-2xs);
+  --cluster-justify: flex-end;
+  align-items: center;
+  flex: 1 1 auto;
+}
+
+/* The shortcuts keep their width; Scale… sits beside them, and below only when there isn't room. */
+.scale-controls > .scale-control {
+  flex: 0 1 14rem;
+  inline-size: auto;
+  min-inline-size: 11rem;
+}
+
+/* The ways of scaling, in the dialog: labels wrap onto two lines rather than run into each other. */
+.scale-methods > .button {
+  white-space: normal;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* Unmistakable while it applies: the information colour, a sunken surface and a
+   firm edge, so working quantities are never taken for the recipe as written. */
+.working-scale[data-status] {
+  --flow-space: var(--space-3xs);
+  padding: var(--space-2xs) var(--space-s);
+  border-inline-start: 4px solid var(--color-status-info);
+  border-radius: var(--radius-control);
+  background: var(--color-status-info-surface);
+  color: var(--color-status-info-text);
+  font-size: var(--step--1);
+  line-height: 1.45;
+}
+
+.working-scale[data-status='none'] {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.working-scale[data-status='other-revision'],
+.working-scale[data-status='problem'] {
+  border-inline-start-color: var(--color-status-warning);
+  background: var(--color-status-warning-surface);
+  color: var(--color-status-warning-text);
+}
+
+.working-scale > p {
+  margin: 0;
+}
+
+.working-scale__what > strong {
+  font-weight: var(--weight-semibold);
+}
+
+.scale-lines {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.scale-lines > legend {
+  margin-block-end: var(--space-3xs);
+  font-weight: var(--weight-semibold);
+}
+
+.scale-lines__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-block-size: 48px;
+  border-block-end: 1px solid var(--color-rule);
+}
+
+.scale-lines__option > input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+}
+
+.scale-lines__option[data-disabled] {
+  color: var(--color-text-muted);
+}
+
+.scale-lines__quantity {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+}
+
+.scale-reference {
+  inline-size: 8rem;
+}
+
+.scale-result:empty {
+  display: none;
 }
 
 .recipe__note {

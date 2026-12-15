@@ -6,12 +6,18 @@
  * W7b: read, a dish's lines and an ingredient's products are shown and nothing
  * else; the section's Edit shows each one's Change and the section's Add.
  *
- * Tap counts: change a dish's details = 1 + changes + 1; change a line = 1 + 1 +
+ * F2-S: a dish's working quantities for a number of portions (Portions…),
+ * worked out from what goes on one; theoretical, not production amounts.
+ *
+ * Tap counts: portions = 1 + number + Enter; reset = 1; change a dish's details = 1 + changes + 1; change a line = 1 + 1 +
  * changes + 1 (Edit first); add a line = 1 + 1 + find + 1; edit an ingredient =
  * 1 + changes + 1; new product = 1 + 1 + fields + 1.
  */
 
 import { useEffect, useState } from 'preact/hooks';
+import { clearDishPortions, useDishPortions } from '../../app/scaling/workingQuantities';
+import { scaleLine } from '../../domain/quantity/format';
+import { PortionsDialog } from './Scaling';
 import { notebook } from '../../app/notebook';
 import { dishView, ingredientView, type DishLineView } from '../../data/library';
 import { getBlob } from '../../data/mediaStore';
@@ -52,14 +58,18 @@ function PlatingPhoto({ hash, name }: { hash: string; name: string }) {
 export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId: string | null; kitchenName: string | null }) {
   const view = useLiveQuery(() => dishView(notebook, id, kitchenId), [id, kitchenId]);
   const [message, setMessage] = useState<Message | null>(null);
-  const [dialog, setDialog] = useState<'details' | 'add' | 'archive' | 'delete' | { lineId: string } | null>(null);
+  const [dialog, setDialog] = useState<'details' | 'add' | 'archive' | 'delete' | 'portions' | { lineId: string } | null>(null);
   const [editing, setEditing] = useSectionEditing(id);
+  const kept = useDishPortions(id);
   useEffect(() => setMessage(null), [id]);
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This dish isn’t in the notebook.</Notice>;
   const d = view.dish;
   const lineAt = typeof dialog === 'object' && dialog ? view.lines.findIndex((l) => l.id === dialog.lineId) : -1;
   const line: DishLineView | undefined = view.lines[lineAt];
+  const portions = kept?.portions ?? null;
+  // For a number of portions: each line's amount per portion, times the portions, rounded as a recipe's are.
+  const forPortions = (l: DishLineView) => (l.quantityPerPortion && portions ? scaleLine({ name: '', state: null, basis: null, quantity: l.quantityPerPortion, reference: null, uncertainties: [] }, portions).display : null);
   return (
     <article class="flow record" aria-labelledby="record-name">
       {d.archivedAt && <ArchivedNotice what="dish" archivedAt={d.archivedAt} onRestore={() => restoreSimple('dishes', id, d.name, setMessage)} />}
@@ -75,7 +85,29 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
       </header>
       <MessageNotice message={message} onDone={() => setMessage(null)} />
       <section class="flow" aria-labelledby="dish-lines">
-        <SectionHead id="dish-lines" title="Per portion" what="what goes on the dish" editing={editing} onEditing={view.lines.length > 0 ? setEditing : undefined} />
+        <SectionHead id="dish-lines" title={portions && !editing ? `For ${portions} portions` : 'Per portion'} what="what goes on the dish" editing={editing} onEditing={view.lines.length > 0 ? setEditing : undefined} />
+        {view.lines.length > 0 && !editing && (
+          <div class="working-scale flow" data-status={portions ? 'applied' : 'none'} role={portions ? 'status' : undefined}>
+            {portions && (
+              <>
+                <p class="working-scale__what">
+                  <strong>Working quantities for {portions} portions.</strong>
+                </p>
+                <p class="working-scale__more">What {portions} portions need in theory, from the amounts per portion: trim, waste and what’s already made aren’t taken into account. The dish itself is unchanged.</p>
+              </>
+            )}
+            <p class="cluster">
+              <button type="button" class="button" aria-haspopup="dialog" onClick={() => setDialog('portions')}>
+                {portions ? 'Change…' : 'Portions…'}
+              </button>
+              {portions && (
+                <button type="button" class="button" data-variant="ghost" onClick={() => clearDishPortions(id)}>
+                  Show per portion
+                </button>
+              )}
+            </p>
+          </div>
+        )}
         {view.lines.length === 0 ? (
           <p>Nothing recorded on this dish yet.</p>
         ) : (
@@ -84,7 +116,7 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
               <li key={l.id} class="recipe-line">
                 {/* No quantity: a quiet dash where quantities line up; on its own line in a narrow record it's left out. */}
                 <span class="recipe-line__quantity" data-none={quantityText(l.quantityPerPortion) ? undefined : 'true'}>
-                  {quantityText(l.quantityPerPortion) || <span aria-hidden="true">—</span>}
+                  {(!editing && forPortions(l)) || quantityText(l.quantityPerPortion) || <span aria-hidden="true">—</span>}
                 </span>
                 <span class="recipe-line__what">
                   <a href={l.target.kind === 'ingredient' ? `/library/ingredient/${l.target.ingredientId}` : `/library/preparation/${l.target.preparationId}`}>
@@ -95,6 +127,7 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
                   {l.inPrep !== null && <span class="recipe-line__note">{l.inPrep ? 'prepped ahead' : 'added to order'}</span>}
                   {l.productName && <span class="recipe-line__note">{l.productName}</span>}
                   {l.pinnedName && <span class="recipe-line__note">always {l.pinnedName}</span>}
+                  {!editing && portions && (forPortions(l) ? <span class="recipe-line__note">{quantityText(l.quantityPerPortion)} per portion</span> : <span class="recipe-line__note">no amount per portion recorded</span>)}
                 </span>
                 {editing && (
                   <button type="button" class="button" data-variant="ghost" onClick={() => setDialog({ lineId: l.id })}>
@@ -173,6 +206,7 @@ export function DishPage({ id, kitchenId, kitchenName }: { id: string; kitchenId
         </p>
       </section>
       <DishDetailsDialog open={dialog === 'details'} onClose={() => setDialog(null)} dish={d} onDone={setMessage} />
+      <PortionsDialog open={dialog === 'portions'} onClose={() => setDialog(null)} dishId={id} portions={portions} />
       <AddDishLineDialog open={dialog === 'add'} onClose={() => setDialog(null)} dishId={id} onDone={setMessage} />
       {line && <DishLineDialog open onClose={() => setDialog(null)} line={line} first={lineAt === 0} last={lineAt === view.lines.length - 1} onDone={setMessage} />}
       <ArchiveDialog open={dialog === 'archive'} onClose={() => setDialog(null)} kind="dishes" id={id} name={d.name} onDone={setMessage} />

@@ -85,11 +85,13 @@ test.describe('the canonical design', () => {
     for (let round = 0; round < 2; round++) {
       await openApp(page, '/library');
       const open = await tap(preparations(page).getByRole('link', { name: /Braised short rib/ }), `document.querySelector('.record__name')?.textContent === 'Braised short rib' && !!document.querySelector('.scale-control')`);
-      const scale = await tap(page.getByRole('link', { name: '×2' }), `!!document.querySelector('.recipe-lines')?.textContent?.includes('5kg')`);
+      const scale = await tap(page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×2' }), `!!document.querySelector('.recipe-lines')?.textContent?.includes('5kg')`);
       for (const [what, ms] of [['open', open], ['×2 during the entrance', scale]] as const) {
         expect(ms, what).toBeGreaterThanOrEqual(0);
         expect(ms, what).toBeLessThan(500);
       }
+      // The scale is kept (F2-S): back to as written for the next round.
+      await page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×1' }).click();
     }
   });
 
@@ -233,11 +235,16 @@ test.describe('compact tablets (D124; emulated, not device evidence)', () => {
       await page.setViewportSize(size);
       for (const scheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: scheme });
-        for (const path of ['/library', rib, `${rib}?x=2`, hollandaise]) {
-          await openApp(page, path);
-          if (path.includes('x=2')) await page.getByText(/^What goes in/).first().click();
+        for (const path of ['/library', rib, 'scaled', hollandaise]) {
+          // "scaled": the short rib at ×2 with its nested preparation open; reset after (F2-S keeps a scale).
+          await openApp(page, path === 'scaled' ? rib : path);
+          if (path === 'scaled') {
+            await page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×2' }).click();
+            await page.getByText(/^What goes in/).first().click();
+          }
           await expectNoAxeViolations(page, `${size.width}×${size.height} ${scheme} ${path}`);
           await expectNoHorizontalOverflow(page, `${size.width}×${size.height} ${scheme} ${path}`);
+          if (path === 'scaled') await page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×1' }).click();
         }
       }
     }

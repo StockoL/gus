@@ -55,11 +55,13 @@ test.describe('design screenshots', () => {
         await shot(`${tag}-1-library`);
         await openApp(page, rib);
         await shot(`${tag}-2-recipe`);
-        await openApp(page, `${rib}?x=2`);
+        await openApp(page, rib);
+        await page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×2' }).click();
         const nested = page.getByText(/^What goes in/).first();
         await nested.click();
         await nested.evaluate((el) => el.scrollIntoView({ block: 'start' }));
         await shot(`${tag}-3-scaled-nested`);
+        await page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×1' }).click();
         await openApp(page, hollandaise);
         await page.getByText('About this formulation').click();
         await shot(`${tag}-4-formulations`);

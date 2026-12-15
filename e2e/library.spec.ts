@@ -26,7 +26,8 @@ test.describe('Library reading (S1)', () => {
     // Working quantities.
     const ingredients = page.getByRole('list', { name: 'Ingredients' });
     await expect(ingredients).toContainText('100g');
-    await page.getByRole('link', { name: '×2' }).click();
+    // F2-S: shortcuts are buttons, and the scale is kept until changed.
+    await page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×2' }).click();
     await expect(page.getByRole('list', { name: 'Ingredients' })).toContainText('200g');
     await expect(page.getByText('times and temperatures aren’t scaled', { exact: false })).toBeVisible();
 
@@ -61,10 +62,13 @@ test.describe('Library reading (S1)', () => {
     const ingredientHref = await page.getByRole('list', { name: 'Ingredients' }).getByRole('link').first().getAttribute('href');
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      for (const path of ['/library', prepHref!, `${prepHref!}?x=2`, dishHref!, ingredientHref!, '/settings']) {
-        await openApp(page, path);
+      for (const path of ['/library', prepHref!, 'scaled', dishHref!, ingredientHref!, '/settings']) {
+        // "scaled": the preparation at ×2 (F2-S keeps it until reset, so it's reset after).
+        await openApp(page, path === 'scaled' ? prepHref! : path);
+        if (path === 'scaled') await page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×2' }).click();
         await expectNoAxeViolations(page, `${path} ${scheme}`);
         await expectNoHorizontalOverflow(page, `${path} ${scheme}`);
+        if (path === 'scaled') await page.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×1' }).click();
       }
     }
     await openApp(page, prepHref!);

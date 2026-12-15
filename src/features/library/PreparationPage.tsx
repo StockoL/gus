@@ -20,6 +20,8 @@
  * in-force decision, PreparationDialogs.tsx), and deleting either when nothing
  * relates to it. Archived ones say so first, and still read in full.
  *
+ * Working quantities (F2-S): shortcuts, Scale… and the kept scale, in Scaling.tsx.
+ *
  * Tap counts: open a preparation from the Library list = 1; scale ×2 = +1;
  * see what's in a nested preparation = +1; choose the formulation in force = +1;
  * "About this formulation" = +1 when wanted; Edit = +1; details = 1 + changes + 1;
@@ -34,7 +36,8 @@ import { restoreRevision } from '../../app/formulations/adopt';
 import { chooseFormulation, clearFormulationChoice } from '../../data/culinary';
 import { preparationView, type FormulationSummary } from '../../data/library';
 import { isOperational } from '../../domain/formulations/inForce';
-import { displayQuantity } from '../../domain/quantity/format';
+import { displayQuantity, scaleLine } from '../../domain/quantity/format';
+import { formulationScale, useScaleChanges } from '../../app/scaling/workingQuantities';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Icon } from '../../ui/primitives/Icon';
 import { Notice } from '../../ui/primitives/Page';
@@ -43,15 +46,9 @@ import { AboutDialog, NewFormulationDialog } from './FormulationDialogs';
 import { FormulationArchiveDialog, FormulationRestoreDialog, PreparationArchiveDialog, PreparationDetailsDialog } from './PreparationDialogs';
 import { ArchivedNotice, DeleteDialog, leaveMessage, MessageNotice, SectionHead, useSectionEditing, type Message } from './RecordActions';
 import { GuidanceSections, MethodSteps } from './Reading';
-import type { WalkedLine } from '../../domain/formulations/walk';
+import { allLines, lineReading, type WalkedLine } from '../../domain/formulations/walk';
+import { ScaleControls, ScaleStatus } from './Scaling';
 import { CHANGE_KIND_LONG, CHANGE_KIND_TEXT, formatDate, PERSONAL_PRACTICE_TEXT, RESTRICTION_TEXT, SCALE_NOTE_TEXT, UNSCALED_TEXT } from './words';
-
-export const FACTORS: [number, string][] = [
-  [0.5, '×½'],
-  [1, '×1'],
-  [2, '×2'],
-  [4, '×4'],
-];
 
 /**
  * "200g" → 200 and g; "1½ l" → 1½ and l; "6 cloves" → 6 and cloves. For typography only:
@@ -74,7 +71,11 @@ function Quantity({ display }: { display: string }) {
   );
 }
 
-export function LineRows({ lines, names, depth = 0 }: { lines: readonly WalkedLine[]; names: Record<string, string>; depth?: number }) {
+/**
+ * Ingredient lines with their working quantities. `scaled`: the recipe is at
+ * working quantities, so each line also says what was written where it differs.
+ */
+export function LineRows({ lines, names, depth = 0, scaled = false }: { lines: readonly WalkedLine[]; names: Record<string, string>; depth?: number; scaled?: boolean }) {
   return (
     <>
       {lines.map((walked) => {
@@ -85,6 +86,8 @@ export function LineRows({ lines, names, depth = 0 }: { lines: readonly WalkedLi
         // Asked only while open: a chosen "amount measured" answers it (S2.1).
         const uncertain = walked.line.basis === null && walked.line.uncertainties.some((u) => u.kind === 'ambiguous-basis') ? 'measured before or after preparing? not recorded' : '';
         const nested = walked.nested;
+        const asWritten = scaled ? displayQuantity(lineReading(walked.line)) : '';
+        const writtenNote = scaled && asWritten !== walked.working.display && asWritten !== 'not recorded' ? `${asWritten} as written` : '';
         return (
           <li key={walked.path.join('/')} class="recipe-line" data-depth={depth}>
             <span class="recipe-line__quantity">
@@ -94,7 +97,7 @@ export function LineRows({ lines, names, depth = 0 }: { lines: readonly WalkedLi
               {href ? <a href={href}>{name}</a> : <span>{name}</span>}
               {walked.line.qualifier && <span class="recipe-line__qualifier">, {walked.line.qualifier}</span>}
               {walked.line.state && <span class="recipe-line__state">, {walked.line.state}</span>}
-              {[note, uncertain].filter(Boolean).map((n) => (
+              {[writtenNote, note, uncertain].filter(Boolean).map((n) => (
                 <span key={n} class="recipe-line__note">
                   {n}
                 </span>
@@ -140,8 +143,9 @@ function distinguishing(s: FormulationSummary, all: FormulationSummary[]): strin
 }
 
 export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: string; kitchenId: string | null; kitchenName: string | null; query: Record<string, string> }) {
-  const factor = Number(query.x ?? '1') || 1;
-  const view = useLiveQuery(() => preparationView(notebook, id, kitchenId, { formulationId: query.f ?? null, revisionId: query.r ?? null, factor }), [id, kitchenId, query.f, query.r, factor]);
+  // The kept working-quantity intention (F2-S): re-read when it changes here or in another window.
+  const scaleVersion = useScaleChanges();
+  const view = useLiveQuery(() => preparationView(notebook, id, kitchenId, { formulationId: query.f ?? null, revisionId: query.r ?? null, scaleOf: formulationScale }), [id, kitchenId, query.f, query.r, scaleVersion]);
   const [message, setMessage] = useState<Message | null>(null);
   const setStatus = (text: string) => setMessage({ text });
   const [dialog, setDialog] = useState<'new' | 'about' | 'details' | 'archive' | 'archive-formulation' | 'restore-formulation' | 'delete' | 'delete-formulation' | null>(null);
@@ -151,7 +155,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
 
   const reading = view.reading;
   const here = (params: Record<string, string | number | null>) => {
-    const next = { f: query.f ?? null, r: query.r ?? null, x: factor === 1 ? null : factor, ...params };
+    const next = { f: query.f ?? null, r: query.r ?? null, ...params };
     const search = Object.entries(next)
       .filter(([, v]) => v !== null && v !== undefined)
       .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
@@ -165,7 +169,12 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
     await chooseFormulation(notebook, kitchenId, id, reading.formulation.id);
     setStatus(`In force in ${kitchenName} from now on.`);
   };
-  const yieldText = view.revision?.yield ? displayQuantity({ name: '', state: null, basis: null, quantity: view.revision.yield.quantity, reference: null, uncertainties: [] }) : null;
+  const yieldReading = view.revision?.yield ? { name: '', state: null, basis: null, quantity: view.revision.yield.quantity, reference: null, uncertainties: [] } : null;
+  const applied = view.scale?.status === 'applied' ? view.scale : null;
+  const yieldWritten = yieldReading ? displayQuantity(yieldReading) : null;
+  // At working quantities the yield is worked out too, beside what was written.
+  const yieldWorking = yieldReading && applied ? scaleLine(yieldReading, applied.factor).display : null;
+  const yieldText = yieldWorking && yieldWorking !== yieldWritten ? `${yieldWorking} at working quantities (${yieldWritten} as written)` : yieldWritten;
   const several = view.formulations.length > 1;
   // An archived formulation kept in force says so here too: archived, not retired (W7b §10), and,
   // after review, in words that say it's still in use rather than relying on the archive mark.
@@ -184,6 +193,9 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
   const formulationNames = Object.fromEntries(view.formulations.map((s) => [s.formulation.id, labelOf(s)]));
   const editHref = (section?: string) => (f ? `/library/edit/${f.id}${section ? `#${section}` : ''}` : '#');
   const chosenHere = view.inForce.status === 'resolved' && view.inForce.via === 'choice' && inForceId === f?.id;
+  const directLines = view.revision?.content.groups.flatMap((g) => g.lines) ?? [];
+  // Lines whose working quantity is a matter of judgement: adjusted, fixed, not scalable, to taste, or not worked out.
+  const needJudgement = applied && view.walk ? [...allLines(view.walk.lines)].filter((l) => l.unscaled || (l.working.note && l.working.note !== 'follows-reference')).length : 0;
   const restore = async () => {
     if (!f || !view.revision) return;
     await restoreRevision(notebook, f.id, view.revision.id);
@@ -381,14 +393,23 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
             <h3 id="recipe" class="section-label">
               Recipe
             </h3>
-            <div class="segmented scale-control" role="group" aria-label="Working quantities">
-              {FACTORS.map(([value, label]) => (
-                <a key={value} class="button" href={here({ x: value === 1 ? null : value })} aria-current={factor === value ? 'true' : undefined}>
-                  {label}
-                </a>
-              ))}
-            </div>
+            {f && (
+              <ScaleControls formulationId={f.id} revisionId={view.revision.id} scale={view.scale} lines={directLines} names={view.names} recipeYield={view.revision.yield} weights={view.weights} />
+            )}
           </div>
+          {f && (
+            <ScaleStatus
+              formulationId={f.id}
+              revisionId={view.revision.id}
+              scale={view.scale}
+              lines={directLines}
+              names={view.names}
+              revisionNumber={(rid) => reading.revisions.find((r) => r.id === rid)?.number ?? null}
+              needJudgement={needJudgement}
+              recipeYield={view.revision.yield}
+              weights={view.weights}
+            />
+          )}
           {!view.isAdoptedRevision &&
             (reading.formulation.adoptedRevisionId ? (
               <Notice tone="info">
@@ -401,16 +422,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
             ) : (
               <Notice tone="info">No revision of this formulation is adopted. You’re reading revision {view.revision.number}, as saved.</Notice>
             ))}
-          {(factor !== 1 || view.revision.yield?.provenance === 'mep-variation-level') && (
-            <p class="recipe__note">
-              {[
-                factor !== 1 ? `Working quantities at ${FACTORS.find(([v]) => v === factor)?.[1] ?? `×${factor}`}; times and temperatures aren’t scaled.` : null,
-                view.revision.yield?.provenance === 'mep-variation-level' ? 'Yield recorded for the recipe as a whole rather than this revision.' : null,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            </p>
-          )}
+          {view.revision.yield?.provenance === 'mep-variation-level' && <p class="recipe__note">Yield recorded for the recipe as a whole rather than this revision.</p>}
           <div class="recipe__body">
             <div class="recipe__ingredients">
               <h4 class="recipe__label">
@@ -421,7 +433,7 @@ export function PreparationPage({ id, kitchenId, kitchenName, query }: { id: str
               </h4>
               {view.walk && view.walk.lines.length > 0 ? (
                 <ul class="recipe-lines" role="list" aria-label="Ingredients">
-                  <LineRows lines={view.walk.lines} names={view.names} />
+                  <LineRows lines={view.walk.lines} names={view.names} scaled={Boolean(applied)} />
                 </ul>
               ) : (
                 <p>No ingredients recorded.</p>
