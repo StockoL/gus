@@ -230,7 +230,7 @@ test.describe('F3: capture and the Inbox', () => {
     await ev.getByRole('button', { name: 'Keep as evidence' }).click();
     await expect(page.getByRole('status').filter({ hasText: /Kept as evidence for Dill oil, version \d+\. The recipe hasn’t changed\./ })).toBeVisible();
     await expect(page.locator('.capture-links')).toContainText('Evidence for Dill oil');
-    await expect(page.locator('.capture-links')).toContainText('Kept against still the current version.');
+    await expect(page.locator('.capture-links')).toContainText('Still the current version.');
     await expect(page.locator('.capture-links')).toContainText('Not yet worked in.');
     await shot(page, 'evidence-kept');
 

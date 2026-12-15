@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -14,8 +14,14 @@ export const TEST_INSTALLATION_FOLDER = join(process.env.LOCALAPPDATA ?? '', 'io
 
 export const KEPT_DATA_REFUSAL = `REFUSED (retained data): ${TEST_INSTALLATION_FOLDER} exists and may hold a kept manual session. This journey never uses it; move it aside to run.`;
 
+/**
+ * Present when the folder holds anything. An empty folder holds no session:
+ * launching any test build creates it empty, even with the notebook and
+ * WebView2 folders redirected (found in F3, 15 Dec 2026), so refusing on an
+ * empty folder would refuse every run after the first.
+ */
 export function keptDataPresent(): boolean {
-  return existsSync(TEST_INSTALLATION_FOLDER);
+  return existsSync(TEST_INSTALLATION_FOLDER) && readdirSync(TEST_INSTALLATION_FOLDER).length > 0;
 }
 
 /** For code that would launch against the folder: throws instead. */

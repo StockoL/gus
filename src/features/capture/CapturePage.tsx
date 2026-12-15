@@ -40,6 +40,9 @@ function CaptureMediaItem({ media }: { media: CaptureMedia }) {
   return <MediaItem id={media.id} name={mediaName(media)} type={media.type} about={about} load={load} />;
 }
 
+/** A phrase as a sentence: its first letter a capital. */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 function linkKey(r: LinkedRecord): string {
   return r.associationId;
 }
@@ -254,8 +257,8 @@ export function CapturePage({ id, onDone }: { id: string; onDone: (m: Message, l
                   {l.revisionNumber !== null && <span class="text-muted"> · version {l.revisionNumber}</span>}
                   {l.element && <span class="text-muted"> · “{l.element}”</span>}
                   {l.part && <span class="text-muted"> · {l.part}</span>}
-                  {l.now && <span class="capture-links__now text-muted">Kept against {evidenceNowText(l.now)}.</span>}
-                  {l.outcome && <span class="capture-links__now">{OUTCOME_TEXT[l.outcome][0]!.toUpperCase() + OUTCOME_TEXT[l.outcome].slice(1)}.</span>}
+                  {l.now && <span class="capture-links__now text-muted">{sentence(evidenceNowText(l.now))}.</span>}
+                  {l.outcome && <span class="capture-links__now">{sentence(OUTCOME_TEXT[l.outcome])}.</span>}
                 </span>
                 {l.role === 'evidence' && l.href && l.now?.state !== 'gone' && (
                   <span class="cluster capture-links__evidence">
