@@ -438,3 +438,12 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Uncertainty and disagreement** (schema 12, `uncertainties`): "Not sure about…" on a capture or a recipe (whole, or a line or step of its current version); "Disagrees with…" on evidence. Shown together under Uncertain, resolved or reopened by the chef, deleted with Undo; resolving never changes the captures or evidence. Backup format updated.
 - **Fixed**: a dialog opened again straight after closing could be shut by the browser's late close event (lost keystrokes after Keep, then Capture); the phone bar's Capture label lacked contrast on hover.
 - **Verification**: recorded build 4e80b8a, unit 1,111 passed, journeys 222 passed with no failures or worker terminations, isolation passed. Search latency p95 156–159 ms against 150, with the previous build at 162 ms under the same conditions (`reports/F3-C.md` §6).
+
+## F9 checkpoint 1: transfer packages (15 December 2026)
+
+- **Packages**: a transfer package has the backup format's layout under its own name, written and read back by the storage core. It is either complete, or holds only the records a base vector doesn't cover, with their media. Restore refuses a package, and receive refuses a backup.
+- **Receipt**:
+  - decided by version vectors alone: adopt, apply, or refuse as duplicate, older, needing a complete package, two writers, another notebook or another epoch;
+  - applied in one commit, with derived state made on the receiver, then the integrity check;
+  - every refusal changes nothing.
+- **Verification**: two independent storage cores; every record table at schema 12 crosses exactly; device-local state and a folder import's location stay behind. Unit tests: 1,128 passed. At 5,000 preparations on the optimised core: a complete package is written in 2 s and received in 17 s; a changes-only package is received in 6 s.
