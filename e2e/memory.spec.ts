@@ -135,6 +135,8 @@ test('memory of the whole app while backing up, checking and restoring 100 media
  *   $env:GUS_MEASURE_MEMORY = '1'; $env:GUS_MEASURE_JOURNEY = 'restore-file'; $env:GUS_MEASURE_FILE = '<a Gus backup>'
  *   $env:GUS_MEASURE_MEMORY = '1'; $env:GUS_MEASURE_JOURNEY = 'add-files'; $env:GUS_MEASURE_FILES = '<a folder of files>'
  *
+ * With GUS_MEASURE_ROUNDTRIP=1, the files added are then backed up and restored through Settings.
+ *
  * Fixtures: tests/fixtures/notebooks/scale.test.ts (GUS_WRITE_LARGE, synthetic, generated; never real data).
  */
 test('memory of the whole app while restoring a backup file or adding files from disk', async ({ app, page }, testInfo) => {
@@ -202,6 +204,22 @@ test('memory of the whole app while restoring a backup file or adding files from
         await page.getByRole('button', { name: 'Add files from disk' }).click();
         await expect(page.getByLabel('Results log')).toContainText(`Add files from disk: ${files.length} added`, { timeout: 45 * 60_000 });
       });
+      if (process.env.GUS_MEASURE_ROUNDTRIP) {
+        // F2 closure: the media-containing notebook just filled is backed up and restored through the screens.
+        const saved = testInfo.outputPath('roundtrip.zip');
+        await openApp(page, '/settings');
+        await phase('back up the added files', async () => {
+          await invoke(page, 'test_choose_next', { path: saved });
+          await page.getByRole('button', { name: 'Back up now' }).click();
+          await expect(page.getByRole('status').filter({ hasText: /Backup saved as roundtrip\.zip/ })).toBeVisible({ timeout: 20 * 60_000 });
+        });
+        await phase('restore that backup (deep check, switch, restart)', async () => {
+          await page.getByRole('button', { name: 'Restore from a backup' }).click();
+          await invoke(page, 'test_choose_next', { path: saved });
+          await Promise.all([page.waitForEvent('load', { timeout: 25 * 60_000 }), page.getByRole('button', { name: 'Choose backup and restore' }).click()]);
+          await expect(page.getByRole('status').filter({ hasText: new RegExp(`Restored from roundtrip\\.zip: \\d+ records and ${files.length} media files`) })).toBeVisible({ timeout: 60_000 });
+        });
+      }
     } else {
       throw new Error(`unknown journey ${journey}`);
     }
