@@ -459,3 +459,10 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
   - unit tests: 1,147 passed;
   - two-installation journeys at three widths;
   - the whole handover at 5,000 preparations: out in 4.9 s + 11.7 s, back in 3.9 s + 4.5 s.
+
+## F9 checkpoint 3: divergence and reconciliation (15 December 2026)
+
+- **Detection**: a concurrent package is `diverged` (or needs a complete package) by vectors alone; never by time, turn or arrival.
+- **Keeping both** (schema 13, `branchRecords`): the notebook stays as it is, and every differing record of the other branch is kept beside it exactly, with its media bytes, through restart, backup, restore and handover.
+- **Settling**: Versions to settle (`/reconcile`), by preparation, dish, menu or capture, with what differs, what is affected and what is kept. One version is used or this notebook's kept, as a change covering every version; new captures come across together. Stale choices are refused; dependencies come along or the choice is refused; uncertainty resolutions are all kept; restriction never loosens.
+- **Verification**: two- and three-device unit tests, the S-13 journey in the real app, and 100 photos of 2.5 MB handed over, back and diverged on the optimised core. Report: `reports/F9-FINAL.md`.

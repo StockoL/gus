@@ -2,7 +2,7 @@
 
 *Preparation (DEVELOPMENT.md, "Before a slice"). 15 Dec 2026, at `7c4b074`. Authorised by D177.*
 
-**Status (15 Dec 2026)**: checkpoint 1 accepted (D178); checkpoint 2 built; stopped for review (`reports/F9-CHECKPOINT-2.md`).
+**Status (15 Dec 2026)**: checkpoint 1 accepted (D178); checkpoint 2 accepted with clarifications (review of checkpoint 2); checkpoint 3 and final verification built; stopped for final F9 acceptance (`reports/F9-FINAL.md`).
 
 ## 1. Scope
 
