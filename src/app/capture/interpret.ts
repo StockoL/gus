@@ -83,21 +83,30 @@ export async function recordOutcome(db: GusDatabase, associationId: string, outc
 }
 
 /**
- * Records an outcome and says how to take it back: the outcome and the
- * capture's status return to what they were. A recipe tightened by "worked
- * in" stays tightened (loosening is only ever the chef's recorded choice).
+ * Records an outcome and says how to take it back. Undo reverses only what
+ * is still as this left it (a precondition, like adoption's, D135): if the
+ * outcome has been changed since (another window, say), Undo is refused and
+ * changes nothing; the capture's status goes back only if nothing has changed
+ * it since. A recipe tightened by "worked in" stays tightened: loosening is
+ * only ever the chef's recorded choice (§7.4 rule 5), and the restriction may
+ * be justified by other evidence or later changes.
  */
 export async function recordOutcomeWithUndo(db: GusDatabase, associationId: string, outcome: Exclude<EvidenceOutcome, 'pending'>): Promise<OutcomeResult & { undo: () => Promise<void> }> {
   const a = await db.associations.get(associationId);
   const before = a?.outcome ?? 'pending';
-  const status = a ? (await db.captures.get(a.from.id))?.status : undefined;
+  const statusBefore = a ? (await db.captures.get(a.from.id))?.status : undefined;
   const result = await recordOutcome(db, associationId, outcome);
+  const statusAfter = a ? (await db.captures.get(a.from.id))?.status : undefined;
   return {
     ...result,
     undo: async () => {
       await db.transaction(async (db) => {
+        const now = await db.associations.get(associationId);
+        if (!now || now.deletedAt || now.outcome !== outcome) throw new InterpretError('That evidence has changed since, so nothing was undone.');
         await setEvidenceOutcome(db, associationId, before);
-        if (a && status) await setCaptureStatus(db, a.from.id, status);
+        if (!a || !statusBefore) return;
+        const capture = await db.captures.get(a.from.id);
+        if (capture && !capture.deletedAt && capture.status === statusAfter) await setCaptureStatus(db, a.from.id, statusBefore);
       });
     },
   };

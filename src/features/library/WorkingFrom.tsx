@@ -88,7 +88,18 @@ export function WorkingFromPanel({ associationId, onShowPreview, onMessage }: { 
                 onClick={async () => {
                   try {
                     const done = await recordOutcomeWithUndo(notebook, associationId, o.value);
-                    onMessage({ text: outcomeDoneText(o.value, done.tightenedTo), undo: done.undo });
+                    onMessage({
+                      text: outcomeDoneText(o.value, done.tightenedTo),
+                      // The editor's notice leaves what Undo says to Undo itself, as its other Undos do.
+                      undo: async () => {
+                        try {
+                          await done.undo();
+                          onMessage({ text: done.tightenedTo ? 'Undone: the evidence is pending again. The recipe stays as restricted as it is.' : 'Undone: the evidence is pending again.' });
+                        } catch (e) {
+                          onMessage({ text: `Undo didn’t work: ${errorText(e)}` });
+                        }
+                      },
+                    });
                   } catch (e) {
                     onMessage({ text: errorText(e) });
                   }

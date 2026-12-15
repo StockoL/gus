@@ -7,7 +7,7 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { restoreBackupFile } from '../../data/backup/fileBackup';
-import { createCapture, linksFrom, setCaptureRestriction } from '../../data/captures';
+import { createCapture, linksFrom, setCaptureRestriction, setCaptureStatus } from '../../data/captures';
 import { capturesLinkedTo, evidenceNow, workingFrom } from '../../data/captureViews';
 import { beginDraft } from '../../data/drafts';
 import type { FormulationContent } from '../../domain/culinary/types';
@@ -151,6 +151,59 @@ describe('undoing an outcome', () => {
     await done.undo();
     expect((await db.associations.get(id))!.outcome).toBe('pending');
     expect((await db.captures.get(capture))!.status).toBe('open');
+    expect((await db.formulations.get(formulationId))!.restriction).toBe('workplace');
+  });
+});
+
+describe('undoing an outcome after something else changed', () => {
+  it('set aside, then Undo: pending again and the capture back in the Inbox', async () => {
+    const { db, formulationId } = await withRecipes();
+    const capture = await createCapture(db, { body: 'Maybe more salt' });
+    const id = await useAsEvidence(db, capture, { formulationId, elementId: null, part: null });
+    const before = (await db.formulations.get(formulationId))!.restriction;
+    const done = await recordOutcomeWithUndo(db, id, 'set-aside');
+    expect((await db.captures.get(capture))!.status).toBe('organised');
+    await done.undo();
+    expect((await db.associations.get(id))!.outcome).toBe('pending');
+    expect((await db.captures.get(capture))!.status).toBe('open');
+    expect((await db.formulations.get(formulationId))!.restriction).toBe(before);
+  });
+
+  it('refuses when the outcome was changed since, and changes nothing', async () => {
+    const { db, formulationId } = await withRecipes();
+    const capture = await createCapture(db, { body: 'Maybe more salt' });
+    const id = await useAsEvidence(db, capture, { formulationId, elementId: null, part: null });
+    const done = await recordOutcomeWithUndo(db, id, 'set-aside');
+    await recordOutcome(db, id, 'kept-separate'); // another window, say
+    await expect(done.undo()).rejects.toBeInstanceOf(InterpretError);
+    expect((await db.associations.get(id))!.outcome).toBe('kept-separate');
+    expect((await db.captures.get(capture))!.status).toBe('organised');
+  });
+
+  it('puts back the outcome but leaves a capture status the chef changed since', async () => {
+    const { db, formulationId } = await withRecipes();
+    const capture = await createCapture(db, { body: 'Maybe more salt' });
+    const id = await useAsEvidence(db, capture, { formulationId, elementId: null, part: null });
+    const done = await recordOutcomeWithUndo(db, id, 'set-aside');
+    await setCaptureStatus(db, capture, 'set-aside');
+    await done.undo();
+    expect((await db.associations.get(id))!.outcome).toBe('pending');
+    expect((await db.captures.get(capture))!.status).toBe('set-aside');
+  });
+
+  it('keeps a restriction another piece of evidence justified', async () => {
+    const { db, formulationId } = await withRecipes();
+    await db.formulations.update(formulationId, { restriction: 'personal' });
+    const first = await createCapture(db, { body: 'House method' });
+    await setCaptureRestriction(db, first, 'workplace', null);
+    const second = await createCapture(db, { body: 'Also the house method' });
+    await setCaptureRestriction(db, second, 'workplace', null);
+    const a = await useAsEvidence(db, first, { formulationId, elementId: null, part: null });
+    const b = await useAsEvidence(db, second, { formulationId, elementId: null, part: null });
+    const undoA = await recordOutcomeWithUndo(db, a, 'worked-in');
+    await recordOutcome(db, b, 'worked-in');
+    await undoA.undo();
+    expect((await db.associations.get(a))!.outcome).toBe('pending');
     expect((await db.formulations.get(formulationId))!.restriction).toBe('workplace');
   });
 });

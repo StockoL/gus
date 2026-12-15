@@ -332,6 +332,104 @@ test.describe('F3: capture and the Inbox', () => {
     await expect(page.getByRole('link', { name: /beurre blanc/ })).toBeVisible();
   });
 
+  test('keyboard only: Capture reached by Tab, kept with Enter or Ctrl+Enter, Escape keeps the words, focus comes back', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'a keyboard is the desk’s');
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/library');
+    const focusedName = () => page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      return el ? (el.getAttribute('aria-label') ?? el.textContent ?? '').trim() : '';
+    });
+    const tabTo = async (name: string | RegExp, limit = 60) => {
+      for (let i = 0; i < limit; i++) {
+        const now = await focusedName();
+        if (typeof name === 'string' ? now === name : name.test(now)) return;
+        await page.keyboard.press('Tab');
+      }
+      throw new Error(`Tab never reached ${String(name)}`);
+    };
+    const capture = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Capture' });
+
+    // Reached by Tab, opened with Enter, the words box ready to type in.
+    await tabTo(/^\+?\s*Capture$/);
+    await expect(capture).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(words(page)).toBeFocused();
+    await page.keyboard.type('Keyboard: taste the stock before reducing');
+    // Kept with the Keep button, reached by Tab.
+    await tabTo('Keep');
+    await page.keyboard.press('Enter');
+    await expect(dialog(page)).toBeHidden();
+    await expect(capture).toBeFocused();
+
+    // Escape closes and keeps what was typed for next time.
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Half a thought');
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(capture).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(words(page)).toHaveValue('Half a thought');
+    await expect(words(page)).toBeFocused();
+    // Ctrl+Enter keeps from the words box.
+    await page.keyboard.type(', finished');
+    await page.keyboard.press('Control+Enter');
+    await expect(dialog(page)).toBeHidden();
+    await expect(capture).toBeFocused();
+
+    // The notice's View is reachable by Tab, and opens it.
+    await tabTo('View');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.capture-page__words')).toHaveText('Half a thought, finished');
+    await openApp(page, '/inbox');
+    await expect(page.getByRole('list', { name: 'Waiting to be sorted' }).getByRole('link')).toHaveCount(2);
+  });
+
+  test('evidence set aside, and Undo: on the capture page and beside the draft', async ({ page }, info) => {
+    test.skip(info.project.name === 'phone-320', 'phone-390 and desk cover it');
+    await restoreFixture(page, 'scaling');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await words(page).fill('Sous: maybe less oil in the dill oil');
+    await dialog(page).getByRole('button', { name: 'Keep' }).click();
+    await page.getByRole('status').filter({ hasText: 'Kept in the Inbox' }).getByRole('link', { name: 'View' }).click();
+    await page.getByRole('button', { name: 'Use as evidence for…' }).click();
+    const ev = page.getByRole('dialog', { name: 'Use as evidence for…' });
+    await ev.getByRole('searchbox', { name: 'Find the recipe' }).fill('dill oil');
+    await ev.getByRole('radio', { name: 'Dill oil' }).check();
+    await ev.getByRole('button', { name: 'Keep as evidence' }).click();
+    const links = page.locator('.capture-links');
+    await expect(links).toContainText('Not yet worked in.');
+
+    // On the capture page: set aside, it leaves the Inbox; Undo brings both back.
+    await page.getByRole('button', { name: /^Outcome…/ }).click();
+    const outcome = page.getByRole('dialog', { name: 'What happened with it?' });
+    await outcome.getByRole('radio', { name: /^Set aside/ }).check();
+    await outcome.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /^Set aside\./ })).toBeVisible();
+    await expect(links).toContainText('Set aside.');
+    await page.getByRole('status').filter({ hasText: /^Set aside\./ }).getByRole('button', { name: 'Undo' }).click();
+    await expect(links).toContainText('Not yet worked in.');
+    await openApp(page, '/inbox');
+    await expect(page.getByRole('list', { name: 'Waiting to be sorted' }).getByRole('link', { name: /less oil/ })).toBeVisible();
+
+    // Beside the draft: the same, and the recipe is unchanged throughout.
+    await page.getByRole('link', { name: /less oil/ }).click();
+    await page.getByRole('link', { name: /Work from this/ }).click();
+    if (info.project.name !== 'desk-1400') await page.getByRole('tab', { name: 'Working from' }).click();
+    const from = page.locator('.working-from');
+    await from.getByRole('button', { name: 'Set aside' }).click();
+    await expect(page.getByText(/^Set aside\./)).toBeVisible();
+    await expect(from.getByRole('button', { name: 'Set aside' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Undone: the evidence is pending again.')).toBeVisible();
+    await expect(from.getByRole('button', { name: 'Set aside' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(from).toContainText('Not yet worked in.');
+    await expect(page.locator('.editor-bar__status')).toHaveText('No changes yet');
+    await openApp(page, '/inbox');
+    await expect(page.getByRole('link', { name: /less oil/ })).toBeVisible();
+  });
+
   test('the Inbox and a capture read well: axe light and dark, 200 % text, 48 px controls, no overflow', async ({ page }) => {
     await restoreFixture(page, 'scaling');
     await openApp(page, '/');
