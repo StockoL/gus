@@ -301,6 +301,21 @@ test.describe('F3: capture and the Inbox', () => {
     await expect(review).toContainText('1 hidden or system file, or link, left out.');
     await expectNoAxeViolations(page, 'import review');
     await shot(page, 'import-review');
+    // The chosen folder grants reading inside it only: not a file beside it, not one reached by "..".
+    const outside = join(root, '..', 'outside.txt');
+    writeFileSync(outside, 'not chosen');
+    const addFile = (path: string) =>
+      page.evaluate(async (p) => {
+        try {
+          await (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke('store', { message: { op: 'addFile', path: p } });
+          return 'added';
+        } catch (e) {
+          return (e as { code?: string }).code ?? String(e);
+        }
+      }, path);
+    expect(await addFile(outside)).toBe('not-chosen');
+    expect(await addFile(join(root, 'photos', '..', '..', 'outside.txt'))).toBe('not-chosen');
+    expect(await addFile(join(root, 'photos'))).toBe('not-chosen');
     await review.getByRole('button', { name: 'Import' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Imported from “Old notes” into the Inbox: 1 note, 1 photo, 1 other file kept as they are.' })).toBeVisible();
     const list = page.getByRole('list', { name: 'Waiting to be sorted' });
