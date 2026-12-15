@@ -207,7 +207,15 @@ export async function openAnotherWindow(context: BrowserContext): Promise<Page> 
   return prepare(page);
 }
 
-export const test = base.extend<{ app: Running; ownFolder: boolean }>({
+/**
+ * The chef's two devices (F9 transfer): the app fixture's installation ('main')
+ * and a second one with its own data folder ('other'). The app runs one
+ * instance at a time (single-instance), so switching ends one and starts the
+ * other on its own folder, keeping both folders' data.
+ */
+export type Devices = { switchTo: (name: 'main' | 'other') => Promise<Page> };
+
+export const test = base.extend<{ app: Running; ownFolder: boolean; devices: Devices }>({
   ownFolder: [false, { option: true }],
   app: async ({ ownFolder }, use) => {
     const running = await launch(ownFolder);
@@ -219,6 +227,34 @@ export const test = base.extend<{ app: Running; ownFolder: boolean }>({
   },
   context: async ({ app }, use) => {
     await use(app.context);
+  },
+  devices: async ({ app, viewport, colorScheme }, use, info) => {
+    const otherData = mkdtempSync(join(tmpdir(), 'gus-e2e-'));
+    let current: 'main' | 'other' = 'main';
+    let other: Running | null = null;
+    const ready = async (page: Page) => {
+      if (viewport) await page.setViewportSize(viewport);
+      if (info.project.name.startsWith('phone')) await overlayScrollbars(page);
+      if (colorScheme) await page.emulateMedia({ colorScheme });
+      return page;
+    };
+    try {
+      await use({
+        switchTo: async (name) => {
+          if (name === current) return name === 'main' ? app.page : other!.page;
+          await end(current === 'main' ? app : other!);
+          current = name;
+          if (name === 'other') {
+            other = await launch(false, otherData);
+            return ready(other.page);
+          }
+          return ready(await app.relaunch());
+        },
+      });
+    } finally {
+      if (other) await stop(other);
+      else rmSync(otherData, { recursive: true, force: true });
+    }
   },
   page: async ({ app, viewport, colorScheme }, use, info) => {
     if (viewport) await app.page.setViewportSize(viewport);

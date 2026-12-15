@@ -66,8 +66,20 @@ export async function restoreFixture(page: Page, name: NotebookFixture): Promise
   await invoke(page, 'test_choose_next', { path: fixturePath(name) });
   await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), page.getByRole('button', { name: 'Choose backup and restore' }).click()]);
   await expect(page.getByRole('status').filter({ hasText: `Restored from ${name}.zip` })).toBeVisible({ timeout: 30_000 });
+  await takeEditingHere(page);
   await openApp(page, '/library');
   await page.getByLabel('Kitchen').selectOption({ label: 'Example Kitchen' });
+}
+
+/**
+ * A new installation that restores a backup doesn't gain editing authority by
+ * it (F9; D178 U-2): the chef takes it deliberately, on Settings → Transfer,
+ * after the warning. Call on Settings.
+ */
+export async function takeEditingHere(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Take editing authority here…' }).click();
+  await page.getByRole('button', { name: 'Take editing authority here', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Editing authority taken here' })).toBeVisible();
 }
 
 /** Opens the app fresh, waiting for the shell. */

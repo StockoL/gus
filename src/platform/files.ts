@@ -8,7 +8,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 
-export type FilePurpose = 'saveBackup' | 'openBackup' | 'addFile' | 'importFolder';
+export type FilePurpose = 'saveBackup' | 'openBackup' | 'addFile' | 'importFolder' | 'saveTransfer' | 'openTransfer';
 
 /** Shows the native dialog; the chosen path, or null if the chef cancelled. */
 export async function chooseFile(purpose: FilePurpose, suggestedName?: string): Promise<string | null> {

@@ -20,6 +20,10 @@ import { readStored, writeStored } from './platform/storage';
 import { navigationStarted } from './ui/navigationFocus';
 import { rememberScroll, restoreScroll } from './ui/scrollMemory';
 import { AppShell, type Destination } from './ui/shell/AppShell';
+import { notebook } from './app/notebook';
+import { holdsAuthority } from './data/transfer/authority';
+import { useLiveQuery } from './ui/hooks/useLiveQuery';
+import { Notice } from './ui/primitives/Page';
 
 const DESTINATIONS: Destination[] = [
   { href: '/', label: 'Today', icon: 'today' },
@@ -33,6 +37,18 @@ const RESUMABLE = new Set(['/', '/library', '/journal', '/kitchen', '/settings',
 // The editor is resumable, so unfinished work reopens after a restart (S2).
 const resumable = (path: string) => RESUMABLE.has(path) || /^\/library\/(preparation|dish|ingredient|menu|supplier|edit)\/[^/]+$/.test(path) || /^\/inbox\/[^/]+$/.test(path);
 const RESUME_KEY = 'resume';
+
+/** On a device without editing authority (F9): said once, at the top of every screen, with the way back. */
+function ReadOnlyNotice({ path }: { path: string }) {
+  const holds = useLiveQuery(() => holdsAuthority(notebook), []);
+  if (holds !== false || path === '/settings') return null;
+  return (
+    <Notice tone="warning">
+      Read-only on this device: editing is on your other device. You can read, search and capture; captures join the notebook when editing returns.{' '}
+      <a href="/settings#transfer">Transfer</a>
+    </Notice>
+  );
+}
 
 function Shell() {
   const location = useLocation();
@@ -80,6 +96,7 @@ function Shell() {
 
   return (
     <AppShell destinations={DESTINATIONS} path={location.path} onCapture={() => setCapturing(true)} notice={DEPLOYMENT_NOTICE[DEPLOYMENT]}>
+      <ReadOnlyNotice path={location.path} />
       <Router>
         <Route path="/" component={TodayScreen} />
         <Route path="/library" component={LibraryScreen} />

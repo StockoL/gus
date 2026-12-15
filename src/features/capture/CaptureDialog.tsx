@@ -15,6 +15,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { clearPending, contextOf, EMPTY_PENDING, isBlank, readPending, writePending, type PendingCapture } from '../../app/capture/pending';
 import { notebook } from '../../app/notebook';
+import { captureTarget } from '../../app/transfer/handover';
 import { createCapture, deleteCapture } from '../../data/captures';
 import { recordName } from '../../data/captureViews';
 import { addChosenFile, addMedia } from '../../data/mediaStore';
@@ -34,6 +35,8 @@ const touchScreen = () => typeof matchMedia === 'function' && matchMedia('(point
 export interface Kept {
   id: string;
   label: string;
+  /** Kept in the capture store, waiting for editing authority to return here (F9; D178 U-3). */
+  waiting?: boolean;
 }
 
 const KIND_WORD: Record<string, string> = {
@@ -82,8 +85,10 @@ export function CaptureDialog({ open, path, onClose, onKept }: { open: boolean; 
   };
 
   const about = useLiveQuery(async () => (pending.context ? recordName(notebook, pending.context) : null), [pending.context?.kind, pending.context?.id]);
+  // Where this capture goes: the notebook, or, on a device without editing authority, the capture store (F9; D178 U-3).
+  const target = () => captureTarget(notebook);
   const media = useLiveQuery(async () => {
-    const rows = pending.mediaRecordIds.length ? await notebook.mediaRecords.bulkGet(pending.mediaRecordIds) : [];
+    const rows = pending.mediaRecordIds.length ? await (await target()).mediaRecords.bulkGet(pending.mediaRecordIds) : [];
     return rows.flatMap((m) => (m && !m.deletedAt ? [{ id: m.id, type: m.type, filename: m.filename ?? null }] : []));
   }, [pending.mediaRecordIds.join(',')]);
   const shown = media ?? [];
@@ -93,7 +98,7 @@ export function CaptureDialog({ open, path, onClose, onKept }: { open: boolean; 
     try {
       const chosen = await chooseFile('addFile');
       if (!chosen) return;
-      const id = await addChosenFile(notebook, chosen, { origin: 'file' });
+      const id = await addChosenFile(await target(), chosen, { origin: 'file' });
       change((p) => ({ ...p, mediaRecordIds: [...p.mediaRecordIds, id] }));
     } catch (e) {
       setError(`That file couldn’t be added: ${errorText(e)}`);
@@ -102,25 +107,26 @@ export function CaptureDialog({ open, path, onClose, onKept }: { open: boolean; 
 
   // A recording or a photo taken here: its bytes come through the page, in bounded pieces (D163).
   const addTaken = async (blob: Blob, origin: 'camera' | 'recording', capturedAt: string, filename: string | null) => {
-    const id = await addMedia(notebook, blob, { origin, capturedAt, filename });
+    const id = await addMedia(await target(), blob, { origin, capturedAt, filename });
     change((p) => ({ ...p, mediaRecordIds: [...p.mediaRecordIds, id] }));
   };
 
   const removeFile = async (id: string) => {
     change((p) => ({ ...p, mediaRecordIds: p.mediaRecordIds.filter((m) => m !== id) }));
     // Never part of a capture: its record goes (a tombstone); the bytes go when nothing refers to them.
-    await tombstone(notebook, 'mediaRecords', id).catch(() => undefined);
+    await tombstone(await target(), 'mediaRecords', id).catch(() => undefined);
   };
 
   const keep = async () => {
     setBusy(true);
     setError(null);
     try {
-      const id = await createCapture(notebook, { ...pending, kitchenId: readStored<string | null>('kitchen', null) });
+      const into = await target();
+      const id = await createCapture(into, { ...pending, kitchenId: readStored<string | null>('kitchen', null) });
       const label = captureLabel(pending, shown.map((m) => m.type));
       clearPending();
       setPending(EMPTY_PENDING);
-      onKept({ id, label });
+      onKept({ id, label, waiting: into !== notebook });
       onClose();
     } catch (e) {
       setError(errorText(e));
@@ -130,7 +136,7 @@ export function CaptureDialog({ open, path, onClose, onKept }: { open: boolean; 
   };
 
   const discard = async () => {
-    for (const id of pending.mediaRecordIds) await tombstone(notebook, 'mediaRecords', id).catch(() => undefined);
+    for (const id of pending.mediaRecordIds) await tombstone(await target(), 'mediaRecords', id).catch(() => undefined);
     clearPending();
     setPending(EMPTY_PENDING);
     onClose();
@@ -296,18 +302,22 @@ export function KeptNotice({ kept, onDone }: { kept: Kept | null; onDone: () => 
   if (!kept) return null;
   return (
     <div class="capture-kept" role="status">
-      <span class="capture-kept__text">{error ?? <>Kept in the Inbox: “{kept.label}”.</>}</span>
+      <span class="capture-kept__text">
+        {error ?? (kept.waiting ? <>Kept on this device: “{kept.label}”. It joins the notebook when editing returns here.</> : <>Kept in the Inbox: “{kept.label}”.</>)}
+      </span>
       <span class="cluster capture-kept__actions">
-        <a class="button" href={`/inbox/${kept.id}`} onClick={onDone}>
-          View
-        </a>
+        {!kept.waiting && (
+          <a class="button" href={`/inbox/${kept.id}`} onClick={onDone}>
+            View
+          </a>
+        )}
         <button
           type="button"
           class="button"
           data-variant="ghost"
           onClick={async () => {
             try {
-              await deleteCapture(notebook, kept.id);
+              await deleteCapture(await captureTarget(notebook), kept.id);
               onDone();
             } catch (e) {
               setError(`Undo didn’t work: ${errorText(e)}`);

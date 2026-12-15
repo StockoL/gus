@@ -8,6 +8,7 @@
 
 import { refuseUnverifiedImport, settleImportRuns } from './recovery/unfinishedImport';
 import { resumeJobs } from '../data/jobs';
+import { settleTransfers } from './transfer/handover';
 import { ensureNotebook } from '../data/records';
 import { GusDatabase, SCHEMA_VERSION } from '../data/schema';
 import { StoreError } from '../data/store/engine';
@@ -53,6 +54,9 @@ export async function startNotebook(options: { keepImportRun?: string } = {}): P
   // Import runs an earlier build left unfinished are ended before anything else writes.
   await settleImportRuns(notebook, keepImportRun);
   await ensureNotebook(notebook);
+  // A receipt interrupted before its switch leaves only staging, removed here; captures made while
+  // this device was read-only join the notebook once it holds authority again (F9; D178 U-3).
+  await settleTransfers(notebook);
   // Background jobs left running when the app last stopped carry on (F1-19).
   await resumeJobs(notebook);
 }

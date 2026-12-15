@@ -7,6 +7,7 @@
  *   Check a saved backup: Settings → Check a saved backup → choose the file = 3 taps
  *   Restore: Settings → Restore from a backup → Choose backup and restore → choose the file = 4 taps
  *   Another window (desktop): Ctrl+N = 1 key press, or Settings → Open another window = 2 taps
+ *   Transfer between devices: see TransferSection.tsx
  */
 
 import { useEffect, useState } from 'preact/hooks';
@@ -22,6 +23,7 @@ import { readStored, removeStored, writeStored } from '../../platform/storage';
 import { hasWebLocks } from '../../platform/locks';
 import { Focused } from '../../ui/compositions/Compositions';
 import { RecoveryCopiesSection } from './RecoveryCopiesSection';
+import { TransferSection } from './TransferSection';
 import { useLiveQuery } from '../../ui/hooks/useLiveQuery';
 import { Notice, PageHeading } from '../../ui/primitives/Page';
 
@@ -145,7 +147,7 @@ export function SettingsScreen() {
       if (outcome.ok) {
         const total = Object.values(outcome.result.counts).reduce((a, b) => a + b, 0);
         // The app starts again on the restored notebook; this is shown when it has.
-        writeStored(RESTORED, `Restored from ${name}: ${total} records and ${outcome.result.mediaRestored} media files. The notebook as it was before is kept on this computer as ${outcome.recovery}.`, 'session');
+        writeStored(RESTORED, `Restored from ${name}: ${total} records and ${outcome.result.mediaRestored} media files. The notebook as it was before is kept on this computer as ${outcome.recovery}. Restoring never brings editing with it: if this device didn’t edit this notebook before, it is read-only until you take editing authority here under Transfer.`, 'session');
       } else {
         setRestoreStatus({ tone: 'danger', text: `Nothing was changed. ${outcome.problem === 'other-windows' ? outcome.message : `${name} can’t be restored: ${outcome.message}`}` });
       }
@@ -180,6 +182,8 @@ export function SettingsScreen() {
           </p>
         </section>
       )}
+
+      <TransferSection />
 
       <section class="flow settings-section" aria-labelledby="backups">
         <h2 id="backups" class="section-label">Backups</h2>
