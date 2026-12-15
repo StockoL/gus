@@ -204,6 +204,11 @@ export interface WriteBackupRequest {
   simulateFullAfter?: number;
   /** Test builds only: Zip64 sizes on every media entry, as a file over 4 GiB has. */
   forceZip64?: boolean;
+  /**
+   * A transfer package instead of a backup (F9): the header goes into the manifest
+   * as given; `base` leaves out every record whose vector it covers (none: complete).
+   */
+  transfer?: { header: Record<string, unknown>; base?: Record<string, number> };
 }
 
 /** A recovery copy kept beside the notebook (store/src/recovery.rs). */
@@ -231,6 +236,8 @@ export interface ReadBackupRequest {
   tables: readonly string[];
   /** Bounded restore: an open, empty staging database the core writes the records into as they stream. */
   into?: string;
+  /** Read a transfer package (F9), not a backup: each refuses the other. */
+  package?: boolean;
 }
 
 /**

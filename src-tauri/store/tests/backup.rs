@@ -49,7 +49,7 @@ fn write(s: &Store, out: &Path, force_zip64: bool, damage: bool) -> Result<serde
 
 fn read(dir: &Path, zip: &Path) -> Result<serde_json::Value> {
     let s = Store::new(dir).unwrap();
-    read_backup(&s, ReadRequest { path: zip.to_path_buf(), max_schema: 1, tables: vec!["mediaRecords".into()], into: None })
+    read_backup(&s, ReadRequest { path: zip.to_path_buf(), max_schema: 1, tables: vec!["mediaRecords".into()], into: None, package: false })
 }
 
 fn find(bytes: &[u8], sig: u32) -> Option<usize> {
@@ -119,7 +119,7 @@ fn a_staged_restore_stores_every_record_as_its_text_in_the_backup_and_nothing_wh
     let dir = root.join("c");
     let mut t = Store::new(&dir).unwrap();
     t.open("gus-staging-t", decl()).unwrap();
-    let req = |path: &Path| ReadRequest { path: path.to_path_buf(), max_schema: 1, tables: vec!["mediaRecords".into()], into: Some("gus-staging-t".into()) };
+    let req = |path: &Path| ReadRequest { path: path.to_path_buf(), max_schema: 1, tables: vec!["mediaRecords".into()], into: Some("gus-staging-t".into()), package: false };
     let r = read_backup(&t, req(&zip)).unwrap();
     assert_eq!(r["staged"], true);
     assert!(r.get("data").is_none(), "the records aren't returned");

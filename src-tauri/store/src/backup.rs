@@ -22,6 +22,14 @@
 //! against its hash, size and counts; then each media file, hashed while it
 //! streams into the content store, under a temporary name until it matches.
 //!
+//! Transfer packages (F9; docs/gus/F9_PLAN.md §3): the same structure and the
+//! same code, with `format: "gus-transfer"` and a `transfer` header. A package
+//! holds every record whose version vector the receiver's known state (the
+//! base) doesn't cover, or every record when there is no base, and the media of
+//! the media records it holds. Its head is the join of every record's vector in
+//! the same snapshot. A backup reader refuses a package and the reverse, so
+//! neither can be taken for the other.
+//!
 //! Large backups (F1 correction): the zip writer adds Zip64 records when an
 //! entry or the archive passes 4 GiB, or there are more than 65,535 entries.
 //! This reader reads them: the Zip64 end record and its locator, and the Zip64
@@ -43,6 +51,8 @@ use std::path::{Path, PathBuf};
 
 const FORMAT: &str = "gus-backup";
 const FORMAT_VERSION: u64 = 1;
+const PACKAGE_FORMAT: &str = "gus-transfer";
+const PACKAGE_FORMAT_VERSION: u64 = 1;
 const MANIFEST: &str = "manifest.json";
 const DATA: &str = "data.json";
 const MEDIA: &str = "media/";
@@ -80,6 +90,36 @@ pub struct WriteRequest {
     /// Test builds only: damage the partial file before it's read back.
     #[serde(default)]
     pub damage_before_read_back: bool,
+    /// A transfer package instead of a backup (F9).
+    #[serde(default)]
+    pub transfer: Option<TransferWrite>,
+}
+
+/// What makes a write a transfer package.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferWrite {
+    /// What TypeScript says about the package (its id, the sender, the branch), kept in the manifest as given.
+    pub header: Map<String, Value>,
+    /// The state the receiver is known to have: records it covers are left out. None: a complete package.
+    #[serde(default)]
+    pub base: Option<HashMap<String, u64>>,
+}
+
+/// A record's version vector, and nothing else of it.
+#[derive(Deserialize)]
+struct Versioned {
+    #[serde(default)]
+    vv: HashMap<String, u64>,
+}
+
+fn vector_of(text: &str) -> Result<HashMap<String, u64>> {
+    serde_json::from_str::<Versioned>(text).map(|v| v.vv).map_err(|e| problem("damaged", e.to_string()))
+}
+
+/// Whether `base` has seen everything `vv` has.
+fn covered(vv: &HashMap<String, u64>, base: &HashMap<String, u64>) -> bool {
+    vv.iter().all(|(device, counter)| base.get(device).copied().unwrap_or(0) >= *counter)
 }
 
 /// What TypeScript asks for when reading one.
@@ -98,6 +138,9 @@ pub struct ReadRequest {
     /// (the reference path, and small reads).
     #[serde(default)]
     pub into: Option<String>,
+    /// Read a transfer package (F9) rather than a backup; each refuses the other.
+    #[serde(default)]
+    pub package: bool,
 }
 
 // ─── Writing ──────────────────────────────────────────────────────────────
@@ -165,8 +208,32 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
     .ok_or_else(|| problem("no-notebook", "the notebook has no identity yet"))?;
     let notebook_text = serde_json::to_string(&notebook).map_err(|e| problem("io", e.to_string()))?;
 
-    // Every blob a record refers to, tombstoned records too (their history travels with them).
+    let base = req.transfer.as_ref().and_then(|t| t.base.as_ref());
+    // A package's head: everything this notebook has seen, from the same snapshot as its records.
+    let head = match &req.transfer {
+        Some(_) => {
+            let mut head: HashMap<String, u64> = HashMap::new();
+            for t in &req.tables {
+                for vv in each_row(&tx, t, vector_of)? {
+                    for (device, counter) in vv {
+                        let at = head.entry(device).or_insert(0);
+                        *at = (*at).max(counter);
+                    }
+                }
+            }
+            Some(head)
+        }
+        None => None,
+    };
+
+    // Every blob a record refers to, tombstoned records too (their history travels with them);
+    // in a changes-only package, the blobs of the media records it holds.
     let mut hashes: Vec<String> = each_row(&tx, &req.media_table, |text| {
+        if let Some(base) = base {
+            if covered(&vector_of(text)?, base) {
+                return Ok(None);
+            }
+        }
         let row: Value = serde_json::from_str(text).map_err(|e| problem("damaged", e.to_string()))?;
         Ok(row.get(&req.media_field).and_then(Value::as_str).map(String::from))
     })?
@@ -195,10 +262,10 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
 
     // First pass: hash, size and counts, writing nothing.
     let mut measured = HashCount::new(io::sink());
-    let counts = write_data(&tx, &notebook_text, &req.tables, &mut measured, true)?;
+    let counts = write_data(&tx, &notebook_text, &req.tables, base, &mut measured, true)?;
     let (data_hash, data_size) = measured.finish();
 
-    let manifest = json!({
+    let mut manifest = json!({
         "format": FORMAT,
         "backupFormatVersion": FORMAT_VERSION,
         "appVersion": req.app_version,
@@ -212,6 +279,17 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
         "media": media,
         "omitted": [],
     });
+    if let (Some(transfer), Some(head)) = (&req.transfer, head) {
+        let m = manifest.as_object_mut().expect("an object");
+        m.remove("backupFormatVersion");
+        m.insert("format".into(), json!(PACKAGE_FORMAT));
+        m.insert("packageFormatVersion".into(), json!(PACKAGE_FORMAT_VERSION));
+        m.insert("kind".into(), json!(if base.is_some() { "changes" } else { "complete" }));
+        let mut header = transfer.header.clone();
+        header.insert("head".into(), json!(head));
+        header.insert("base".into(), base.map_or(Value::Null, |b| json!(b)));
+        m.insert("transfer".into(), Value::Object(header));
+    }
 
     let partial = partial_path(&req.out);
     let limit = if cfg!(feature = "test-hooks") { req.simulate_full_after } else { None };
@@ -226,7 +304,7 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
         zip.start_file(DATA, deflated).map_err(zip_error)?;
         // Second pass, same transaction: the same bytes, checked against the manifest.
         let mut written = HashCount::new(&mut zip);
-        write_data(&tx, &notebook_text, &req.tables, &mut written, false)?;
+        write_data(&tx, &notebook_text, &req.tables, base, &mut written, false)?;
         if written.finish() != (data_hash.clone(), data_size) {
             return Err(problem("io", "the records changed while the backup was written"));
         }
@@ -250,7 +328,7 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
         // Read back with the restore's own parser before anything is replaced or reported.
         let mut f = File::open(&partial)?;
         let len = f.metadata()?.len();
-        read_archive(&mut f, len, req.schema_version, &req.tables, None, None).map_err(|e| {
+        read_archive(&mut f, len, req.schema_version, &req.tables, None, None, req.transfer.is_some()).map_err(|e| {
             problem("backup-unreadable", format!("The backup was written but couldn't be read back ({}), so it wasn't kept.", e.message))
         })?;
         Ok(())
@@ -262,7 +340,6 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
         return Err(e);
     }
     fs::rename(&partial, &req.out)?;
-    let mut manifest = manifest;
     // Not part of the file: tells the caller what was checked before success was reported.
     manifest["readBack"] = json!("structural");
     Ok(manifest)
@@ -283,7 +360,8 @@ fn each_row<T>(tx: &rusqlite::Transaction, table: &str, mut each: impl FnMut(&st
 /// from the transaction, one row at a time, as stored. Answers the counts.
 /// `check`: confirm each row is JSON (the first pass), so a damaged row
 /// stops the backup with the same error a whole read gave.
-fn write_data(tx: &rusqlite::Transaction, notebook: &str, tables: &[String], out: &mut impl Write, check: bool) -> Result<Map<String, Value>> {
+/// `base`: leave out every row whose vector it covers (a changes-only package).
+fn write_data(tx: &rusqlite::Transaction, notebook: &str, tables: &[String], base: Option<&HashMap<String, u64>>, out: &mut impl Write, check: bool) -> Result<Map<String, Value>> {
     let json_err = |e: serde_json::Error| problem("io", e.to_string());
     out.write_all(b"{\"notebook\":")?;
     out.write_all(notebook.as_bytes())?;
@@ -302,6 +380,11 @@ fn write_data(tx: &rusqlite::Transaction, notebook: &str, tables: &[String], out
             let text = row.get_ref(1)?.as_str().map_err(|e| problem("damaged", e.to_string()))?;
             if check {
                 serde_json::from_str::<serde::de::IgnoredAny>(text).map_err(|e| problem("damaged", format!("row {}: {e}", row.get_ref(0).ok().and_then(|k| k.as_str().ok()).unwrap_or("?"))))?;
+            }
+            if let Some(base) = base {
+                if covered(&vector_of(text)?, base) {
+                    continue;
+                }
             }
             if n > 0 {
                 out.write_all(b",")?;
@@ -632,7 +715,7 @@ fn unpacked_reader<'a>(f: &'a mut File, e: &Entry, start: u64) -> Result<Box<dyn
 pub fn read_backup(store: &Store, req: ReadRequest) -> Result<Value> {
     let mut f = File::open(&req.path).map_err(|e| if e.kind() == io::ErrorKind::NotFound { problem("not-found", "The backup file isn't there.") } else { e.into() })?;
     let len = f.metadata()?.len();
-    let (manifest, data, restored) = read_archive(&mut f, len, req.max_schema, &req.tables, Some(store), req.into.as_deref())?;
+    let (manifest, data, restored) = read_archive(&mut f, len, req.max_schema, &req.tables, Some(store), req.into.as_deref(), req.package)?;
     if req.into.is_some() {
         // Staged: the records are in the staging database; only what describes them comes back.
         return Ok(json!({ "manifest": manifest, "notebook": data["notebook"], "counts": data["counts"], "mediaRestored": restored, "staged": true }));
@@ -645,7 +728,7 @@ pub fn read_backup(store: &Store, req: ReadRequest) -> Result<Value> {
 /// after writing): every record of the zip, the manifest, `data.json` against its
 /// hash and counts, and each media entry's name and size against the manifest,
 /// but the media bytes aren't read again.
-fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String], store: Option<&Store>, into: Option<&str>) -> Result<(Value, Value, usize)> {
+fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String], store: Option<&Store>, into: Option<&str>, package: bool) -> Result<(Value, Value, usize)> {
     let (entries, index_start) = read_index(f, len)?;
     // A bounded restore writes the records in one transaction on the staging database, committed
     // only once the whole archive (media too) has been read and checked: a refusal leaves it empty.
@@ -697,7 +780,7 @@ fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String]
                     return Err(problem("missing-manifest", "The backup has no manifest at its start."));
                 }
                 let bytes = read_small(f, e, start)?;
-                let m = check_manifest(parse(&bytes)?, max_schema)?;
+                let m = check_manifest(parse(&bytes)?, max_schema, package)?;
                 for x in m["media"].as_array().into_iter().flatten() {
                     if let Some(h) = x["hash"].as_str() {
                         listed.insert(h.to_string(), x["size"].as_u64());
@@ -1093,11 +1176,28 @@ fn parse(bytes: &[u8]) -> Result<Value> {
     serde_json::from_slice(bytes).map_err(|_| problem("malformed-data", "Part of the backup isn't readable."))
 }
 
-fn check_manifest(m: Value, max_schema: u64) -> Result<Value> {
-    if m["format"].as_str() != Some(FORMAT) {
-        return Err(problem("unknown-format", "This file isn't a Gus backup."));
+fn check_manifest(m: Value, max_schema: u64, package: bool) -> Result<Value> {
+    match (m["format"].as_str(), package) {
+        (Some(FORMAT), false) | (Some(PACKAGE_FORMAT), true) => {}
+        (Some(PACKAGE_FORMAT), false) => return Err(problem("unknown-format", "This file is a transfer package, not a backup: receive it rather than restoring it.")),
+        (Some(FORMAT), true) => return Err(problem("not-a-package", "This file is a backup, not a transfer package.")),
+        (_, false) => return Err(problem("unknown-format", "This file isn't a Gus backup.")),
+        (_, true) => return Err(problem("not-a-package", "This file isn't a Gus transfer package.")),
     }
-    if m["backupFormatVersion"].as_u64() != Some(FORMAT_VERSION) {
+    if package {
+        if m["packageFormatVersion"].as_u64() != Some(PACKAGE_FORMAT_VERSION) {
+            return Err(problem("unsupported-format-version", format!("Transfer package format {} isn't supported by this version of Gus.", m["packageFormatVersion"])));
+        }
+        let t = &m["transfer"];
+        let kind_ok = match m["kind"].as_str() {
+            Some("complete") => t["base"].is_null(),
+            Some("changes") => t["base"].is_object(),
+            _ => false,
+        };
+        if !t["head"].is_object() || !t["packageId"].is_string() || !kind_ok {
+            return Err(problem("malformed-data", "The transfer package's manifest is incomplete."));
+        }
+    } else if m["backupFormatVersion"].as_u64() != Some(FORMAT_VERSION) {
         return Err(problem("unsupported-format-version", format!("Backup format {} isn't supported by this version of Gus.", m["backupFormatVersion"])));
     }
     match m["schemaVersion"].as_u64() {

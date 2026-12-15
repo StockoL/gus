@@ -8,9 +8,9 @@
  *     changes made without knowledge of each other (offline on two devices).
  * Timestamps can't tell these apart; version vectors can, exactly.
  *
- * This is the comparison only. The sync engine that exchanges changes and
- * shows conflicts is built in S9; nothing here sends or merges records.
- * Pure.
+ * This is the comparison only. Checked transfer (F9) uses it to choose what a
+ * package holds and what a receiver does with it (domain/transfer); nothing
+ * here sends or merges records. Pure.
  */
 
 export type VersionVector = Readonly<Record<string, number>>;
@@ -42,4 +42,17 @@ export function mergeVersions(a: VersionVector, b: VersionVector): Record<string
   const merged: Record<string, number> = { ...a };
   for (const [device, counter] of Object.entries(b)) merged[device] = Math.max(merged[device] ?? 0, counter);
   return merged;
+}
+
+/** Whether `a` has seen everything `b` has (same or after). */
+export function covers(a: VersionVector, b: VersionVector): boolean {
+  for (const [device, counter] of Object.entries(b)) if ((a[device] ?? 0) < counter) return false;
+  return true;
+}
+
+/** Everything any of these vectors has seen: a notebook's vector is the join of its records'. */
+export function joinVersions(vectors: Iterable<VersionVector>): Record<string, number> {
+  const joined: Record<string, number> = {};
+  for (const v of vectors) for (const [device, counter] of Object.entries(v)) joined[device] = Math.max(joined[device] ?? 0, counter);
+  return joined;
 }

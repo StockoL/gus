@@ -15,18 +15,24 @@ import type { DeviceMeta, Dot, GusDatabase, NotebookMeta, RecordBase, RecordTabl
 
 export class RecordError extends Error {}
 
-let installationId: Promise<string> | undefined;
+/** Read once per storage core (tests run two, as two installations, for transfer: F9). */
+const installationIds = new WeakMap<object, Promise<string>>();
 
 /** This installation's identity: kept by the storage core outside every database, read once. */
 function thisInstallation(): Promise<string> {
-  installationId ??= engine()
-    .installation()
-    .then((i) => i.installationId)
-    .catch((error: unknown) => {
-      installationId = undefined;
-      throw error;
-    });
-  return installationId;
+  const core = engine();
+  let id = installationIds.get(core);
+  if (!id) {
+    id = core
+      .installation()
+      .then((i) => i.installationId)
+      .catch((error: unknown) => {
+        installationIds.delete(core);
+        throw error;
+      });
+    installationIds.set(core, id);
+  }
+  return id;
 }
 
 /**
