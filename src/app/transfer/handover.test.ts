@@ -530,6 +530,24 @@ describe('capture without authority (S-12; D178 U-3)', () => {
     });
   });
 
+  it('media cleanup keeps the bytes of a photo waiting in the capture store (C7)', async () => {
+    const tablet = await tabletWithNotebook();
+    await tablet.run((db) => handOver(db, file('away'), APP));
+    const photo = syntheticImage(9);
+    const hash = await sha256Hex(new Uint8Array(await photo.arrayBuffer()));
+    await tablet.run(async (db) => {
+      const store = await captureTarget(db);
+      await createCapture(store, { body: 'Photo', mediaRecordIds: [await addMedia(store, photo)] });
+      // The notebook refers to nothing new; cleanup there, then the core's sweep of the folder.
+      await engine().sweep(0);
+      expect(await getBlob(store, hash)).toBeTruthy();
+      await takeAuthorityHere(db);
+      await settleTransfers(db);
+      await engine().sweep(0);
+      expect(await getBlob(db, hash)).toBeTruthy();
+    });
+  });
+
   it('a capture waiting on the device can be reread, corrected or deleted before it joins; a deleted one never reaches the notebook', async () => {
     const tablet = await tabletWithNotebook();
     await tablet.run((db) => handOver(db, file('away'), APP));
