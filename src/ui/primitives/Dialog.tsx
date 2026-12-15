@@ -17,7 +17,8 @@ export function Dialog(props: { open: boolean; onClose: () => void; labelledBy: 
     if (!props.open && d.open) d.close();
   }, [props.open]);
   return (
-    <dialog ref={ref} class="modal editor-dialog" aria-labelledby={props.labelledBy} onClose={props.onClose}>
+    // "close" arrives a moment after the dialog shuts: if it was opened again meanwhile, that late event is ignored.
+    <dialog ref={ref} class="modal editor-dialog" aria-labelledby={props.labelledBy} onClose={() => !ref.current?.open && props.onClose()}>
       {props.open && <div class="flow">{props.children}</div>}
     </dialog>
   );

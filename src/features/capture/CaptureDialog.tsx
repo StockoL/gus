@@ -144,7 +144,11 @@ export function CaptureDialog({ open, path, onClose, onKept }: { open: boolean; 
       ref={ref}
       class="modal editor-dialog capture-dialog"
       aria-labelledby="capture-heading"
-      onClose={onClose}
+      // The browser sends "close" a moment after the dialog shuts. If Capture was opened again in
+      // that moment (Keep, then Capture straight away), that late event must not shut the new one.
+      onClose={() => {
+        if (!ref.current?.open) onClose();
+      }}
       onKeyDown={(e) => {
         // Ctrl+Enter keeps it from anywhere in the dialog (the words box takes plain Enter as a new line).
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !blank && !busy) {
