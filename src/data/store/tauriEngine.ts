@@ -120,6 +120,10 @@ export class TauriEngine implements Engine {
   readBackup(request: ReadBackupRequest): Promise<ReadBackupResult> {
     return this.send('readBackup', { request });
   }
+
+  notebookVector(name: string, tables: readonly string[]): Promise<Record<string, number>> {
+    return this.send('notebookVector', { name, tables });
+  }
   adopt(from: string): Promise<{ recovery: string }> {
     return this.send('adopt', { from });
   }

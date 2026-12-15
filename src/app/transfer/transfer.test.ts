@@ -6,9 +6,9 @@
  * installation with its own content store. Packages pass between them only as
  * files. Synthetic data only.
  */
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CliEngine } from '../../../tests/setup/cliEngine';
@@ -16,6 +16,7 @@ import { recordOutcome, useAsEvidence } from '../capture/interpret';
 import { restoreBackupFile, writeBackupFile } from '../../data/backup/fileBackup';
 import { readZip } from '../../data/backup/readZip';
 import { createCapture, deleteCapture, setCaptureRestriction } from '../../data/captures';
+import { importFolder } from '../../data/captureImport';
 import { chooseFormulation } from '../../data/culinary';
 import { checkIntegrity } from '../../data/integrity';
 import { findOrAddListValue } from '../../data/lists';
@@ -191,6 +192,32 @@ describe('a complete package between independent stores', () => {
     const text = JSON.stringify(data);
     const device = (await tablet(() => ensureNotebook(tabletDb))).device;
     expect(text).not.toContain(device.installationId!);
+  });
+
+  it('keeps a folder import’s provenance (folder name and path inside it) and never the folder’s location on this device', async () => {
+    const tabletDb = await tablet(async () => {
+      const db = new GusDatabase(`gus-unit-import-${crypto.randomUUID()}`);
+      await db.open();
+      await ensureNotebook(db);
+      return db;
+    });
+    const root = mkdtempSync(join(files, 'Old notes-'));
+    mkdirSync(join(root, 'cards'));
+    const notes: [string, string][] = [['soubise.txt', 'Soubise: onions sweated slowly'], ['cards/stock.txt', 'Brown stock']];
+    const folderFiles = notes.map(([relative, text]) => {
+      const path = join(root, ...relative.split('/'));
+      writeFileSync(path, text);
+      return { path, relative, size: Buffer.byteLength(text), modifiedMs: null };
+    });
+    const run = { id: crypto.randomUUID(), folder: 'Old notes', startedAt: '2026-12-15T09:00:00.000Z', total: folderFiles.length };
+    await tablet(() => importFolder(tabletDb, run, folderFiles));
+    const path = file('imported');
+    await tablet(() => writePackage(tabletDb, path, APP));
+    const data = await packageData(path);
+    const text = JSON.stringify(data);
+    expect(text).toContain('Old notes/cards/stock.txt');
+    expect(text).not.toContain(basename(root));
+    expect(text).not.toContain(JSON.stringify(root).slice(1, -1));
   });
 
   it('is refused as a backup, and a backup is refused as a package', async () => {

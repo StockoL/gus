@@ -185,3 +185,31 @@ so a re-chosen file is reconnected by hash (LITERATURE.md §2.5). Irreplaceable 
 2. `manifest.json` and `data.json` are plain JSON.
 3. `media/<hash>` files are the original bytes. The type is in the manifest; add the matching extension (`.jpg`, `.m4a`) to open them.
 4. Readable exports (Markdown and CSV per record kind, D118) are a separate export, built as content arrives (S1 onwards).
+
+## 9. Transfer packages (F9)
+
+A transfer package (`F9_PLAN.md` §3) has a backup's layout (§2) and is written, read back and read by the same code in the storage core. It is a different format, so it is never restored as a backup, and a backup is never received as a package. The reader refuses each in place of the other.
+
+**Manifest differences**:
+- `format` is `gus-transfer`, and `packageFormatVersion` (1) replaces `backupFormatVersion`.
+- `kind` is `complete` (every record) or `changes` (only the records the base doesn't cover).
+- `transfer` holds:
+  - `packageId`;
+  - `senderDeviceId`;
+  - `head`: the join of every record's version vector, taken in the same snapshot as the records;
+  - `base`: the vector the receiver was known to have, or null for a complete package.
+
+**What it carries**:
+- **Records**: in a complete package, every row of every record table. In a changes-only package, every row whose `vv` the base doesn't cover, tombstones included.
+- **Media**: the blobs of the media records it carries.
+- **Never**: `meta` (this device and its counter), derived tables or device storage.
+
+**Receiving** stages the package with every check of §5, then decides from vectors alone (`domain/transfer/receipt.ts`):
+- An empty notebook takes a complete package whole, keeping its epoch.
+- A notebook the package is ahead of receives its records in one commit, provided it holds the base. Each record is added, or replaced when the package's version has seen everything the local one has. Derived tables are then rebuilt.
+- These are refused, with nothing changed:
+  - duplicates;
+  - older packages;
+  - other notebooks or epochs;
+  - a base this notebook lacks;
+  - two writers.

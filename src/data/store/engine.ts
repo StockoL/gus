@@ -152,6 +152,8 @@ export interface Engine {
   writeBackup(request: WriteBackupRequest): Promise<unknown>;
   /** Reads and checks a backup file, storing its media; answers what TypeScript needs to finish the restore. */
   readBackup(request: ReadBackupRequest): Promise<ReadBackupResult>;
+  /** The join of every record's version vector in these tables, read in one snapshot (F9). */
+  notebookVector(name: string, tables: readonly string[]): Promise<Record<string, number>>;
   /**
    * Makes a checked staging database the working notebook (a restore), by a
    * recorded step that a restart finishes if the app ends part-way. The old

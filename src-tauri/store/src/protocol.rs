@@ -45,6 +45,8 @@ pub enum Msg {
     Sweep { #[serde(rename = "graceMs")] grace_ms: u64 },
     WriteBackup { request: crate::backup::WriteRequest },
     ReadBackup { request: crate::backup::ReadRequest },
+    /// A notebook's version vector: the join of its records' vectors (F9).
+    NotebookVector { name: String, tables: Vec<String> },
     /// Switches a checked staging database in (a restore, switch.rs).
     Adopt { from: String },
     /// Puts a recovery copy back as the notebook, with a renewed identity (switch.rs).
@@ -118,6 +120,7 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::Sweep { grace_ms } => json!(store.sweep(Duration::from_millis(grace_ms))?),
         Msg::WriteBackup { request } => crate::backup::write_backup(store, request)?,
         Msg::ReadBackup { request } => crate::backup::read_backup(store, request)?,
+        Msg::NotebookVector { name, tables } => crate::backup::notebook_vector(store, &name, &tables)?,
         Msg::Adopt { from } => json!({ "recovery": store.adopt(&from)? }),
         Msg::PutBack { recovery } => json!({ "recovery": store.put_back(&recovery)? }),
         Msg::RecoveryCopies => to_json(store.recovery_copies()?)?,

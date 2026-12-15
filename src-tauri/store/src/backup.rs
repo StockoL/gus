@@ -117,6 +117,32 @@ fn vector_of(text: &str) -> Result<HashMap<String, u64>> {
     serde_json::from_str::<Versioned>(text).map(|v| v.vv).map_err(|e| problem("damaged", e.to_string()))
 }
 
+/// The join of every record's vector in `tables`: everything the notebook has seen.
+fn join_vectors(tx: &rusqlite::Transaction, tables: &[String]) -> Result<HashMap<String, u64>> {
+    let mut head: HashMap<String, u64> = HashMap::new();
+    for t in tables {
+        for vv in each_row(tx, t, vector_of)? {
+            for (device, counter) in vv {
+                let at = head.entry(device).or_insert(0);
+                *at = (*at).max(counter);
+            }
+        }
+    }
+    Ok(head)
+}
+
+/// A notebook's vector (F9 receipt): the join of its records' vectors, read in one snapshot.
+pub fn notebook_vector(store: &Store, name: &str, tables: &[String]) -> Result<Value> {
+    let db = store.db(name)?;
+    for t in tables {
+        Store::table(db, t)?;
+    }
+    let tx = db.conn.unchecked_transaction()?;
+    let head = join_vectors(&tx, tables)?;
+    drop(tx);
+    Ok(json!(head))
+}
+
 /// Whether `base` has seen everything `vv` has.
 fn covered(vv: &HashMap<String, u64>, base: &HashMap<String, u64>) -> bool {
     vv.iter().all(|(device, counter)| base.get(device).copied().unwrap_or(0) >= *counter)
@@ -211,18 +237,7 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
     let base = req.transfer.as_ref().and_then(|t| t.base.as_ref());
     // A package's head: everything this notebook has seen, from the same snapshot as its records.
     let head = match &req.transfer {
-        Some(_) => {
-            let mut head: HashMap<String, u64> = HashMap::new();
-            for t in &req.tables {
-                for vv in each_row(&tx, t, vector_of)? {
-                    for (device, counter) in vv {
-                        let at = head.entry(device).or_insert(0);
-                        *at = (*at).max(counter);
-                    }
-                }
-            }
-            Some(head)
-        }
+        Some(_) => Some(join_vectors(&tx, &req.tables)?),
         None => None,
     };
 

@@ -122,6 +122,10 @@ export class CliEngine implements Engine {
   readBackup(request: ReadBackupRequest): Promise<ReadBackupResult> {
     return this.call('readBackup', { request });
   }
+
+  notebookVector(name: string, tables: readonly string[]): Promise<Record<string, number>> {
+    return this.call('notebookVector', { name, tables });
+  }
   adopt(from: string): Promise<{ recovery: string }> {
     return this.call('adopt', { from });
   }

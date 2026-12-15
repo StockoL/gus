@@ -18,15 +18,14 @@
 
 import { stagingDatabaseName } from '../../config/deployment';
 import { classifyReceipt, recordStep, type PackageFacts, type ReceiptKind } from '../../domain/transfer/receipt';
-import { joinVersions, type VersionVector } from '../../domain/versions/versionVector';
+import type { VersionVector } from '../../domain/versions/versionVector';
 import { finishStagedRestore } from '../backup/restoreBackup';
 import type { BackupManifest } from '../backup/format';
-import { rebuildIndexesInBatches } from '../indexes';
+import { rebuildIndexesInBatches, updateIndexesForDish, updateIndexesForFormulation } from '../indexes';
 import { checkIntegrity } from '../integrity';
 import { ensureNotebook, readNotebookIdentity } from '../records';
 import { tablesWithFixes, upgradeRows } from '../rowFixes';
 import { GusDatabase, RECORD_TABLES, SCHEMA_VERSION, type NotebookMeta, type RecordBase } from '../schema';
-import { rebuildSearchInBatches } from '../searchIndex';
 import { engine, StoreError } from '../store/engine';
 
 /** Packages exist from schema 12; an older Gus can't write one. */
@@ -101,11 +100,8 @@ function asTransferError(error: unknown): unknown {
 
 /** Everything a notebook has seen: the join of every record's vector, tombstones included. */
 export async function notebookVector(db: GusDatabase): Promise<Record<string, number>> {
-  const vectors: VersionVector[] = [];
-  for (const name of RECORD_TABLES) {
-    for await (const rows of db.table<RecordBase>(name).batches(1000)) vectors.push(joinVersions(rows.map((r) => r.vv)));
-  }
-  return joinVersions(vectors);
+  await db.open();
+  return engine().notebookVector(db.name, RECORD_TABLES);
 }
 
 /** Whether a notebook holds no records at all. */
@@ -165,6 +161,8 @@ export interface Receipt {
   manifest: PackageManifest;
   /** Records added or brought forward, by table. */
   changed: Record<string, number>;
+  /** Seconds each step took (for measurement). */
+  timings: Record<string, number>;
 }
 
 /**
@@ -184,9 +182,17 @@ export async function receivePackage(
 ): Promise<Receipt> {
   const staging = new GusDatabase(stagingDatabaseName(`receive-${crypto.randomUUID()}`));
   let kept = false;
+  const timings: Record<string, number> = {};
+  let mark = performance.now();
+  const lap = (name: string) => {
+    const t = performance.now();
+    timings[name] = Math.round(t - mark) / 1000;
+    mark = t;
+  };
   try {
     await staging.open();
     const staged = await stagePackage(staging, path);
+    lap('stage');
     const { manifest } = staged;
     const facts: PackageFacts = { notebookId: staged.notebook.notebookId, epoch: staged.notebook.epoch, head: manifest.transfer.head, base: manifest.transfer.base };
     const empty = await isEmpty(db);
@@ -197,17 +203,19 @@ export async function receivePackage(
       vector: empty ? {} : await notebookVector(db),
       empty,
     });
+    lap('classify');
     if (kind === 'adopt') {
       if (!options.adoptInto) throw new TransferError('needs-complete', 'This notebook is new: it can only take a whole notebook, by the app’s receive step.');
       await finishStagedRestore(staging, manifest as unknown as BackupManifest, { notebook: staged.notebook, counts: staged.counts }, { mediaRestored: staged.mediaRestored, blobRows: manifest.media }, { newEpoch: false });
       await staging.close();
       await options.adoptInto(staging);
       kept = true;
-      return { kind, manifest, changed: { ...staged.counts } };
+      lap('adopt');
+      return { kind, manifest, changed: { ...staged.counts }, timings };
     }
     if (kind !== 'apply') throw new TransferError(kind, RECEIPT_TEXT[kind]);
-    const changed = await bringForward(db, staging, staged);
-    return { kind, manifest, changed };
+    const changed = await bringForward(db, staging, staged, lap);
+    return { kind, manifest, changed, timings };
   } catch (error) {
     throw asTransferError(error);
   } finally {
@@ -224,7 +232,7 @@ export async function receivePackage(
  * then, in the commit, each record about to be written is read again so the
  * commit fails if it changed in between.
  */
-async function bringForward(db: GusDatabase, staging: GusDatabase, staged: StagedPackage): Promise<Record<string, number>> {
+async function bringForward(db: GusDatabase, staging: GusDatabase, staged: StagedPackage, lap: (name: string) => void): Promise<Record<string, number>> {
   const from = staged.manifest.schemaVersion;
   const fixes = new Set(from < SCHEMA_VERSION ? tablesWithFixes(from) : []);
   const writes = new Map<string, RecordBase[]>();
@@ -244,11 +252,11 @@ async function bringForward(db: GusDatabase, staging: GusDatabase, staged: Stage
     if (out.length) writes.set(name, out);
   }
   if (conflicts.length) throw new TransferError('diverged', RECEIPT_TEXT.diverged);
+  lap('decide');
 
   const createdAt = new Date().toISOString();
-  db.derivesSearch = false;
-  try {
-    await db.transaction(async (tx) => {
+  // Search entries are derived from the records in the commit, as for any edit (never carried: C5).
+  await db.transaction(async (tx) => {
       for (const [name, rows] of writes) {
         const now = await tx.table<RecordBase>(name).bulkGet(rows.map((r) => r.id));
         rows.forEach((row, i) => {
@@ -258,16 +266,24 @@ async function bringForward(db: GusDatabase, staging: GusDatabase, staged: Stage
         await tx.table(name).bulkPut(rows);
       }
       // The media's bytes are already in the content store; their descriptions join them.
-      if (staged.manifest.media.length) await tx.table('blobs').bulkPut(staged.manifest.media.map((b) => ({ hash: b.hash, size: b.size, type: b.type, createdAt })));
+      const described = new Set((await tx.table<{ hash: string }>('blobs').bulkGet(staged.manifest.media.map((b) => b.hash))).filter(Boolean).map((b) => b!.hash));
+      const missing = staged.manifest.media.filter((b) => !described.has(b.hash));
+      if (missing.length) await tx.table('blobs').bulkPut(missing.map((b) => ({ hash: b.hash, size: b.size, type: b.type, createdAt })));
     });
-  } finally {
-    db.derivesSearch = true;
-  }
 
-  // Derived state is never transferred: rebuilt from the records (C5).
-  await rebuildIndexesInBatches(db);
-  await rebuildSearchInBatches(db);
+  lap('commit');
+  // The "used in" indexes, derived from formulations' adopted revisions and dish lines: brought up to
+  // date for every formulation and dish the package touched (or rebuilt, when it touched many).
+  const formulations = new Set([...(writes.get('formulations') ?? []).map((r) => r.id), ...((writes.get('formulationRevisions') ?? []) as unknown as { formulationId: string }[]).map((r) => r.formulationId)]);
+  const dishes = new Set([...(writes.get('dishes') ?? []).map((r) => r.id), ...((writes.get('dishLines') ?? []) as unknown as { dishId: string }[]).map((r) => r.dishId)]);
+  if (formulations.size + dishes.size > 200) await rebuildIndexesInBatches(db);
+  else {
+    for (const id of formulations) await updateIndexesForFormulation(db, id);
+    for (const id of dishes) await updateIndexesForDish(db, id);
+  }
+  lap('indexes');
   const problems = await checkIntegrity(db);
+  lap('integrity');
   if (problems.length) throw new TransferError('integrity', `The notebook failed its integrity check after receiving: ${problems[0]!.table} ${problems[0]!.problem}.`);
   return Object.fromEntries([...writes].map(([name, rows]) => [name, rows.length]));
 }
