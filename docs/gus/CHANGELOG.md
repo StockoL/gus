@@ -422,3 +422,12 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Non-destructive**: nothing writes to the notebook; a data test compares every table before and after.
 - **Decisions**: D173 (F2 closure accepted with qualifications), D174 (working quantities; maps Mep DECISION 43). Roadmap §23, FPU reconciliation §3.2 and the F2 survey corrected.
 - **Verification**: recorded build 712a5e0, unit 1,055 passed, journeys 196 passed with 1 worker termination (passed when run on its own) and 6 refused by design; latency p95 124 ms. Report: `reports/F2-S.md`.
+
+## F3: Capture and evidence (15 December 2026)
+
+- **Records** (schema 11): captures and links between records (associations), media provenance (origin, file name, captured-at or not known). Backup format updated.
+- **Capture and the Inbox**: words kept in two taps from any screen; photos, files, a camera on touch screens, voice notes kept as audio; what's being written survives closing. The Inbox opens from Capture and the Library, with no counts. Capture pages with links, workplace status, set aside, edit, delete with Undo. Captures shown on the records they're linked to.
+- **Evidence and interpretation**: use as evidence for a recipe's current version, a line or step, and a part. Whether it is still current or what changed is shown on both ends. Work from this beside the draft. Outcomes (worked in, which tightens the recipe; kept separate; set aside) with Undo. New recipe from a capture, never less restricted, with repeats pointed out by name and never merged.
+- **Folder import** (A-11): a chosen folder may be listed and read, nothing outside it. Every file becomes a capture with its original, its source path and last-changed date, and an unknown captured date. Each file is imported whole or not at all; an import can be stopped and carried on.
+- **Fixed**: typing straight after the capture dialog opened could be lost. Retained-data guard: an empty test folder (which every test launch creates) no longer refuses install and isolation.
+- **Verification**: recorded build c843183, unit 1,091 passed, journeys 212 passed with 1 worker termination (not rerun into a pass) and 6 refused, then isolation passed after the guard change. Latency p95 125 ms. Report: `reports/F3.md`.

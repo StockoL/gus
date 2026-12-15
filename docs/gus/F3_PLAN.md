@@ -2,6 +2,8 @@
 
 Part of `docs/gus/`. Roadmap step F3 (`GUS_ROADMAP.md` §5a; `FPU_RECONCILIATION.md` §7): *capture and evidence*, S3 with A-11, for the **Notebook release** (D150). Authorised 15 Dec 2026 ("F2-S acceptance and progression to F3", D175). This is the short preparation DEVELOPMENT.md §3 asks for, not a new proposal.
 
+**Status (15 Dec 2026)**: F3.1 to F3.6 done; stopped for review at the F3 acceptance boundary. Report: `reports/F3.md`.
+
 ## 1. Scope
 
 From S3 (`GUS_ROADMAP.md`), FPU §6 (Capture row), A-11 and F2_PLAN §9's reading:
