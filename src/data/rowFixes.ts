@@ -63,6 +63,11 @@ const FIXES: { version: number; table: string; fix: (row: Row) => Row }[] = [
   ...ARCHIVABLE_V8.map((table) => ({ version: 8, table, fix: fixArchivedV8 })),
 ];
 
+/** The tables with a row fix after `fromVersion`: those a restore of an older backup must go through. */
+export function tablesWithFixes(fromVersion: number): string[] {
+  return [...new Set(FIXES.filter((f) => f.version > fromVersion).map((f) => f.table))];
+}
+
 /** Brings rows from a backup at `fromVersion` up to the current schema. Copies; the input is left alone. */
 export function upgradeRows(table: string, rows: readonly unknown[], fromVersion: number): unknown[] {
   const fixes = FIXES.filter((f) => f.table === table && f.version > fromVersion);

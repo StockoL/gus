@@ -207,7 +207,7 @@ pub struct BlobInfo {
 
 // ─── The store ────────────────────────────────────────────────────────────
 
-struct Db {
+pub(crate) struct Db {
     conn: Connection,
     decl: Decl,
     tables: HashMap<String, TableDecl>,
@@ -409,7 +409,7 @@ impl Store {
         self.dir.join(format!("{name}.sqlite"))
     }
 
-    fn db(&self, name: &str) -> Result<&Db> {
+    pub(crate) fn db(&self, name: &str) -> Result<&Db> {
         self.dbs.get(name).ok_or_else(|| StoreError::new("not-open", format!("database \"{name}\" isn't open")))
     }
 
@@ -425,7 +425,7 @@ impl Store {
     // backed up, and rebuilt from them on opening whenever they don't match.
 
     /// The words of a row's text fields: a string as it is, a list of strings joined, anything else none.
-    fn text_values(t: &TableDecl, json: &Value) -> Vec<String> {
+    pub(crate) fn text_values(t: &TableDecl, json: &Value) -> Vec<String> {
         t.text
             .iter()
             .map(|f| match json.get(f) {
@@ -481,7 +481,7 @@ impl Store {
         Ok(())
     }
 
-    fn text_put(conn: &Connection, t: &TableDecl, key: &str, values: &[String]) -> Result<()> {
+    pub(crate) fn text_put(conn: &Connection, t: &TableDecl, key: &str, values: &[String]) -> Result<()> {
         Self::text_delete(conn, &t.name, key)?;
         let marks = vec!["?"; values.len()].join(", ");
         conn.execute(&format!("insert into \"x_{}\"({}) values({marks})", t.name, t.text.join(", ")), params_from_iter(values.iter()))?;
@@ -776,7 +776,7 @@ impl Store {
     // ─── Writes ─────────────────────────────────────────────────────────
 
     /// Checks the structure of a row before it's written (qualification 2).
-    fn check_row(t: &TableDecl, json: &Value) -> Result<String> {
+    pub(crate) fn check_row(t: &TableDecl, json: &Value) -> Result<String> {
         let obj = json.as_object().ok_or_else(|| StoreError::new("bad-row", format!("a {} row must be an object", t.name)))?;
         let key = obj.get(&t.key).and_then(|k| k.as_str()).ok_or_else(|| StoreError::new("bad-row", format!("a {} row needs a text \"{}\"", t.name, t.key)))?;
         if key.is_empty() {

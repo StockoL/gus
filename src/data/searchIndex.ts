@@ -159,6 +159,21 @@ export async function deriveAllSearch(db: GusDatabase): Promise<number> {
   return n;
 }
 
+/**
+ * The same rebuild for a database nothing else reads or writes (a restore's staging
+ * database, before it's switched in), bounded (F2 closure): each searchable table read
+ * a batch at a time and its entries written a batch at a time, never one transaction
+ * holding every entry. Partly built only while nothing can see it.
+ */
+export async function rebuildSearchInBatches(db: GusDatabase): Promise<number> {
+  await db.searchEntries.clear();
+  let n = 0;
+  for (const [table, kind] of Object.entries(SEARCHED_TABLES)) {
+    for await (const rows of db.table<{ id: string }>(table).batches(1000)) n += await deriveFor(db, kind, rows.map((r) => r.id));
+  }
+  return n;
+}
+
 /** Makes every entry again from the records, in one transaction: never a partly built index. Returns how many. */
 export async function rebuildSearch(db: GusDatabase): Promise<number> {
   return db.transaction(async (db) => {

@@ -8,7 +8,7 @@
  * transport from src/platform/ipc.ts, the only place that does.
  */
 
-import { notifyChange, StoreError, type BlobCheck, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type Job, type JobKind, type OpenInfo, type Query, type ReadBackupRequest, type RecoveryListing, type Row, type Rows, type TextHits, type WriteBackupRequest } from './engine';
+import { notifyChange, StoreError, type BlobCheck, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type Job, type JobKind, type OpenInfo, type Query, type ReadBackupRequest, type ReadBackupResult, type RecoveryListing, type Row, type Rows, type TextHits, type WriteBackupRequest } from './engine';
 
 /** How messages reach the app (src/platform/ipc.ts). */
 export interface Transport {
@@ -117,7 +117,7 @@ export class TauriEngine implements Engine {
   writeBackup(request: WriteBackupRequest): Promise<unknown> {
     return this.send('writeBackup', { request });
   }
-  readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }> {
+  readBackup(request: ReadBackupRequest): Promise<ReadBackupResult> {
     return this.send('readBackup', { request });
   }
   adopt(from: string): Promise<{ recovery: string }> {

@@ -151,7 +151,7 @@ export interface Engine {
   /** Writes a backup file (format 1) from one snapshot; answers its manifest. */
   writeBackup(request: WriteBackupRequest): Promise<unknown>;
   /** Reads and checks a backup file, storing its media; answers what TypeScript needs to finish the restore. */
-  readBackup(request: ReadBackupRequest): Promise<{ manifest: unknown; data: unknown; mediaRestored: number }>;
+  readBackup(request: ReadBackupRequest): Promise<ReadBackupResult>;
   /**
    * Makes a checked staging database the working notebook (a restore), by a
    * recorded step that a restart finishes if the app ends part-way. The old
@@ -229,6 +229,22 @@ export interface ReadBackupRequest {
   path: string;
   maxSchema: number;
   tables: readonly string[];
+  /** Bounded restore: an open, empty staging database the core writes the records into as they stream. */
+  into?: string;
+}
+
+/**
+ * What the core read. Without `into`: the records (`data`). With it (`staged`): the
+ * records are in the staging database, and only the notebook's identity and each
+ * table's count come back.
+ */
+export interface ReadBackupResult {
+  manifest: unknown;
+  data?: unknown;
+  notebook?: unknown;
+  counts?: Record<string, number>;
+  staged?: boolean;
+  mediaRestored: number;
 }
 
 let current: Engine | null = null;

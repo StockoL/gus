@@ -19,7 +19,7 @@ required-features = ["test-hooks"]
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: numbers read exactly, so a backup's rows keep their exact values when read and stored.
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 sha2 = "=0.11.3"
 base64 = "=0.23.1"
 # Backups (format 1): the zip writer tested in C2.1, and inflate for the strict reader.

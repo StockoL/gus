@@ -49,7 +49,7 @@ fn write(s: &Store, out: &Path, force_zip64: bool, damage: bool) -> Result<serde
 
 fn read(dir: &Path, zip: &Path) -> Result<serde_json::Value> {
     let s = Store::new(dir).unwrap();
-    read_backup(&s, ReadRequest { path: zip.to_path_buf(), max_schema: 1, tables: vec!["mediaRecords".into()] })
+    read_backup(&s, ReadRequest { path: zip.to_path_buf(), max_schema: 1, tables: vec!["mediaRecords".into()], into: None })
 }
 
 fn find(bytes: &[u8], sig: u32) -> Option<usize> {
@@ -101,6 +101,51 @@ line", "quantity": { "value": 0.1, "range": [1.5, 2.25] }, "deletedAt": null }),
     let data_entry = zip_entry(&zip, "data.json");
     assert_eq!(m["data"]["sha256"], hex(&Sha256::digest(&data_entry)));
     assert_eq!(m["data"]["size"], data_entry.len());
+}
+
+/// F2 closure: a bounded restore streams the records into an open staging
+/// database, each stored as its exact text in data.json, and returns only the
+/// notebook's identity and the counts. A refused archive commits nothing.
+#[test]
+fn a_staged_restore_stores_every_record_as_its_text_in_the_backup_and_nothing_when_refused() {
+    let root = temp("staged");
+    let mut s = notebook(&root.join("a"), 2);
+    let extra = json!({ "id": "m-z", "blobHash": null, "note": "crème brûlée, 胡麻", "quantity": { "value": 0.1, "range": [1.5, 2.25] }, "b": 1, "a": 2, "deletedAt": null });
+    s.commit("gus", Commit { writes: vec![WriteOp::Put { table: "mediaRecords".into(), json: extra }], ..Default::default() }).unwrap();
+    let zip = root.join("b.zip");
+    write(&s, &zip, false, false).unwrap();
+    let data = String::from_utf8(zip_entry(&zip, "data.json")).unwrap();
+
+    let dir = root.join("c");
+    let mut t = Store::new(&dir).unwrap();
+    t.open("gus-staging-t", decl()).unwrap();
+    let req = |path: &Path| ReadRequest { path: path.to_path_buf(), max_schema: 1, tables: vec!["mediaRecords".into()], into: Some("gus-staging-t".into()) };
+    let r = read_backup(&t, req(&zip)).unwrap();
+    assert_eq!(r["staged"], true);
+    assert!(r.get("data").is_none(), "the records aren't returned");
+    assert_eq!(r["counts"]["mediaRecords"], 3);
+    assert_eq!(r["notebook"]["notebookId"], "n1");
+    t.close("gus-staging-t");
+    let conn = rusqlite::Connection::open(dir.join("gus-staging-t.sqlite")).unwrap();
+    let rows: Vec<String> = conn.prepare("select json from \"t_mediaRecords\" order by k").unwrap().query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect();
+    assert_eq!(rows.len(), 3);
+    for row in &rows {
+        assert!(data.contains(row.as_str()), "stored exactly as in data.json: {row}");
+    }
+    drop(conn);
+
+    // Cut short after data.json: refused, and nothing committed.
+    let bytes = std::fs::read(&zip).unwrap();
+    let cut = root.join("cut.zip");
+    std::fs::write(&cut, &bytes[..bytes.len() - 40]).unwrap();
+    let dir2 = root.join("d");
+    let mut u = Store::new(&dir2).unwrap();
+    u.open("gus-staging-t", decl()).unwrap();
+    assert!(read_backup(&u, req(&cut)).is_err());
+    u.close("gus-staging-t");
+    let conn = rusqlite::Connection::open(dir2.join("gus-staging-t.sqlite")).unwrap();
+    let n: i64 = conn.query_row("select count(*) from \"t_mediaRecords\"", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0, "a refused archive leaves staging empty");
 }
 
 /// The bytes of one entry of a backup (a test helper: deflate or stored).

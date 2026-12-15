@@ -9,9 +9,9 @@
 
 import { ensureNotebook } from '../records';
 import { RECORD_TABLES, RETIRED_TABLES_V7, SCHEMA_VERSION, type GusDatabase } from '../schema';
-import { engine, StoreError } from '../store/engine';
+import { engine, StoreError, type ReadBackupResult } from '../store/engine';
 import { BackupError, type BackupData, type BackupManifest, type BackupProblem } from './format';
-import { assertEmpty, finishRestore, type RestoreResult } from './restoreBackup';
+import { assertEmpty, finishStagedRestore, type RestoreResult } from './restoreBackup';
 
 const PROBLEMS: readonly string[] = [
   'not-a-backup', 'missing-manifest', 'unknown-format', 'unsupported-format-version', 'newer-schema', 'missing-data',
@@ -54,16 +54,21 @@ export async function writeBackupFile(db: GusDatabase, path: string, options: { 
   return manifest;
 }
 
-/** Restores a backup file into an empty (staging) database. */
+/**
+ * Restores a backup file into an empty (staging) database, bounded (F2 closure): the
+ * core streams the records straight into it, checked, and returns only what describes
+ * them; the rules are then applied a batch at a time (finishStagedRestore). Neither
+ * side holds the notebook whole.
+ */
 export async function restoreBackupFile(target: GusDatabase, path: string, options: { newEpoch?: boolean } = {}): Promise<RestoreResult> {
   await assertEmpty(target);
-  let read: { manifest: unknown; data: unknown; mediaRestored: number };
+  let read: ReadBackupResult;
   try {
-    // An older backup may hold tables v7 retired: read, then discarded by finishRestore (D169).
-    read = await engine().readBackup({ path, maxSchema: SCHEMA_VERSION, tables: [...RECORD_TABLES, ...RETIRED_TABLES_V7] });
+    // An older backup may hold tables v7 retired: counted, not written (finishStagedRestore decides, D169).
+    read = await engine().readBackup({ path, maxSchema: SCHEMA_VERSION, tables: [...RECORD_TABLES, ...RETIRED_TABLES_V7], into: target.name });
   } catch (error) {
     throw asBackupError(error);
   }
   const manifest = read.manifest as BackupManifest;
-  return finishRestore(target, manifest, read.data as BackupData, { mediaRestored: read.mediaRestored, blobRows: manifest.media }, options);
+  return finishStagedRestore(target, manifest, { notebook: read.notebook as BackupData['notebook'], counts: read.counts ?? {} }, { mediaRestored: read.mediaRestored, blobRows: manifest.media }, options);
 }

@@ -30,8 +30,11 @@
 //! and any compression other than stored and deflate are refused.
 
 use crate::{hex, is_hash, Result, Store, StoreError};
+use serde::de::DeserializeSeed;
 use serde::Deserialize;
+use serde_json::value::RawValue;
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
@@ -88,6 +91,13 @@ pub struct ReadRequest {
     pub max_schema: u64,
     /// The tables this build knows.
     pub tables: Vec<String>,
+    /// Bounded restore (F2 closure): an open, empty staging database to write the
+    /// records into as they stream, instead of returning them. Rows are stored as
+    /// their text in the backup, byte for byte, in one transaction committed only
+    /// once `data.json` has been checked whole. Without it, the records are returned
+    /// (the reference path, and small reads).
+    #[serde(default)]
+    pub into: Option<String>,
 }
 
 // ─── Writing ──────────────────────────────────────────────────────────────
@@ -240,7 +250,7 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
         // Read back with the restore's own parser before anything is replaced or reported.
         let mut f = File::open(&partial)?;
         let len = f.metadata()?.len();
-        read_archive(&mut f, len, req.schema_version, &req.tables, None).map_err(|e| {
+        read_archive(&mut f, len, req.schema_version, &req.tables, None, None).map_err(|e| {
             problem("backup-unreadable", format!("The backup was written but couldn't be read back ({}), so it wasn't kept.", e.message))
         })?;
         Ok(())
@@ -622,7 +632,11 @@ fn unpacked_reader<'a>(f: &'a mut File, e: &Entry, start: u64) -> Result<Box<dyn
 pub fn read_backup(store: &Store, req: ReadRequest) -> Result<Value> {
     let mut f = File::open(&req.path).map_err(|e| if e.kind() == io::ErrorKind::NotFound { problem("not-found", "The backup file isn't there.") } else { e.into() })?;
     let len = f.metadata()?.len();
-    let (manifest, data, restored) = read_archive(&mut f, len, req.max_schema, &req.tables, Some(store))?;
+    let (manifest, data, restored) = read_archive(&mut f, len, req.max_schema, &req.tables, Some(store), req.into.as_deref())?;
+    if req.into.is_some() {
+        // Staged: the records are in the staging database; only what describes them comes back.
+        return Ok(json!({ "manifest": manifest, "notebook": data["notebook"], "counts": data["counts"], "mediaRestored": restored, "staged": true }));
+    }
     Ok(json!({ "manifest": manifest, "data": data, "mediaRestored": restored }))
 }
 
@@ -631,8 +645,18 @@ pub fn read_backup(store: &Store, req: ReadRequest) -> Result<Value> {
 /// after writing): every record of the zip, the manifest, `data.json` against its
 /// hash and counts, and each media entry's name and size against the manifest,
 /// but the media bytes aren't read again.
-fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String], store: Option<&Store>) -> Result<(Value, Value, usize)> {
+fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String], store: Option<&Store>, into: Option<&str>) -> Result<(Value, Value, usize)> {
     let (entries, index_start) = read_index(f, len)?;
+    // A bounded restore writes the records in one transaction on the staging database, committed
+    // only once the whole archive (media too) has been read and checked: a refusal leaves it empty.
+    let staging = match (store, into) {
+        (Some(store), Some(name)) => Some((store.db(name)?, name)),
+        _ => None,
+    };
+    let staging_tx = match &staging {
+        Some((db, _)) => Some(db.conn.unchecked_transaction()?),
+        None => None,
+    };
 
     let mut manifest: Option<Value> = None;
     let mut data: Option<Value> = None;
@@ -680,6 +704,11 @@ fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String]
                     }
                 }
                 manifest = Some(m);
+            }
+            Some(m) if e.name == DATA && store.is_some() && into.is_some() => {
+                // A bounded restore: written into staging as it streams, never held whole.
+                data = Some(restore_data_streaming(staging.as_ref().unwrap().0, staging_tx.as_ref().unwrap(), f, e, start, m, known_tables)?);
+                data_seen = true;
             }
             Some(m) if e.name == DATA && store.is_none() => {
                 // Reading a backup back after writing it: checked as it streams, never held whole.
@@ -744,6 +773,10 @@ fn read_archive(f: &mut File, len: u64, max_schema: u64, known_tables: &[String]
         return Err(problem("media-missing", format!("{missing} photo or recording file(s) are missing from the backup.")));
     }
     let restored = seen.len();
+    if let Some(tx) = staging_tx {
+        crate::kill_point("restore:staged");
+        tx.commit()?;
+    }
     Ok((manifest, data, restored))
 }
 
@@ -779,6 +812,192 @@ fn check_data_streaming(f: &mut File, e: &Entry, start: u64, m: &Value, known_ta
         }
     }
     Ok(())
+}
+
+/// Restores `data.json` into the open, empty staging database `into` as it
+/// streams (F2 closure: bounded restore). One record at a time is parsed,
+/// checked as a commit checks it (its key; a record's change metadata) and
+/// written as its exact text in the backup; the full-text indexes are kept in
+/// step. Rows of tables this build knows but no longer declares (v7's retired
+/// tables) are counted and dropped; whether that's allowed is the page's rule.
+/// Everything is one transaction, committed only after the same checks as
+/// `check_data_streaming` (hash and size, notebook identity, known tables,
+/// counts) and every row's, and only once the media after it have been checked too
+/// (read_archive commits): any problem rolls it back, leaving staging empty.
+/// Returns the notebook's identity and each table's count.
+fn restore_data_streaming(db: &crate::Db, tx: &rusqlite::Transaction, f: &mut File, e: &Entry, start: u64, m: &Value, known_tables: &[String]) -> Result<Value> {
+    let seq: i64 = tx.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?;
+    let seq = seq + 1;
+    let ctx = Staging { db, tx, seq, known: known_tables, problem: RefCell::new(None), unknown: RefCell::new(vec![]), written: RefCell::new(vec![]) };
+
+    let mut reader = BufReader::new(Hashing::new(entry_reader(f, e, start)?));
+    let (notebook, tables) = {
+        let mut de = serde_json::Deserializer::from_reader(&mut reader);
+        let shape = TopSeed(&ctx).deserialize(&mut de);
+        // Unreadable JSON is the file's problem, whatever a row before it was found to hold.
+        let shape = shape.map_err(|_| problem("malformed-data", "Part of the backup isn't readable."))?;
+        de.end().map_err(|_| problem("malformed-data", "Part of the backup isn't readable."))?;
+        shape
+    };
+    io::copy(&mut reader, &mut io::sink()).map_err(|_| damaged(Some(&e.name)))?;
+    let hashing = reader.into_inner();
+    let read = hashing.read;
+    let claimed = &m["data"];
+    if read != e.size || claimed["sha256"].as_str() != Some(&hashing.finish()) || claimed["size"].as_u64() != Some(read) {
+        return Err(problem("data-hash-mismatch", "The backup's records don't match its manifest: it may be damaged."));
+    }
+    let (Some(notebook), Some(tables)) = (notebook.filter(|n| n.get("notebookId").and_then(Value::as_str).is_some()), tables) else {
+        return Err(problem("malformed-data", "The backup's records are incomplete."));
+    };
+    let unknown = ctx.unknown.take();
+    if !unknown.is_empty() {
+        return Err(problem("malformed-data", format!("The backup holds tables this Gus doesn't know ({}).", unknown.join(", "))));
+    }
+    for (table, count) in m["counts"].as_object().into_iter().flatten() {
+        if tables.iter().find(|(t, _)| t == table).map(|(_, n)| *n) != count.as_u64() {
+            return Err(problem("count-mismatch", format!("The backup's {table} don't match its manifest.")));
+        }
+    }
+    // The file is intact; a record in it isn't one Gus can keep (as the reference reader's bulkAdd refuses it).
+    if let Some(p) = ctx.problem.take() {
+        return Err(if p.code == "malformed-data" { p } else { problem("malformed-data", format!("The backup holds a record Gus can't keep: {}.", p.message)) });
+    }
+    for t in ctx.written.take() {
+        tx.execute("insert into _revs(tbl, rev) values(?1, ?2) on conflict(tbl) do update set rev = ?2", rusqlite::params![t, seq])?;
+    }
+    tx.execute("update _gus set v = ?1 where k = 'seq'", [seq])?;
+    let counts: Map<String, Value> = tables.into_iter().map(|(t, n)| (t, json!(n))).collect();
+    Ok(json!({ "notebook": notebook, "counts": counts }))
+}
+
+/// What a staged restore writes with, and what it finds on the way.
+struct Staging<'a> {
+    db: &'a crate::Db,
+    tx: &'a rusqlite::Transaction<'a>,
+    seq: i64,
+    known: &'a [String],
+    /// The first problem with a row: reported once the file itself is known to be intact.
+    problem: RefCell<Option<StoreError>>,
+    unknown: RefCell<Vec<String>>,
+    written: RefCell<Vec<String>>,
+}
+
+impl Staging<'_> {
+    /// One record: checked and written, or dropped (a retired table), or noted (a problem).
+    fn put(&self, table: &str, raw: &RawValue) {
+        if self.problem.borrow().is_some() {
+            return;
+        }
+        if !self.known.iter().any(|t| t == table) {
+            return;
+        }
+        let Some(t) = self.db.tables.get(table) else { return };
+        let result = (|| -> Result<()> {
+            let value: Value = serde_json::from_str(raw.get()).map_err(|_| problem("malformed-data", "Part of the backup isn't readable."))?;
+            let key = Store::check_row(t, &value)?;
+            let added = self.tx.prepare_cached(&format!("insert into \"t_{table}\"(k, rev, json) values(?1, ?2, ?3)"))?.execute(rusqlite::params![key, self.seq, raw.get()]);
+            if let Err(err) = added {
+                return Err(match err {
+                    rusqlite::Error::SqliteFailure(f, _) if f.code == rusqlite::ErrorCode::ConstraintViolation => problem("malformed-data", format!("The backup holds two {table} records with the same key.")),
+                    other => other.into(),
+                });
+            }
+            if !t.text.is_empty() {
+                Store::text_put(self.tx, t, &key, &Store::text_values(t, &value))?;
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                let mut w = self.written.borrow_mut();
+                if !w.iter().any(|x| x == table) {
+                    w.push(table.to_string());
+                }
+            }
+            Err(p) => *self.problem.borrow_mut() = Some(p),
+        }
+    }
+}
+
+/// `data.json` as a staged restore reads it: the notebook kept, each table's records written as they come.
+struct TopSeed<'a, 'b>(&'b Staging<'a>);
+
+impl<'de> DeserializeSeed<'de> for TopSeed<'_, '_> {
+    type Value = (Option<Value>, Option<Vec<(String, u64)>>);
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> std::result::Result<Self::Value, D::Error> {
+        struct Top<'a, 'b>(&'b Staging<'a>);
+        impl<'de> serde::de::Visitor<'de> for Top<'_, '_> {
+            type Value = (Option<Value>, Option<Vec<(String, u64)>>);
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a backup's records")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> std::result::Result<Self::Value, A::Error> {
+                let (mut notebook, mut tables) = (None, None);
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "notebook" => notebook = Some(map.next_value::<Value>()?),
+                        "tables" => tables = Some(map.next_value_seed(TablesSeed(self.0))?),
+                        _ => {
+                            map.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok((notebook, tables))
+            }
+        }
+        d.deserialize_map(Top(self.0))
+    }
+}
+
+struct TablesSeed<'a, 'b>(&'b Staging<'a>);
+
+impl<'de> DeserializeSeed<'de> for TablesSeed<'_, '_> {
+    type Value = Vec<(String, u64)>;
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> std::result::Result<Self::Value, D::Error> {
+        struct Tables<'a, 'b>(&'b Staging<'a>);
+        impl<'de> serde::de::Visitor<'de> for Tables<'_, '_> {
+            type Value = Vec<(String, u64)>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("tables of records")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> std::result::Result<Self::Value, A::Error> {
+                let mut out = Vec::new();
+                while let Some(table) = map.next_key::<String>()? {
+                    if !self.0.known.iter().any(|t| *t == table) {
+                        self.0.unknown.borrow_mut().push(table.clone());
+                    }
+                    let n = map.next_value_seed(RowsSeed(self.0, &table))?;
+                    out.push((table, n));
+                }
+                Ok(out)
+            }
+        }
+        d.deserialize_map(Tables(self.0))
+    }
+}
+
+struct RowsSeed<'a, 'b, 'c>(&'b Staging<'a>, &'c str);
+
+impl<'de> DeserializeSeed<'de> for RowsSeed<'_, '_, '_> {
+    type Value = u64;
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> std::result::Result<u64, D::Error> {
+        struct Rows<'a, 'b, 'c>(&'b Staging<'a>, &'c str);
+        impl<'de> serde::de::Visitor<'de> for Rows<'_, '_, '_> {
+            type Value = u64;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an array of records")
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<u64, A::Error> {
+                let mut n = 0;
+                while let Some(raw) = seq.next_element::<Box<RawValue>>()? {
+                    self.0.put(self.1, &raw);
+                    n += 1;
+                }
+                Ok(n)
+            }
+        }
+        d.deserialize_seq(Rows(self.0, self.1))
+    }
 }
 
 /// What `check_data_streaming` keeps of `data.json`: whether the notebook has
