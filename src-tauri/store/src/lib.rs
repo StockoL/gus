@@ -1153,6 +1153,7 @@ impl Store {
             out.sync_all()?;
             Ok((hex(&hasher.finalize()), size))
         })();
+        kill_point("add:written");
         let (hash, size) = match result {
             Ok(r) => r,
             Err(e) => {
@@ -1167,6 +1168,7 @@ impl Store {
             fs::create_dir_all(path.parent().unwrap())?;
             fs::rename(&tmp, &path)?;
         }
+        kill_point("add:renamed");
         Ok((hash, size))
     }
 

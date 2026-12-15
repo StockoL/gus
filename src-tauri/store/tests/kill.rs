@@ -124,6 +124,29 @@ fn a_file_killed_while_being_written_is_never_seen_under_its_name() {
     }
 }
 
+#[test]
+fn a_chosen_file_killed_while_being_added_is_never_seen_under_its_name_and_the_original_is_untouched() {
+    for point in ["add:written", "add:renamed"] {
+        let dir = temp("add");
+        let source = dir.with_extension("source.bin");
+        let bytes: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&source, &bytes).unwrap();
+        let (_, killed) = run(&dir, Some(point), &[json!({ "op": "addFile", "path": source })]);
+        assert!(killed, "{point}");
+        assert_eq!(std::fs::read(&source).unwrap(), bytes, "{point}: the chosen file is only read");
+        let s = Store::new(&dir).unwrap();
+        let hash = hex(&<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+        if point == "add:written" {
+            assert!(!s.has_blob(&hash), "{point}: a file before its rename isn't there");
+        } else {
+            assert!(s.verify_blob(&hash).unwrap(), "{point}: a renamed file is complete");
+        }
+        s.sweep(std::time::Duration::ZERO).unwrap();
+        assert_eq!(std::fs::read_dir(dir.join("media").join("tmp")).unwrap().count(), 0, "{point}: the part file is swept");
+        let _ = std::fs::remove_file(&source);
+    }
+}
+
 fn base64_of(bytes: &[u8]) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::STANDARD.encode(bytes)
