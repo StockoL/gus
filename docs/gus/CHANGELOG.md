@@ -447,3 +447,15 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
   - applied in one commit, with derived state made on the receiver, then the integrity check;
   - every refusal changes nothing.
 - **Verification**: two independent storage cores; every record table at schema 12 crosses exactly; device-local state and a folder import's location stay behind. Unit tests: 1,128 passed. At 5,000 preparations on the optimised core: a complete package is written in 2 s and received in 17 s; a changes-only package is received in 6 s.
+
+## F9 checkpoint 2: handover, editing authority and recovery (15 December 2026)
+
+- **Authority**: device-local, enforced by the storage core (record writes refused unless this device holds the notebook). It is carried by restore, receipt and put-back, so restored contents never bring it, and a new installation restoring a backup is read-only until authority is taken deliberately. Handover turns stop replays.
+- **Receipt**: applied to a copy of the notebook, checked by the integrity checker, and switched in by the recorded switch only if the notebook is unchanged, keeping a recovery copy. Interrupted at six points, it leaves the notebook as it was or wholly received. A complete package replaces a notebook restored on one side only with agreement, and the refusal counts what would be left only in the recovery copy.
+- **Captures without authority**: kept in a capture store, sent by capture-only packages, and incorporated when authority returns, with associations assessed.
+- **Disclosure**: `checked-transfer`, with a per-device, revocable confirmation; without it the whole handover is refused.
+- **Interface**: Settings → Transfer (hand over, receive, code, save again, cancel, agreed replacement, send captures, exceptional recovery), a read-only notice on every screen, and captures routed when read-only.
+- **Verification**:
+  - unit tests: 1,147 passed;
+  - two-installation journeys at three widths;
+  - the whole handover at 5,000 preparations: out in 4.9 s + 11.7 s, back in 3.9 s + 4.5 s.
