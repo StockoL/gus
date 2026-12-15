@@ -38,11 +38,15 @@ function Shell() {
   const [capturing, setCapturing] = useState(false);
   const first = useRef(true);
 
+  // Where the chef was when Gus last ran, read once before anything below remembers this start's screen.
+  const resumeTo = useRef<string | null | undefined>(undefined);
+  if (resumeTo.current === undefined) resumeTo.current = readStored<string | null>(RESUME_KEY, null);
+
   // Resume: on the first load of "/", go back to where the chef was.
   useEffect(() => {
     if (!first.current) return;
     first.current = false;
-    const last = readStored<string | null>(RESUME_KEY, null);
+    const last = resumeTo.current;
     if (location.path === '/' && last && last !== '/' && resumable(last)) location.route(last, true);
   }, []);
 
@@ -65,8 +69,10 @@ function Shell() {
     if (main) restoreScroll(main, location.path);
   }, [location.path]);
 
-  // Remember where the chef is, to resume there.
-  useEffect(() => {
+  // Remember where the chef is, to resume there. A layout effect, so it is written before the screen is
+  // shown: an effect after paint could be lost if the window closed or reloaded within that frame
+  // (up to 100 ms in a window that isn't painting), which is what the intermittent resume journey hit.
+  useLayoutEffect(() => {
     if (resumable(location.path)) writeStored(RESUME_KEY, location.path);
   }, [location.path]);
 
