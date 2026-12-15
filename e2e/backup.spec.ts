@@ -108,4 +108,55 @@ test.describe('backing up and checking the backup', () => {
     expect(readdirSync(about.dataFolder).filter((n) => /^gus\.before-restore-\d+\.sqlite$/.test(n))).toHaveLength(1);
     expect(readdirSync(about.dataFolder)).not.toContain('switch.json');
   });
+
+  test('puts back a recovery copy after confirming: cancel changes nothing, another window refuses it, and the notebook it replaces is kept', async ({ page }, testInfo) => {
+    await openApp(page, '/settings');
+    const notebookMeta = async () => (await invoke<{ json: { value: { notebookId: string; epoch: string } } } | null>(page, 'store', { message: { op: 'get', name: 'gus', table: 'meta', key: 'notebook' } }))!.json.value;
+    const about = await invoke<{ dataFolder: string }>(page, 'about');
+    const files = (pattern: RegExp) => readdirSync(about.dataFolder).filter((n) => pattern.test(n));
+    // A recovery copy to put back: the notebook as it was before a restore.
+    const saved = testInfo.outputPath('put-back.zip');
+    await invoke(page, 'test_choose_next', { path: saved });
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Backup saved as put-back.zip' })).toBeVisible();
+    const original = await notebookMeta();
+    await page.getByRole('button', { name: 'Restore from a backup' }).click();
+    await invoke(page, 'test_choose_next', { path: saved });
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Choose backup and restore' }).click()]);
+    await expect(page.getByRole('status').filter({ hasText: /^Restored from put-back\.zip/ })).toBeVisible();
+    const [copyFile] = files(/^gus\.before-restore-\d+\.sqlite$/);
+    expect(copyFile).toBeTruthy();
+    const restored = await notebookMeta();
+
+    const copy = page.locator('#recovery-copies').locator('..').getByRole('listitem').filter({ hasText: 'Before a restore' });
+    // Cancelling changes nothing.
+    await copy.getByRole('button', { name: 'Put back…' }).click();
+    await expect(copy.getByRole('status')).toContainText('Your notebook goes back to how it was on');
+    await copy.getByRole('button', { name: 'Keep my notebook as it is' }).click();
+    await expect(copy.getByRole('button', { name: 'Put back…' })).toBeFocused();
+    expect(await notebookMeta()).toEqual(restored);
+
+    // With another window open, it is refused and nothing changes.
+    const other = await openAnotherWindow(page.context());
+    await copy.getByRole('button', { name: 'Put back…' }).click();
+    await copy.getByRole('button', { name: 'Put back this notebook' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Nothing was changed. Close Gus’s other windows first' })).toBeVisible();
+    expect(await notebookMeta()).toEqual(restored);
+    expect(files(/^gus\.before-restore-\d+\.sqlite$/)).toEqual([copyFile]);
+    const label = await other.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label);
+    await invoke(page, 'test_close_window', { label });
+    await expect.poll(() => invoke<string[]>(page, 'plugin:window|get_all_windows')).toEqual(['main']);
+
+    // On its own, it is put back; Gus starts again on it and says so.
+    await copy.getByRole('button', { name: 'Put back…' }).click();
+    await Promise.all([page.waitForEvent('load'), copy.getByRole('button', { name: 'Put back this notebook' }).click()]);
+    await expect(page.getByRole('status').filter({ hasText: /^Your notebook is back as it was on .*kept on this computer as a recovery copy\./ })).toBeVisible();
+    const after = await notebookMeta();
+    expect(after.notebookId).toBe(original.notebookId);
+    expect([original.epoch, restored.epoch]).not.toContain(after.epoch);
+    expect(files(/^gus\.before-restore-\d+\.sqlite$/)).toEqual([]);
+    expect(files(/^gus\.before-put-back-\d+\.sqlite$/)).toHaveLength(1);
+    expect(readdirSync(about.dataFolder)).not.toContain('switch.json');
+    await expect(page.locator('#recovery-copies').locator('..').getByRole('listitem').filter({ hasText: 'Before a recovery copy was put back' })).toBeVisible();
+  });
 });

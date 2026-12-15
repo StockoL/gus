@@ -31,7 +31,7 @@ function seconds(started: number): string {
   return `${((performance.now() - started) / 1000).toFixed(1)} s`;
 }
 
-/** Survives the restart after a restore, so the result can be shown on the new notebook. */
+/** Survives the restart after a restore or a put-back, so the result can be shown on the new notebook. */
 const RESTORED = 'restored';
 
 function takeRestoredMessage(): string | null {
@@ -246,7 +246,7 @@ export function SettingsScreen() {
         </div>
       </section>
 
-      <RecoveryCopiesSection />
+      <RecoveryCopiesSection afterRestart={(text) => (text ? writeStored(RESTORED, text, 'session') : removeStored(RESTORED, 'session'))} />
 
       <section class="flow settings-section" aria-labelledby="about">
         <h2 id="about" class="section-label">About this build</h2>
