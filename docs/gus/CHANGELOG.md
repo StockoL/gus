@@ -466,3 +466,10 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Keeping both** (schema 13, `branchRecords`): the notebook stays as it is, and every differing record of the other branch is kept beside it exactly, with its media bytes, through restart, backup, restore and handover.
 - **Settling**: Versions to settle (`/reconcile`), by preparation, dish, menu or capture, with what differs, what is affected and what is kept. One version is used or this notebook's kept, as a change covering every version; new captures come across together. Stale choices are refused; dependencies come along or the choice is refused; uncertainty resolutions are all kept; restriction never loosens.
 - **Verification**: two- and three-device unit tests, the S-13 journey in the real app, and 100 photos of 2.5 MB handed over, back and diverged on the optimised core. Report: `reports/F9-FINAL.md`.
+
+## F10 stage A: the release candidate verified (15 December 2026)
+
+- **Candidate**: `23f1df2`, version 0.2.0; production, test and development installers recorded from a clean tree. The production installer was inspected, never run.
+- **Correction**: a restore interrupted at `restore:staged` left its staging database behind; restore and verify staging is now cleared at start under the write lock, shown at four interruption points.
+- **Verification**: unit tests 1,172 passed; storage core 40 passed; end-to-end 231 passed, no termination in that run; search p95 138 ms after the suite and 130 ms alone; update in place from 0.1.5 kept the notebook.
+- **Diagnostic phase 1**: 2,000 launches, one worker termination reproduced and traced to the first connection attempt; not classified. Reports: `reports/F10-STAGE-A.md`, `reports/F10-WORKER-DIAGNOSTIC.md`.

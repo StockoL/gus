@@ -753,6 +753,11 @@ Each record (`.json`) is beside its installer in `.builds\`. The production inst
 
 **The second "device"** for the transfer steps is the same release candidate program run from its build folder with its own data folder, `F:\gus-f10-session\other\` (`open-other.cmd`), as §15 did. It isn't installed.
 
+**Prepared (15 Dec, nothing changed)**:
+- `F:\gus-f10-session\original-settings`: the keyboard list (`language-list.xml`: *English (United Kingdom)* with United Kingdom and United Kingdom Extended) and the microphone and camera privacy values (`privacy-values.txt`: all **Allow**), read only.
+- `F:\gus-f10-session\w8\notebook`: prepared hidden by `prepare-f10-session.mjs`; the candidate's test program reported that folder as its data folder (test build, `io.github.stockol.notebook.test`, test hooks), with the synthetic library fixture restored and Example Kitchen chosen. No Gus process was left running.
+- `restore-settings.ps1` compared against the recording without applying it: they match. `F:\gus-w8-session` is untouched.
+
 **Evidence kept**: both notebooks are copied as they are at the end of each sitting, before anything else opens them. Afterwards I compare them with what you report (the exact characters typed, the recordings and photos kept, the restored records). No screen recording. **If a window flickers or stops responding**, §14's instructions apply.
 
 ### Sitting 1 (about 45 minutes)

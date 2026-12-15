@@ -2,7 +2,7 @@
 
 *Planning (DEVELOPMENT.md, "Before a slice"). 15 Dec 2026, at `c76e1e1`. Authorised by D179 (planning only; no execution before review).*
 
-**Status (15 Dec 2026)**: accepted (D180), with M-1 to M-8 decided as recommended and the qualifications recorded there. Diagnostic phase 1 and stage A are authorised. Stages B to E wait for their own approvals.
+**Status (15 Dec 2026)**: accepted (D180), with M-1 to M-8 decided as recommended and the qualifications recorded there. Diagnostic phase 1 and stage A are done (`reports/F10-WORKER-DIAGNOSTIC.md` §7, `reports/F10-STAGE-A.md`); phase 2 waits for approval. Stage B is prepared (`DEVICE_CHECKS.md` §16; two sittings of about 45 minutes rather than one of 75, because the checklist came to about 90 minutes) and not begun. Stages B to E wait for their own approvals.
 
 ## 0. What F10 is
 
