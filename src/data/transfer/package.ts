@@ -13,21 +13,26 @@
  * What a receiver does is decided from vectors alone (domain/transfer/receipt.ts).
  * Bringing records forward is one commit: a record is added when absent, replaced
  * when the package's version has seen everything this one has, and otherwise kept.
- * A record changed on both sides stops the whole package (divergence: checkpoint 3).
+ * When both devices have changes the other hasn't seen (two branches), the
+ * notebook stays as it is and the package's differing records are kept beside
+ * it as the other branch's versions, to reconcile (checkpoint 3).
  */
 
 import { stagingDatabaseName } from '../../config/deployment';
 import { classifyReceipt, recordStep, type PackageFacts, type ReceiptKind } from '../../domain/transfer/receipt';
-import { covers, type VersionVector } from '../../domain/versions/versionVector';
+import { sameContent } from '../../domain/transfer/reconcile';
+import type { Restriction } from '../../domain/restriction/restriction';
+import { compareVersions, covers, joinVersions, mergeVersions, type VersionVector } from '../../domain/versions/versionVector';
 import { finishStagedRestore } from '../backup/restoreBackup';
 import type { BackupManifest } from '../backup/format';
 import { rebuildIndexesInBatches, updateIndexesForDish, updateIndexesForFormulation } from '../indexes';
 import { checkIntegrity } from '../integrity';
-import { ensureNotebook, readNotebookIdentity } from '../records';
+import { MORE_MEDIA } from '../mediaStore';
+import { ensureNotebook, nextDots, readNotebookIdentity } from '../records';
 import { confirmationCode, holdsAuthority, readAuthority, receivedAuthority, type ReceivedMark } from './authority';
 import { incorporate, type Incorporation } from './captureStore';
 import { tablesWithFixes, upgradeRows } from '../rowFixes';
-import { GusDatabase, RECORD_TABLES, SCHEMA_VERSION, type NotebookMeta, type RecordBase } from '../schema';
+import { GusDatabase, RECORD_TABLES, SCHEMA_VERSION, type BranchRecord, type NotebookMeta, type RecordBase, type RecordTableName } from '../schema';
 import { engine, StoreError } from '../store/engine';
 
 /** Packages exist from schema 12; an older Gus can't write one. */
@@ -53,7 +58,7 @@ export interface PackageManifest extends Omit<BackupManifest, 'format' | 'backup
 }
 
 export type TransferProblem =
-  | Exclude<ReceiptKind, 'adopt' | 'apply'>
+  | Exclude<ReceiptKind, 'adopt' | 'apply' | 'diverged'>
   | 'not-a-package'
   | 'damaged'
   | 'newer-schema'
@@ -75,11 +80,10 @@ export class TransferError extends Error {
   }
 }
 
-const RECEIPT_TEXT: Record<Exclude<ReceiptKind, 'adopt' | 'apply'> | 'other-epoch-replaceable', string> = {
+const RECEIPT_TEXT: Record<Exclude<ReceiptKind, 'adopt' | 'apply' | 'diverged'> | 'other-epoch-replaceable', string> = {
   duplicate: 'This package has already been received here. Nothing was changed.',
   stale: 'This package is older than this notebook: it was made before changes this notebook already has. Nothing was changed.',
   'needs-complete': 'This package leaves out changes this notebook doesn’t have. Nothing was changed: make a complete package on the other device.',
-  diverged: 'Both devices have changes the other hasn’t seen. Nothing was changed.',
   'other-notebook': 'This package is from a different notebook. Nothing was changed.',
   'other-epoch': 'This package is from the same notebook after it was replaced on one device (a restore). Nothing was changed: save a complete package on the other device.',
   'other-epoch-replaceable':
@@ -138,6 +142,7 @@ export async function writePackage(db: GusDatabase, path: string, options: { app
     tables: RECORD_TABLES,
     mediaTable: 'mediaRecords',
     mediaField: 'blobHash',
+    moreMedia: MORE_MEDIA,
     blobsTable: 'blobs',
     metaTable: 'meta',
     appVersion: options.appVersion,
@@ -177,11 +182,17 @@ export interface CapturesReceipt {
 }
 
 export interface Receipt {
-  /** `replace`: a complete package in place of a notebook replaced on one side, agreed (D178 U-2). */
-  kind: 'adopt' | 'apply' | 'replace';
+  /**
+   * `replace`: a complete package in place of a notebook replaced on one side, agreed (D178 U-2).
+   * `diverged`: both devices had changes; the other's differing versions are kept beside this notebook.
+   */
+  kind: 'adopt' | 'apply' | 'replace' | 'diverged';
   manifest: PackageManifest;
   /** Records added or brought forward, by table. */
   changed: Record<string, number>;
+  /** Versions of the other branch kept beside the notebook, to settle (and those that say the same, needing nothing). */
+  kept: number;
+  equivalent: number;
   /** The code to show, for the sender to confirm the handover. */
   code: string;
   /** The notebook as it was, kept beside it (a recovery copy). */
@@ -249,7 +260,7 @@ export async function receivePackage(db: GusDatabase, path: string, options: { r
     // notebook wholly, but only with the chef's explicit agreement, keeping it as a recovery copy (D178 U-2).
     const whole = manifest.transfer.base === null && manifest.transfer.turn !== undefined && manifest.transfer.turn > (before.turn ?? 0);
     const kind = classified === 'other-epoch' && whole && options.replace ? 'replace' : classified;
-    if (kind !== 'adopt' && kind !== 'apply' && kind !== 'replace') {
+    if (kind !== 'adopt' && kind !== 'apply' && kind !== 'replace' && kind !== 'diverged') {
       const replaceable = kind === 'other-epoch' && whole;
       if (!replaceable) throw new TransferError(kind, kind === 'other-epoch' ? RECEIPT_TEXT['other-epoch'] : RECEIPT_TEXT[kind]);
       const unshared = await unsharedRecords(db, pkg);
@@ -263,6 +274,8 @@ export async function receivePackage(db: GusDatabase, path: string, options: { r
     // The notebook's commit counter now: the switch is refused if anything is written meanwhile.
     const { seq } = await engine().copyNotebook(copy.name);
     let changed: Record<string, number>;
+    let kept = 0;
+    let equivalent = 0;
     if (kind === 'adopt' || kind === 'replace') {
       // A whole notebook into an empty one (or, agreed, in place of this one): finished like a restore that keeps its epoch.
       await finishStagedRestore(pkg, manifest as unknown as BackupManifest, { notebook: staged.notebook, counts: staged.counts }, { mediaRestored: staged.mediaRestored, blobRows: manifest.media }, { newEpoch: false });
@@ -273,13 +286,13 @@ export async function receivePackage(db: GusDatabase, path: string, options: { r
     } else {
       await copy.open();
       await copy.meta.put({ key: 'authority', value: receivedAuthority(before, staged.notebook.notebookId, received) as unknown as Record<string, unknown> });
-      changed = await bringForward(copy, pkg, staged, lap);
+      ({ changed, kept, equivalent } = await bringForward(copy, pkg, staged, kind === 'diverged' ? 'diverged' : 'apply', lap));
       switched = copy;
     }
     await switched.close();
     const { recovery } = await engine().adopt(switched.name, { expectSeq: seq, keepAuthority: true, reason: 'receive' });
     lap('switch');
-    return { kind, manifest, changed, code: await confirmationCode(received.packageId), recovery, timings };
+    return { kind, manifest, changed, kept, equivalent, code: await confirmationCode(received.packageId), recovery, timings };
   } catch (error) {
     throw asTransferError(error);
   } finally {
@@ -296,12 +309,43 @@ export async function receivePackage(db: GusDatabase, path: string, options: { r
  * the commit, a batch at a time (nothing is held but what will be written);
  * then, in the commit, each record about to be written is read again so the
  * commit fails if it changed in between.
+ *
+ * `apply` (the package has seen everything this notebook has): every record
+ * is made as the sender has it. Where the sender's record doesn't include this
+ * notebook's (only possible when the sender kept this one as another branch's
+ * version), this one must be kept as such a version too: if the package
+ * doesn't keep it, it is kept here, so nothing is ever lost. A complete
+ * package is the sender's whole notebook: a record here that it doesn't hold
+ * at all, but keeps as another branch's version (one made only on this
+ * device, still to be reconciled), moves out of the notebook into that kept
+ * version, exactly as it is, so both devices show the same notebook and the
+ * same choices. Anything here it neither holds nor keeps stays.
+ *
+ * `diverged` (two branches): the notebook's records stay as they are. Every
+ * record the package holds that differs (added, changed or deleted there) is
+ * kept beside it as the other branch's version, outstanding until the chef
+ * settles it (data/transfer/reconcile.ts), unless a version already kept
+ * includes it. Versions that say the same thing are kept as `equivalent`.
+ *
+ * Either way, versions kept earlier travel as records (`branchRecords`), and
+ * an outstanding one the notebook's record now includes is `superseded`.
  */
-async function bringForward(db: GusDatabase, staging: GusDatabase, staged: StagedPackage, lap: (name: string) => void): Promise<Record<string, number>> {
+async function bringForward(db: GusDatabase, staging: GusDatabase, staged: StagedPackage, mode: 'apply' | 'diverged', lap: (name: string) => void): Promise<{ changed: Record<string, number>; kept: number; equivalent: number }> {
   const from = staged.manifest.schemaVersion;
   const fixes = new Set(from < SCHEMA_VERSION ? tablesWithFixes(from) : []);
   const writes = new Map<string, RecordBase[]>();
-  const conflicts: string[] = [];
+  /** Records the package holds that differ here, to keep as the other branch's versions (diverged). */
+  const toKeep: { table: RecordTableName; version: RecordBase; local: RecordBase | undefined }[] = [];
+  /** This notebook's records the sender's replace without including (apply): kept unless the package keeps them. */
+  const displaced: { table: RecordTableName; local: RecordBase }[] = [];
+  /** Versions already kept, here or in the package, by record: what is kept needn't be kept twice. */
+  const keptVersions = new Map<string, Record<string, number>[]>();
+  const noteKept = (key: string, vv: Record<string, number>) => keptVersions.set(key, [...(keptVersions.get(key) ?? []), vv]);
+  for await (const rows of db.branchRecords.batches(500)) for (const b of rows) noteKept(b.recordKey, b.version.vv);
+  if (staged.counts.branchRecords) for await (const rows of staging.branchRecords.batches(500)) for (const b of rows) noteKept(b.recordKey, b.version.vv);
+  const isKept = (key: string, vv: Record<string, number>) => (keptVersions.get(key) ?? []).some((k) => covers(k, vv));
+
+  const branchMerges: { local: BranchRecord; incoming: BranchRecord }[] = [];
   for (const name of RECORD_TABLES) {
     if (!staged.counts[name]) continue;
     const out: RecordBase[] = [];
@@ -309,38 +353,123 @@ async function bringForward(db: GusDatabase, staging: GusDatabase, staged: Stage
       const rows = fixes.has(name) ? (upgradeRows(name, batch, from) as RecordBase[]) : batch;
       const local = await db.table<RecordBase>(name).bulkGet(rows.map((r) => r.id));
       rows.forEach((row, i) => {
-        const step = recordStep(row.vv, local[i]?.vv);
-        if (step === 'add' || step === 'replace') out.push(row);
-        else if (step === 'conflict') conflicts.push(`${name} ${row.id}`);
+        const here = local[i];
+        const step = recordStep(row.vv, here?.vv);
+        // Versions kept from other branches are merged, never kept as versions of versions.
+        if (name === 'branchRecords') {
+          if (step === 'add' || step === 'replace') out.push(row);
+          else if (step === 'conflict') branchMerges.push({ local: here as BranchRecord, incoming: row as BranchRecord });
+          return;
+        }
+        if (mode === 'apply') {
+          if (step === 'add' || step === 'replace') out.push(row);
+          else if (here && compareVersions(row.vv, here.vv) !== 'same') {
+            out.push(row);
+            displaced.push({ table: name, local: here });
+          }
+        } else if (step !== 'keep' && !isKept(`${name}:${row.id}`, row.vv)) toKeep.push({ table: name, version: row, local: here });
       });
     }
     if (out.length) writes.set(name, out);
   }
-  if (conflicts.length) throw new TransferError('diverged', RECEIPT_TEXT.diverged);
+  // A record of this notebook the sender replaced without including it must be kept by the package.
+  const unkept = displaced.filter((d) => !isKept(`${d.table}:${d.local.id}`, d.local.vv));
+  // A complete package: records here it doesn't hold but keeps as versions move into those versions.
+  const moved = new Map<string, RecordBase[]>();
+  if (mode === 'apply' && staged.manifest.transfer.base === null) {
+    for (const name of RECORD_TABLES) {
+      if (name === 'branchRecords') continue;
+      const out: RecordBase[] = [];
+      for await (const rows of db.table<RecordBase>(name).batches(500)) {
+        const theirs = await staging.table<RecordBase>(name).bulkGet(rows.map((r) => r.id));
+        rows.forEach((row, i) => {
+          if (!theirs[i] && isKept(`${name}:${row.id}`, row.vv)) out.push(row);
+        });
+      }
+      if (out.length) moved.set(name, out);
+    }
+  }
   lap('decide');
 
   const createdAt = new Date().toISOString();
+  const { deviceId } = (await ensureNotebook(db)).device;
+  const arrival = { packageId: staged.manifest.transfer.packageId, senderDeviceId: staged.manifest.transfer.senderDeviceId, keptBy: deviceId, at: createdAt };
+  let kept = 0;
+  let equivalent = 0;
   // Search entries are derived from the records in the commit, as for any edit (never carried: C5).
   await db.transaction(async (tx) => {
-      for (const [name, rows] of writes) {
-        const now = await tx.table<RecordBase>(name).bulkGet(rows.map((r) => r.id));
-        rows.forEach((row, i) => {
-          const step = recordStep(row.vv, now[i]?.vv);
-          if (step !== 'add' && step !== 'replace') throw new TransferError('conflict', 'The notebook changed while the package was being received. Nothing was changed; receive it again.');
-        });
-        await tx.table(name).bulkPut(rows);
-      }
-      // The media's bytes are already in the content store; their descriptions join them.
-      const described = new Set((await tx.table<{ hash: string }>('blobs').bulkGet(staged.manifest.media.map((b) => b.hash))).filter(Boolean).map((b) => b!.hash));
-      const missing = staged.manifest.media.filter((b) => !described.has(b.hash));
-      if (missing.length) await tx.table('blobs').bulkPut(missing.map((b) => ({ hash: b.hash, size: b.size, type: b.type, createdAt })));
+    kept = 0;
+    equivalent = 0;
+    for (const [name, rows] of writes) {
+      const now = await tx.table<RecordBase>(name).bulkGet(rows.map((r) => r.id));
+      rows.forEach((row, i) => {
+        const before = now[i]?.vv;
+        const step = recordStep(row.vv, before);
+        const expected = name !== 'branchRecords' && mode === 'apply' && before && displaced.some((d) => d.local.id === row.id && d.table === name && compareVersions(d.local.vv, before) === 'same');
+        if (step !== 'add' && step !== 'replace' && !expected) throw new TransferError('conflict', 'The notebook changed while the package was being received. Nothing was changed; receive it again.');
+      });
+      await tx.table(name).bulkPut(rows);
+    }
+    for (const [name, rows] of moved) {
+      const now = await tx.table<RecordBase>(name).bulkGet(rows.map((r) => r.id));
+      rows.forEach((row, i) => {
+        if (!now[i] || compareVersions(now[i]!.vv, row.vv) !== 'same') throw new TransferError('conflict', 'The notebook changed while the package was being received. Nothing was changed; receive it again.');
+      });
+      await tx.table(name).bulkDelete(rows.map((r) => r.id));
+    }
+    // Versions of the other branch, and of this one where the package didn't keep them.
+    const keeping = [
+      ...toKeep.map((k) => ({ table: k.table, version: k.version, state: k.local && sameContent(k.local as never, k.version as never) ? ('equivalent' as const) : ('outstanding' as const), from: arrival })),
+      ...unkept.map((d) => ({ table: d.table, version: d.local, state: 'outstanding' as const, from: { ...arrival, senderDeviceId: deviceId } })),
+    ];
+    const merges = branchMerges.length;
+    const { dots, epoch } = await nextDots(tx, keeping.length + merges);
+    const rows: BranchRecord[] = keeping.map((k, i) => {
+      const dot = dots[i]!;
+      const settled = k.state === 'outstanding' ? null : { at: createdAt, by: deviceId };
+      if (k.state === 'equivalent') equivalent++;
+      else kept++;
+      return {
+        id: crypto.randomUUID(),
+        aggregateId: '',
+        createdAt,
+        updatedAt: createdAt,
+        deletedAt: null,
+        deletedBy: null,
+        epoch,
+        vv: mergeVersions(k.version.vv, { [dot.deviceId]: dot.counter }),
+        dot,
+        table: k.table,
+        recordId: k.version.id,
+        recordKey: `${k.table}:${k.version.id}`,
+        version: { ...k.version },
+        arrival: k.from,
+        state: k.state,
+        settled,
+        restriction: (k.version as { restriction?: Restriction }).restriction ?? 'unknown',
+      };
     });
+    for (const r of rows) r.aggregateId = r.id;
+    // The same kept version settled differently on the two branches: settled wins over outstanding.
+    branchMerges.forEach(({ local, incoming }, i) => {
+      const dot = dots[keeping.length + i]!;
+      const chosen = local.state !== 'outstanding' ? local : incoming;
+      rows.push({ ...chosen, vv: joinVersions([local.vv, incoming.vv, { [dot.deviceId]: dot.counter }]), dot, epoch, updatedAt: createdAt });
+    });
+    if (rows.length) await tx.branchRecords.bulkPut(rows);
+    await supersedeIncluded(tx, createdAt, deviceId);
+    // The media's bytes are already in the content store; their descriptions join them.
+    const described = new Set((await tx.table<{ hash: string }>('blobs').bulkGet(staged.manifest.media.map((b) => b.hash))).filter(Boolean).map((b) => b!.hash));
+    const missing = staged.manifest.media.filter((b) => !described.has(b.hash));
+    if (missing.length) await tx.table('blobs').bulkPut(missing.map((b) => ({ hash: b.hash, size: b.size, type: b.type, createdAt })));
+  });
 
   lap('commit');
   // The "used in" indexes, derived from formulations' adopted revisions and dish lines: brought up to
   // date for every formulation and dish the package touched (or rebuilt, when it touched many).
-  const formulations = new Set([...(writes.get('formulations') ?? []).map((r) => r.id), ...((writes.get('formulationRevisions') ?? []) as unknown as { formulationId: string }[]).map((r) => r.formulationId)]);
-  const dishes = new Set([...(writes.get('dishes') ?? []).map((r) => r.id), ...((writes.get('dishLines') ?? []) as unknown as { dishId: string }[]).map((r) => r.dishId)]);
+  const touched = (name: string) => [...(writes.get(name) ?? []), ...(moved.get(name) ?? [])];
+  const formulations = new Set([...touched('formulations').map((r) => r.id), ...(touched('formulationRevisions') as unknown as { formulationId: string }[]).map((r) => r.formulationId)]);
+  const dishes = new Set([...touched('dishes').map((r) => r.id), ...(touched('dishLines') as unknown as { dishId: string }[]).map((r) => r.dishId)]);
   if (formulations.size + dishes.size > 200) await rebuildIndexesInBatches(db);
   else {
     for (const id of formulations) await updateIndexesForFormulation(db, id);
@@ -350,7 +479,26 @@ async function bringForward(db: GusDatabase, staging: GusDatabase, staged: Stage
   const problems = await checkIntegrity(db);
   lap('integrity');
   if (problems.length) throw new TransferError('integrity', `The notebook failed its integrity check after receiving: ${problems[0]!.table} ${problems[0]!.problem}.`);
-  return Object.fromEntries([...writes].map(([name, rows]) => [name, rows.length]));
+  return { changed: Object.fromEntries([...writes].map(([name, rows]) => [name, rows.length])), kept, equivalent };
+}
+
+/**
+ * Outstanding versions the notebook's record now includes (its vector covers
+ * theirs) need no choice: marked `superseded`, as a change of this device.
+ */
+export async function supersedeIncluded(db: GusDatabase, at: string, deviceId: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const outstanding = await tx.branchRecords.where('state').equals('outstanding').toArray();
+    const done: BranchRecord[] = [];
+    for (const b of outstanding) {
+      const current = await tx.table<RecordBase>(b.table).get(b.recordId);
+      if (current && covers(current.vv, b.version.vv)) done.push(b);
+    }
+    if (!done.length) return 0;
+    const { dots, epoch } = await nextDots(tx, done.length);
+    await tx.branchRecords.bulkPut(done.map((b, i) => ({ ...b, state: 'superseded' as const, settled: { at, by: deviceId }, vv: mergeVersions(b.vv, { [dots[i]!.deviceId]: dots[i]!.counter }), dot: dots[i]!, epoch, updatedAt: at })));
+    return done.length;
+  });
 }
 
 /**

@@ -10,7 +10,9 @@
  *   - head the same as ours: we already have it (a duplicate, ignored),
  *     unless it is a later handover, which moves authority and nothing else;
  *   - head before ours: an older package (refused, nothing overwritten);
- *   - head and ours concurrent: there have been two writers (divergence);
+ *   - head and ours concurrent: there have been two writers (divergence),
+ *     received only when we have its base (otherwise a complete package is
+ *     needed to know what differs);
  *   - head after ours: it carries what we lack, provided we have its base
  *     (otherwise a complete package is needed).
  * A package carries its handover turn; one not later than the receiver's has
@@ -54,7 +56,7 @@ export type ReceiptKind =
   | 'stale'
   /** Leaves out changes this notebook doesn't have: refused; a complete package is needed. */
   | 'needs-complete'
-  /** Both sides have changes the other hasn't seen: two branches (F9 checkpoint 3). */
+  /** Both sides have changes the other hasn't seen: two branches, kept side by side to reconcile (F9 checkpoint 3). */
   | 'diverged'
   /** A different notebook altogether. */
   | 'other-notebook'
@@ -74,7 +76,7 @@ export function classifyReceipt(pkg: PackageFacts, receiver: ReceiverFacts): Rec
     case 'before':
       return 'stale';
     case 'concurrent':
-      return 'diverged';
+      return pkg.base === null || covers(receiver.vector, pkg.base) ? 'diverged' : 'needs-complete';
     case 'after':
       if (pkg.turn !== undefined && !newer) return 'duplicate';
       return pkg.base === null || covers(receiver.vector, pkg.base) ? 'apply' : 'needs-complete';

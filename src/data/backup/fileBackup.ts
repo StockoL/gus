@@ -7,6 +7,7 @@
  * reference: tests restore each one's backups with the other.
  */
 
+import { MORE_MEDIA } from '../mediaStore';
 import { ensureNotebook } from '../records';
 import { RECORD_TABLES, RETIRED_TABLES_V7, SCHEMA_VERSION, type GusDatabase } from '../schema';
 import { engine, StoreError, type ReadBackupResult } from '../store/engine';
@@ -40,6 +41,7 @@ export async function writeBackupFile(db: GusDatabase, path: string, options: { 
     tables: RECORD_TABLES,
     mediaTable: 'mediaRecords',
     mediaField: 'blobHash',
+    moreMedia: MORE_MEDIA,
     blobsTable: 'blobs',
     metaTable: 'meta',
     appVersion: options.appVersion,

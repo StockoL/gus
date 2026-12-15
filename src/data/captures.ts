@@ -56,7 +56,7 @@ async function liveCapture(db: GusDatabase, id: string): Promise<Capture> {
 }
 
 /** Makes each media record at least as restricted as `restriction`. Only ever tightens. */
-async function tightenMedia(db: GusDatabase, mediaIds: readonly string[], restriction: Restriction): Promise<void> {
+export async function tightenMedia(db: GusDatabase, mediaIds: readonly string[], restriction: Restriction): Promise<void> {
   for (const id of mediaIds) {
     const media = await db.mediaRecords.get(id);
     if (live(media) && !isAtLeastAsStrict(media.restriction, restriction)) await updateRecord<MediaRecord>(db, 'mediaRecords', id, { restriction });

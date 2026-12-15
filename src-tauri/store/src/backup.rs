@@ -74,6 +74,10 @@ pub struct WriteRequest {
     /// The table whose rows point at media, the field holding the hash, and the table describing each blob.
     pub media_table: String,
     pub media_field: String,
+    /// Other rows that keep a media record inside them (F9: a branch record's preserved
+    /// version), each a table and a JSON pointer to the hash, as `/version/blobHash`.
+    #[serde(default)]
+    pub more_media: Vec<MediaPointer>,
     pub blobs_table: String,
     /// `meta` row value with the notebook's identity, read in the same snapshot.
     pub meta_table: String,
@@ -93,6 +97,14 @@ pub struct WriteRequest {
     /// A transfer package instead of a backup (F9).
     #[serde(default)]
     pub transfer: Option<TransferWrite>,
+}
+
+/// A table whose rows may hold a blob hash at a JSON pointer.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaPointer {
+    pub table: String,
+    pub pointer: String,
 }
 
 /// What makes a write a transfer package.
@@ -255,6 +267,22 @@ pub fn write_backup(store: &Store, req: WriteRequest) -> Result<Value> {
     .into_iter()
     .flatten()
     .collect();
+    // Media kept inside other rows (a preserved version's photo) travels with them, by the same rule.
+    for source in &req.more_media {
+        hashes.extend(
+            each_row(&tx, &source.table, |text| {
+                if let Some(base) = base {
+                    if covered(&vector_of(text)?, base) {
+                        return Ok(None);
+                    }
+                }
+                let row: Value = serde_json::from_str(text).map_err(|e| problem("damaged", e.to_string()))?;
+                Ok(row.pointer(&source.pointer).and_then(Value::as_str).map(String::from))
+            })?
+            .into_iter()
+            .flatten(),
+        );
+    }
     hashes.sort();
     hashes.dedup();
     let wanted: HashSet<&str> = hashes.iter().map(String::as_str).collect();

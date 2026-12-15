@@ -189,10 +189,18 @@ export function receivedAuthority(before: Authority, notebookId: string, mark: R
   return { notebookId, state: 'holder', since: mark.at, received: mark, turn: mark.turn, ...confirmed };
 }
 
-/** The base for the next handover: what the other device was known to have, if still meaningful. */
+/**
+ * The base for the next handover: what the other device was known to have, if
+ * still meaningful. While versions from another branch are still to be
+ * reconciled, the package is complete: the receiver then has every record as
+ * this notebook has it (including those it changed itself and this notebook
+ * keeps beside its own), so both devices show the same notebook and the same
+ * versions to choose between (package.ts → bringForward, `apply`).
+ */
 export async function handoverBase(db: GusDatabase): Promise<VersionVector | null> {
   const a = await readAuthority(db);
   const notebook = await readNotebookIdentity(db);
   if (!a.received || !notebook || a.received.epoch !== notebook.epoch || a.recovered) return null;
+  if ((await db.branchRecords.where('state').equals('outstanding').count()) > 0) return null;
   return a.received.head;
 }

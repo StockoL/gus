@@ -76,6 +76,20 @@ async function nextDot(db: GusDatabase): Promise<{ dot: Dot; epoch: string }> {
   return { dot: { deviceId: device.deviceId, counter }, epoch: notebook.epoch };
 }
 
+/**
+ * `n` new changes by this device at once, for an operation that writes several
+ * records with metadata it works out itself (receiving a package, reconciling:
+ * data/transfer/). Joins the caller's transaction.
+ */
+export async function nextDots(db: GusDatabase, n: number): Promise<{ dots: Dot[]; epoch: string }> {
+  return db.transaction(async (db) => {
+    const { notebook, device } = await ensureNotebook(db);
+    const dots = Array.from({ length: n }, (_, i) => ({ deviceId: device.deviceId, counter: device.counter + i + 1 }));
+    if (n > 0) await db.meta.put({ key: 'device', value: { ...device, counter: device.counter + n } });
+    return { dots, epoch: notebook.epoch };
+  });
+}
+
 function now(): string {
   return new Date().toISOString();
 }

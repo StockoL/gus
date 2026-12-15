@@ -10,7 +10,8 @@ import { contentProblems } from '../domain/formulations/editing';
 import { isAtLeastAsStrict, type Restriction } from '../domain/restriction/restriction';
 import { isEvidential, refKey, type RecordKind } from '../domain/capture/types';
 import { checkBlobFiles } from './mediaStore';
-import { RECORD_TABLES, TERMINAL_RUN_STATES, type Association, type Capture, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product, type Uncertainty } from './schema';
+import { covers } from '../domain/versions/versionVector';
+import { RECORD_TABLES, TERMINAL_RUN_STATES, type Association, type BranchRecord, type Capture, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product, type Uncertainty } from './schema';
 import { engine } from './store/engine';
 
 export interface IntegrityProblem {
@@ -54,6 +55,23 @@ export async function checkIntegrity(db: GusDatabase, options: { deep?: boolean 
     else if (size !== media.size) report('mediaRecords', media.id, `size ${media.size} doesn't match its blob (${size})`);
     if (!RESTRICTIONS.has(media.restriction)) report('mediaRecords', media.id, `unknown restriction "${media.restriction}"`);
     if (media.inherentlyWorkplace && media.restriction !== 'workplace') report('mediaRecords', media.id, 'label or sheet photo is not workplace');
+  });
+
+  // F9 checkpoint 3 (D178 U-1): versions kept from another branch. Each is a whole record of a
+  // record table, exactly as it arrived; the row's own vector has seen it; a kept photo has its bytes.
+  await each<BranchRecord>('branchRecords', (b) => {
+    if (!(RECORD_TABLES as readonly string[]).includes(b.table) || b.table === 'branchRecords') report('branchRecords', b.id, `unknown table "${String(b.table)}"`);
+    if (!b.version || typeof b.version !== 'object' || b.version.id !== b.recordId) report('branchRecords', b.id, 'the kept version is not the record it names');
+    else {
+      if (!b.version.vv || !b.version.dot) report('branchRecords', b.id, 'the kept version has lost its change history');
+      else if (!covers(b.vv, b.version.vv)) report('branchRecords', b.id, 'its vector doesn’t include the version it keeps');
+      if (b.table === 'mediaRecords' && !blobs.has(String(b.version.blobHash))) report('branchRecords', b.id, `blob ${String(b.version.blobHash)} is missing`);
+      const own = (b.version as { restriction?: Restriction }).restriction ?? 'unknown';
+      if (!RESTRICTIONS.has(b.restriction) || !isAtLeastAsStrict(b.restriction, own)) report('branchRecords', b.id, 'less restricted than the version it keeps');
+    }
+    if (b.recordKey !== `${b.table}:${b.recordId}`) report('branchRecords', b.id, "its index key doesn't match the record it keeps");
+    if (!BRANCH_STATES.has(b.state)) report('branchRecords', b.id, `unknown state "${String(b.state)}"`);
+    if ((b.state === 'outstanding') !== (b.settled === null)) report('branchRecords', b.id, 'settled exactly when it is no longer outstanding');
   });
 
   for (const run of await db.runs.toArray()) {
@@ -302,6 +320,7 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
   return problems;
 }
 
+const BRANCH_STATES = new Set<string>(['outstanding', 'used', 'not-used', 'equivalent', 'superseded']);
 const CAPTURE_STATUSES = new Set<string>(['open', 'organised', 'set-aside']);
 const ROLES = new Set<string>(['about', 'evidence', 'related', 'mentions']);
 const OUTCOMES = new Set<string>(['pending', 'worked-in', 'kept-separate', 'set-aside']);

@@ -22,7 +22,7 @@ import { checkIntegrity } from '../../data/integrity';
 import { findOrAddListValue } from '../../data/lists';
 import { addMedia } from '../../data/mediaStore';
 import { createRecord, ensureNotebook, setSetting, updateRecord } from '../../data/records';
-import { DERIVED_TABLES, GusDatabase, RECORD_TABLES, type DeviceMeta, type MenuSectionAssignment, type RecordBase, type Source } from '../../data/schema';
+import { DERIVED_TABLES, GusDatabase, RECORD_TABLES, type BranchRecord, type DeviceMeta, type MenuSectionAssignment, type RecordBase, type Source } from '../../data/schema';
 import { engine, setEngine, type Engine } from '../../data/store/engine';
 import { freshNotebook, syntheticImage } from '../../data/testing';
 import { takeAuthorityHere } from '../../data/transfer/authority';
@@ -102,6 +102,19 @@ async function wholeNotebook(): Promise<{ db: GusDatabase; ids: Record<string, s
   await reopenUncertainty(db, unclear, (await db.uncertainties.get(unclear))!.dot);
   const removed = await recordUncertainty(db, { kind: 'unknown-yield', about: { kind: 'capture', id: card } });
   await deleteUncertainty(db, removed);
+  // A version kept from another branch (F9 checkpoint 3): here, one the notebook's own record has since taken in.
+  const cardRow = (await db.captures.get(card))!;
+  const at = new Date().toISOString();
+  await createRecord<BranchRecord>(db, 'branchRecords', {
+    table: 'captures',
+    recordId: card,
+    recordKey: `captures:${card}`,
+    version: { ...cardRow },
+    arrival: { packageId: crypto.randomUUID(), senderDeviceId: cardRow.dot.deviceId, keptBy: cardRow.dot.deviceId, at },
+    state: 'superseded',
+    settled: { at, by: cardRow.dot.deviceId },
+    restriction: cardRow.restriction,
+  });
   return { db, ids: { formulation: formulation.id, page, card, gone, ea, eb, disagreement, unclear, removed, photo } };
 }
 
@@ -133,6 +146,20 @@ async function deskReceivesWhole(path: string): Promise<GusDatabase> {
     await ensureNotebook(adopted);
     return adopted;
   });
+}
+
+/** The offset of the middle byte of an entry's stored bytes in a zip (read from its central directory). */
+function middleOf(zip: Buffer, entry: string): number {
+  const eocd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  let p = zip.readUInt32LE(eocd + 16);
+  for (let i = 0; i < zip.readUInt16LE(eocd + 10); i++) {
+    const size = zip.readUInt32LE(p + 20);
+    const nameLength = zip.readUInt16LE(p + 28);
+    const local = zip.readUInt32LE(p + 42);
+    if (zip.subarray(p + 46, p + 46 + nameLength).toString() === entry) return local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28) + Math.floor(size / 2);
+    p += 46 + nameLength + zip.readUInt16LE(p + 30) + zip.readUInt16LE(p + 32);
+  }
+  throw new Error(`no ${entry}`);
 }
 
 /** The package's data.json, read with the reference reader. */
@@ -314,7 +341,7 @@ describe('changes-only packages', () => {
     expect(now).toEqual(await desk(() => records(deskDb)));
   });
 
-  it('refuses damaged, truncated and foreign packages, and two writers, changing nothing', async () => {
+  it('refuses damaged, truncated and foreign packages, changing nothing, and keeps a second writer’s changes beside the notebook', async () => {
     const { tabletDb, deskDb } = await handedToDesk();
     const level = file('level2');
     await desk(() => writePackage(deskDb, level, APP));
@@ -328,7 +355,8 @@ describe('changes-only packages', () => {
     const bytes = readFileSync(good);
     const damaged = file('damaged');
     const flipped = Buffer.from(bytes);
-    flipped[Math.floor(flipped.length / 2)]! ^= 0xff;
+    // Damage the records themselves (the middle of data.json, found from the zip's central directory).
+    flipped[middleOf(flipped, 'data.json')]! ^= 0xff;
     writeFileSync(damaged, flipped);
     await expect(tablet(() => receivePackage(tabletDb, damaged))).rejects.toMatchObject({ problem: 'damaged' });
     const truncated = file('truncated');
@@ -347,17 +375,22 @@ describe('changes-only packages', () => {
     });
     await expect(tablet(() => receivePackage(tabletDb, other))).rejects.toMatchObject({ problem: 'other-notebook' });
 
-    // The tablet edits too, so both have changes the other hasn't seen: two writers.
+    // The tablet edits too, so both have changes the other hasn't seen: two writers. The notebook stays
+    // as it is here; the desk's new capture is kept beside it, as the other branch's, to reconcile (checkpoint 3).
     const resend = file('resend');
     copyFileSync(good, resend);
     await tablet(() => createCapture(tabletDb, { body: 'Made on the tablet meanwhile' }));
     const mid = await tablet(() => records(tabletDb));
-    await expect(tablet(() => receivePackage(tabletDb, resend))).rejects.toMatchObject({ problem: 'diverged' });
-    expect(await tablet(() => records(tabletDb))).toEqual(mid);
+    const received = await tablet(() => receivePackage(tabletDb, resend));
+    expect(received.kind).toBe('diverged');
+    const after = await tablet(() => records(tabletDb));
+    for (const name of RECORD_TABLES) if (name !== 'branchRecords') expect(after[name], name).toEqual(mid[name]);
+    const keptHere = (after.branchRecords as BranchRecord[]).filter((b) => b.state === 'outstanding');
+    expect(keptHere.map((b) => (b.version as { body?: string }).body)).toContain('Will be damaged in transit');
     expect(mid.captures!.length).toBe(before.captures!.length + 1);
   });
 
-  it('detects the same record changed on both sides as two writers, and applies none of it', async () => {
+  it('detects the same record changed on both sides as two writers, and keeps both versions without applying either', async () => {
     const { tabletDb, deskDb, ids } = await handedToDesk();
     // Both edit the same capture: concurrent vectors on one record.
     await tablet(() => updateRecord(tabletDb, 'captures', ids.page!, { title: 'Tablet title' } as never));
@@ -365,7 +398,11 @@ describe('changes-only packages', () => {
     const path = file('both');
     await desk(() => writePackage(deskDb, path, APP));
     const before = await tablet(() => records(tabletDb));
-    await expect(tablet(() => receivePackage(tabletDb, path))).rejects.toMatchObject({ problem: 'diverged' });
-    expect(await tablet(() => records(tabletDb))).toEqual(before);
+    expect((await tablet(() => receivePackage(tabletDb, path))).kind).toBe('diverged');
+    const after = await tablet(() => records(tabletDb));
+    for (const name of RECORD_TABLES) if (name !== 'branchRecords') expect(after[name], name).toEqual(before[name]);
+    const page = (after.branchRecords as BranchRecord[]).filter((b) => b.recordKey === `captures:${ids.page}` && b.state === 'outstanding');
+    expect(page.map((b) => (b.version as { title?: string }).title)).toEqual(['Desk title']);
+    expect(await tablet(() => checkIntegrity(tabletDb))).toEqual([]);
   });
 });

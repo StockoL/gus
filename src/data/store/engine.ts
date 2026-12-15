@@ -199,6 +199,8 @@ export interface WriteBackupRequest {
   tables: readonly string[];
   mediaTable: string;
   mediaField: string;
+  /** Rows that keep a media record inside them (a preserved version: F9), by JSON pointer to the hash. */
+  moreMedia?: { table: string; pointer: string }[];
   blobsTable: string;
   metaTable: string;
   appVersion: string;

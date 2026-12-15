@@ -37,9 +37,13 @@ describe('classifyReceipt', () => {
   it('refuses a changes-only package whose base this notebook lacks', () => {
     expect(classifyReceipt(pkg({ a: 5, b: 2 }, { a: 3, b: 2 }), receiver({ a: 3, b: 1 }))).toBe('needs-complete');
   });
-  it('detects two writers by concurrent vectors, whatever the package claims as base', () => {
+  it('detects two writers by concurrent vectors, whatever their turns or times', () => {
     expect(classifyReceipt(pkg({ a: 5, b: 2 }, { a: 3, b: 2 }), receiver({ a: 3, b: 3 }))).toBe('diverged');
     expect(classifyReceipt(pkg({ a: 5 }, null), receiver({ a: 3, b: 1 }))).toBe('diverged');
+    expect(classifyReceipt({ ...pkg({ a: 5 }, null), turn: 1 }, { ...receiver({ a: 3, b: 1 }), turn: 7 })).toBe('diverged');
+  });
+  it('needs a complete package to know what differs when two writers’ package leaves out changes this notebook lacks', () => {
+    expect(classifyReceipt(pkg({ a: 5, b: 2 }, { a: 4, b: 2 }), receiver({ a: 3, b: 3 }))).toBe('needs-complete');
   });
   it('judges replay by handover turn: a later handover moves authority even with nothing new; an earlier one is ignored', () => {
     expect(classifyReceipt({ ...pkg({ a: 5 }, { a: 5 }), turn: 2 }, { ...receiver({ a: 5 }), turn: 1 })).toBe('apply');

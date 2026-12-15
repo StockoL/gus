@@ -56,12 +56,17 @@ import { upgradeToV7 } from './upgrades/v7';
  *      couldn't show what a photo is evidence for, so it refuses it (D136).
  * 12 — F3-C: `uncertainties` (additive). An earlier build would drop the chef's recorded
  *      doubts and disagreements from its backups, so it refuses the notebook (D136).
+ * 13 — F9 checkpoint 3 (D178 U-1): `branchRecords` (additive): the other branch's
+ *      versions of records that differ after two devices edited at once, kept beside
+ *      the notebook until the chef settles each. An earlier build would drop them from
+ *      its backups and packages, losing what is still to be reconciled, so it refuses
+ *      the notebook (D136).
  *
  * The principle (D136): this version advances whenever an older build could interpret
  * newer records in a materially misleading or unsafe way, even when the stored
  * structure is still physically compatible.
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 /** A change by one device: its id and its counter at that change (CONTINUITY.md §4). */
 export interface Dot {
@@ -209,6 +214,40 @@ export interface Source extends RecordBase {
   note: string;
 }
 
+/**
+ * F9 checkpoint 3 (D178 U-1): another branch's version of one record, kept
+ * beside the notebook's own after two devices edited at once (data/transfer/
+ * reconcile.ts). The version is the record exactly as it arrived (its id,
+ * aggregate, vector, dot, epoch, provenance, restriction, deletion), never
+ * changed and never merged into the record it shadows. Its own vector joins
+ * the version's with a change of the device that kept it, so it travels in
+ * the next package and the notebook's vector says the version has been seen.
+ */
+export interface BranchRecord extends RecordBase {
+  /** The record table the version belongs to. */
+  table: RecordTableName;
+  /** The version's own record id (unchanged). */
+  recordId: string;
+  /** `${table}:${recordId}`: indexed, so a record's alternatives are found from it. */
+  recordKey: string;
+  /** The other branch's record, exactly as it arrived. */
+  version: RecordBase & Record<string, unknown>;
+  /** The package it arrived in, the device that sent it and the device that kept it. */
+  arrival: { packageId: string; senderDeviceId: string; keptBy: string; at: string };
+  /**
+   * - `outstanding`: still to be settled by the chef;
+   * - `used`: the chef chose it: the notebook's record became this version;
+   * - `not-used`: the chef kept another version; this one stays here, as history;
+   * - `equivalent`: nothing differs (the same content, or deleted on both);
+   * - `superseded`: the notebook's record has since taken it in (it covers this version).
+   */
+  state: 'outstanding' | 'used' | 'not-used' | 'equivalent' | 'superseded';
+  /** When and on which device it was settled (null while outstanding). */
+  settled: { at: string; by: string } | null;
+  /** The version's restriction (unknown when it has none): kept with it, never loosened. */
+  restriction: Restriction;
+}
+
 /** Derived (§8.4): rebuilt from adopted revisions and dish lines; never in a backup. */
 export interface IngredientUse {
   id: string;
@@ -261,6 +300,7 @@ export const RECORD_TABLES = [
   'captures',
   'associations',
   'uncertainties',
+  'branchRecords',
 ] as const;
 
 /** Tables schema v7 retired (D169): accepted in an older backup and discarded. */
@@ -298,6 +338,7 @@ export class GusDatabase extends Database {
   declare captures: EntityTable<Capture, 'id'>;
   declare associations: EntityTable<Association, 'id'>;
   declare uncertainties: EntityTable<Uncertainty, 'id'>;
+  declare branchRecords: EntityTable<BranchRecord, 'id'>;
 
   /**
    * Search entries are kept current in every commit (searchIndex.ts). A restore
@@ -388,6 +429,10 @@ export class GusDatabase extends Database {
     // F3-C (D176): uncertainties and disagreements. Additive: existing data needs no upgrade.
     this.version(12).stores({
       uncertainties: 'id, aggregateId, aboutKey, status',
+    });
+    // F9 checkpoint 3 (D178 U-1): the other branch's versions, kept until reconciled. Additive.
+    this.version(13).stores({
+      branchRecords: 'id, aggregateId, recordKey, state',
     });
   }
 

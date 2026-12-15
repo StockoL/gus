@@ -178,12 +178,24 @@ export async function addMedia(
 export const BLOB_REFERENCES: { table: string; field: string; hashes: (db: GusDatabase) => Promise<string[]> }[] = [
   { table: 'mediaRecords', field: 'blobHash', hashes: async (db) => (await db.mediaRecords.toArray()).map((m) => m.blobHash) },
   { table: 'mediaRecords', field: 'derivatives', hashes: async (db) => (await db.mediaRecords.toArray()).flatMap((m) => (m.derivatives ?? []).map((d) => d.blobHash)) },
+  // F9 checkpoint 3: a preserved version of a media record (another branch's) keeps its bytes.
+  {
+    table: 'branchRecords',
+    field: 'version.blobHash',
+    hashes: async (db) => (await db.branchRecords.toArray()).flatMap((b) => (typeof b.version.blobHash === 'string' ? [b.version.blobHash] : [])),
+  },
   {
     table: 'runs',
     field: 'blobHashes',
     hashes: async (db) => (await db.runs.toArray()).filter((r) => !TERMINAL_RUN_STATES.includes(r.state)).flatMap((r) => r.blobHashes),
   },
 ];
+
+/**
+ * Rows that keep a media record inside them, for the storage core's backup and
+ * package writer (JSON pointers to the hash): their bytes travel with them.
+ */
+export const MORE_MEDIA = [{ table: 'branchRecords', pointer: '/version/blobHash' }];
 
 /** Blobs nothing refers to. */
 export async function unreferencedBlobs(db: GusDatabase): Promise<string[]> {
