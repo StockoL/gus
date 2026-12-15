@@ -373,10 +373,17 @@
 }
 
 /* The shortcuts keep their width; Scale… sits beside them, and below only when there isn't room. */
+.scale-controls {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* Never wider than the record: at large text sizes the shortcuts narrow rather than overflow (W7a). */
 .scale-controls > .scale-control {
   flex: 0 1 14rem;
   inline-size: auto;
-  min-inline-size: 11rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 /* The ways of scaling, in the dialog: labels wrap onto two lines rather than run into each other. */
