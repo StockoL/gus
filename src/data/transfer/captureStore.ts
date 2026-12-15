@@ -139,6 +139,9 @@ export async function incorporate(notebook: GusDatabase, store: GusDatabase): Pr
       const list = rows[name]!.filter((r) => !keptBack.has(r.id));
       const local = await tx.table<RecordBase>(name).bulkGet(list.map((r) => r.id));
       const put = list.filter((r, i) => {
+        // Deleted before it ever reached the notebook: nothing to bring (a deletion of something
+        // the notebook has, such as a capture sent earlier by a capture-only package, still travels).
+        if (r.deletedAt && !local[i]) return false;
         const step = recordStep(r.vv, local[i]?.vv);
         if (step === 'conflict') throw new CaptureStoreError('A capture here was also changed in the notebook. Nothing was changed.');
         return step === 'add' || step === 'replace';
@@ -148,7 +151,7 @@ export async function incorporate(notebook: GusDatabase, store: GusDatabase): Pr
       moved[name] = list.map((r) => r.id);
     }
     // The bytes are in this installation's content store already; their descriptions join the notebook.
-    const hashes = (rows.mediaRecords as unknown as { id: string; blobHash: string }[]).filter((m) => !keptBack.has(m.id)).map((m) => m.blobHash);
+    const hashes = (rows.mediaRecords as unknown as { id: string; blobHash: string; deletedAt: string | null }[]).filter((m) => !keptBack.has(m.id) && !m.deletedAt).map((m) => m.blobHash);
     const blobs = (await store.blobs.bulkGet(hashes)).filter((b): b is NonNullable<typeof b> => Boolean(b));
     const there = new Set((await tx.blobs.bulkGet(blobs.map((b) => b.hash))).filter(Boolean).map((b) => b!.hash));
     const missing = blobs.filter((b) => !there.has(b.hash)).map(({ blob: _blob, ...b }) => b);

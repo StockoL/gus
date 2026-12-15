@@ -183,6 +183,12 @@ export async function capturesWaiting(db: GusDatabase): Promise<number> {
   return waitingCaptures(await openCaptureStore(db));
 }
 
+/** This device's capture store, if it was ever made (opening it here never makes it). */
+export async function waitingStore(db: GusDatabase): Promise<GusDatabase | null> {
+  if (!(await GusDatabase.list()).includes(CAPTURE_STORE)) return null;
+  return openCaptureStore(db);
+}
+
 /** Where captures go on this device: the notebook when it is held here, otherwise the capture store. */
 export async function captureTarget(db: GusDatabase): Promise<GusDatabase> {
   return (await holdsAuthority(db)) ? db : openCaptureStore(db);

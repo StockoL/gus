@@ -24,6 +24,7 @@ import { notebook } from './app/notebook';
 import { holdsAuthority } from './data/transfer/authority';
 import { useLiveQuery } from './ui/hooks/useLiveQuery';
 import { Notice } from './ui/primitives/Page';
+import { setReadOnly } from './ui/readOnly';
 
 const DESTINATIONS: Destination[] = [
   { href: '/', label: 'Today', icon: 'today' },
@@ -41,6 +42,7 @@ const RESUME_KEY = 'resume';
 /** On a device without editing authority (F9): said once, at the top of every screen, with the way back. */
 function ReadOnlyNotice({ path }: { path: string }) {
   const holds = useLiveQuery(() => holdsAuthority(notebook), []);
+  useEffect(() => setReadOnly(holds === false), [holds]);
   if (holds !== false || path === '/settings') return null;
   return (
     <Notice tone="warning">
@@ -104,6 +106,7 @@ function Shell() {
         <Route path="/library/compare" component={CompareScreen} />
         <Route path="/library/:kind/:id" component={LibraryScreen} />
         <Route path="/inbox" component={InboxScreen} />
+        <Route path="/inbox/waiting/:id" component={InboxScreen} />
         <Route path="/inbox/:id" component={InboxScreen} />
         <Route path="/journal" component={JournalScreen} />
         <Route path="/kitchen" component={KitchenScreen} />

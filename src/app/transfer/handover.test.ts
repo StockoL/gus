@@ -7,7 +7,8 @@
  * restarted (its core stopped and started again on the same folder), or
  * started with a kill point so its core ends part-way through an operation.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,11 +16,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CliEngine } from '../../../tests/setup/cliEngine';
 import { backUpNotebook, restoreNotebook } from '../backup/backup';
 import { restoreBackupFile } from '../../data/backup/fileBackup';
-import { createCapture, linksFrom } from '../../data/captures';
+import { createCapture, deleteCapture, editCapture, linksFrom } from '../../data/captures';
 import { checkIntegrity } from '../../data/integrity';
 import { addMedia, getBlob, sha256Hex } from '../../data/mediaStore';
 import { syntheticImage } from '../../data/testing';
-import { createRecord, ensureNotebook, tombstone } from '../../data/records';
+import { createRecord, ensureNotebook, readNotebookIdentity, tombstone } from '../../data/records';
 import { GusDatabase, type Association } from '../../data/schema';
 import { engine, setEngine, type Engine } from '../../data/store/engine';
 import {
@@ -309,24 +310,37 @@ describe('receiving fails safely', () => {
       });
       const before = await tablet.run(notebookVector);
       const after = await desk.run(notebookVector);
+      const [authorityBefore, identityBefore] = await tablet.run(async (db) => [await readAuthority(db), await readNotebookIdentity(db)] as const);
+      const packageId = JSON.parse(strFromU8(unzipSync(readFileSync(changes), { filter: (f) => f.name === 'manifest.json' })['manifest.json']!)).transfer.packageId as string;
+      const copies = async () => (await tablet.run(async () => (await engine().recoveryCopies()).copies)).filter((c) => c.reason === 'receive').length;
+      const copiesBefore = await copies();
 
       await tablet.restart({ GUS_KILL_AT: point });
       await expect(tablet.run((db) => receiveHandover(db, changes))).rejects.toThrow();
       await tablet.restart();
-      const [vector, holds, problems] = await tablet.run(async (db) => {
+      const [vector, holds, problems, authority, identity] = await tablet.run(async (db) => {
         await settleTransfers(db);
-        return [await notebookVector(db), await holdsAuthority(db), await checkIntegrity(db)] as const;
+        return [await notebookVector(db), await holdsAuthority(db), await checkIntegrity(db), await readAuthority(db), await readNotebookIdentity(db)] as const;
       });
       expect(problems).toEqual([]);
+      // The switch is never left half-done: no switch record waits, and the notebook is the same notebook.
+      expect(existsSync(join(tablet.dir, 'switch.json'))).toBe(false);
+      expect(identity?.notebookId).toBe(identityBefore?.notebookId);
       if (JSON.stringify(vector) === JSON.stringify(before)) {
-        // Not received: as it was, still read-only; receiving again completes it.
+        // Not received: records, identity and the durable authority exactly as they were; no recovery copy made.
         expect(holds).toBe(false);
+        expect(authority).toEqual(authorityBefore);
+        expect(identity).toEqual(identityBefore);
+        expect(await copies()).toBe(copiesBefore);
+        // Receiving again completes it.
         expect((await tablet.run((db) => receiveHandover(db, changes))).kind).toBe('apply');
         await tablet.run(async (db) => expect(await holdsAuthority(db)).toBe(true));
       } else {
-        // Received whole, with the authority it brings.
+        // Received whole, with the authority it brings, durably, and the notebook as it was kept.
         expect(vector).toEqual(after);
         expect(holds).toBe(true);
+        expect(authority).toMatchObject({ state: 'holder', received: { packageId } });
+        expect(await copies()).toBe(copiesBefore + 1);
       }
       await tablet.run(async () => expect((await GusDatabase.list()).filter((n) => n.startsWith('gus-staging-'))).toEqual([]));
     });
@@ -516,6 +530,27 @@ describe('capture without authority (S-12; D178 U-3)', () => {
     });
   });
 
+  it('a capture waiting on the device can be reread, corrected or deleted before it joins; a deleted one never reaches the notebook', async () => {
+    const tablet = await tabletWithNotebook();
+    await tablet.run((db) => handOver(db, file('away'), APP));
+    const [kept, dropped] = await tablet.run(async (db) => {
+      const store = await captureTarget(db);
+      const a = await createCapture(store, { body: 'Chef sais 24 h' });
+      const b = await createCapture(store, { body: 'Wrong page' });
+      await editCapture(store, a, { body: 'Chef says 24 h' });
+      await deleteCapture(store, b);
+      expect((await store.captures.get(a))?.body).toBe('Chef says 24 h');
+      return [a, b];
+    });
+    await tablet.run(async (db) => {
+      await takeAuthorityHere(db);
+      await settleTransfers(db);
+      expect((await db.captures.get(kept))?.body).toBe('Chef says 24 h');
+      expect(await db.captures.get(dropped)).toBeUndefined();
+      expect(await checkIntegrity(db)).toEqual([]);
+    });
+  });
+
   it('captures made without authority join the notebook on exceptional recovery, with their own times', async () => {
     const tablet = await tabletWithNotebook();
     await tablet.run((db) => handOver(db, file('away'), APP));
@@ -533,6 +568,31 @@ describe('capture without authority (S-12; D178 U-3)', () => {
 });
 
 describe('the confirmation for private transfer (D178 U-4)', () => {
+  it('a capture-only package needs it too; it changes no restriction, in either kind of package', async () => {
+    const tablet = await tabletWithNotebook();
+    const desk = device('desk');
+    const whole = file('whole');
+    await tablet.run((db) => handOver(db, whole, APP));
+    await desk.run((db) => receiveHandover(db, whole));
+    const restrictions = async (db: GusDatabase) => {
+      const out: Record<string, unknown> = {};
+      for (const t of ['captures', 'preparations', 'formulations', 'formulationRevisions', 'mediaRecords', 'associations']) for (const r of await db.table<{ id: string; restriction?: unknown }>(t).toArray()) out[`${t}:${r.id}`] = r.restriction ?? null;
+      return out;
+    };
+    expect(await desk.run(restrictions)).toEqual(await tablet.run(restrictions));
+
+    const id = await tablet.run(async (db) => createCapture(await captureTarget(db), { body: 'Not known whose' }));
+    await tablet.run(async (db) => {
+      revokeTransferConfirmation();
+      await expect(sendCapturesOnly(db, file('refused'), APP)).rejects.toMatchObject({ problem: 'needs-confirmation' });
+      confirmTransfer();
+    });
+    const sent = file('captures');
+    await tablet.run((db) => sendCapturesOnly(db, sent, APP));
+    await desk.run((db) => receiveHandover(db, sent));
+    await desk.run(async (db) => expect((await db.captures.get(id))?.restriction).toBe('unknown'));
+  });
+
   it('is per device and revocable, and refuses the whole handover without it', async () => {
     const tablet = await tabletWithNotebook();
     const other = device('other');

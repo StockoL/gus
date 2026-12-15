@@ -23,6 +23,7 @@ import { EmptyState, PageHeading } from '../../ui/primitives/Page';
 import { capturedText, RESTRICTION_TEXT } from '../../ui/words';
 import { CapturePage } from './CapturePage';
 import { ImportFolder } from './ImportFolder';
+import { useWaitingCaptures, WaitingCapturePage } from './WaitingCapture';
 
 /** How many captures the list shows at first; more on request, so a large import stays quick to open. */
 const PAGE = 200;
@@ -43,15 +44,18 @@ function detailOf(item: InboxItem): string {
 }
 
 export function InboxScreen() {
-  const { params } = useRoute();
+  const { params, path } = useRoute();
   const location = useLocation();
   const id = params.id;
+  // A capture kept on this device without editing authority (F9; D178 U-3): /inbox/waiting/:id.
+  const waitingId = path.startsWith('/inbox/waiting/') ? id : undefined;
+  const waiting = useWaitingCaptures() ?? [];
   const [showSetAside, setShowSetAside] = useStored<boolean>('inbox.setAside', false);
   const [message, setMessage] = useState<Message | null>(null);
   const [shown, setShown] = useState(PAGE);
   const view = useLiveQuery(() => inboxView(notebook, showSetAside ? 'set-aside' : 'open'), [showSetAside]);
   const items = view?.items ?? [];
-  const current = items.find((i) => i.id === id);
+  const current = waitingId ? waiting.find((i) => i.id === id) : items.find((i) => i.id === id);
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(null), 12_000);
@@ -99,11 +103,37 @@ export function InboxScreen() {
           <span>Show set aside{showSetAside ? '' : ` (${view.setAside})`}</span>
         </label>
       )}
+      {!showSetAside && waiting.length > 0 && (
+        <>
+          <h2 class="section-label" id="inbox-waiting">
+            Kept on this device
+          </h2>
+          <p class="text-muted">Captured while editing is on your other device. They join the notebook when editing returns here.</p>
+          <ul class="record-list" role="list" aria-labelledby="inbox-waiting">
+            {waiting.map((item) => (
+              <li key={item.id}>
+                <a class="record-row" href={`/inbox/waiting/${item.id}`} aria-current={item.id === waitingId ? 'page' : undefined}>
+                  <span class="record-row__name">{item.label}</span>
+                  <span class="record-row__detail">{detailOf(item)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {!showSetAside && <ImportFolder onDone={setMessage} />}
     </div>
   );
 
-  const detail = id ? (
+  const detail = waitingId ? (
+    <WaitingCapturePage
+      id={waitingId}
+      onDone={(m, leave) => {
+        setMessage(m);
+        if (leave) location.route('/inbox');
+      }}
+    />
+  ) : id ? (
     <CapturePage
       id={id}
       onDone={(m, leave) => {

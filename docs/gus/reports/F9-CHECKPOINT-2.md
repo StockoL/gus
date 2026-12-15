@@ -1,6 +1,6 @@
 # F9 checkpoint 2: handover, editing authority, interruption and recovery
 
-*15 Dec 2026, at `8bfc2ef`. A review boundary (D177 §7, D178 §6; `F9_PLAN.md` §4). Work stops here for review before checkpoint 3.*
+*15 Dec 2026, at `8bfc2ef`, on `main` in the Gus worktree (the closing message of the session wrongly said `mep`; `mep` is unchanged at `a99a7c5`). A review boundary (D177 §7, D178 §6; `F9_PLAN.md` §4). Work stops here for review before checkpoint 3.*
 
 ## 1. What was built
 
@@ -56,7 +56,7 @@ The whole day's handover, out and back, takes about 25 s of the chef's waiting, 
 - Unit tests: 1,147 passed, 8 skipped (on request: the scale runs) (log `F:\gus-06b\evidence\f9\unit-cp2.log`).
 - Rust store tests: all passed.
 - Typecheck and guards: passed.
-- End-to-end: the whole suite: 228 passed, 191 skipped by width, 1 failed. The failure was the Playwright worker process crashing (Windows 0xC0000409) during a scaling journey at 320 px, not an assertion; that spec passed when rerun alone. The transfer journeys were then rerun after the last change: 6 of 6 passed at 320, 390 and 1,400 px.
+- End-to-end: the whole suite: 228 passed, 191 skipped by width, 1 failed. The failure was the Playwright worker process terminating (Windows 0xC0000409) during a scaling journey at 320 px, not an assertion. It remains **unresolved**, with no corresponding application failure shown; the spec passing when rerun alone doesn't replace it. The transfer journeys were then rerun after the last change: 6 of 6 passed at 320, 390 and 1,400 px.
 
 ## 3. Defects found and corrected
 
@@ -69,9 +69,8 @@ The whole day's handover, out and back, takes about 25 s of the chef's waiting, 
 
 ## 4. Limitations and carried obligations
 
-- Edit controls stay visible on a read-only device. Using one is refused by the core with "This notebook is read-only on this device…"; they aren't hidden or disabled. Capture is the one write routed elsewhere.
+- Edit controls stay visible on a read-only device (accepted for the Notebook release). See §6 for refusal before composing.
 - Divergence is detected and refused (`diverged`); keeping both branches is checkpoint 3 (U-1, `branchRecords`, schema 13), not built.
-- Waiting captures aren't listed in the Inbox until they join the notebook. The Transfer section counts them.
 - Media-heavy transfer: shown at small scale here (a photo through the capture store; CP1's photo travel). A media-heavy run at scale is retained for F9's final verification.
 - Retained:
   - the five F3-C obligations;
@@ -82,3 +81,39 @@ The whole day's handover, out and back, takes about 25 s of the chef's waiting, 
 ## 5. Estimate
 
 Unchanged at 2.25 to 3 units. About 1.4 is spent: checkpoint 1 about 0.5, checkpoint 2 about 0.9. Checkpoint 3 (branches and reconciliation) remains.
+
+## 6. Clarifications after review (15 Dec 2026)
+
+**Branch.** All checkpoint 1 and 2 commits are on `main`, checked out in the Gus worktree, which is 86 commits ahead of `origin/main`. `mep` (`a99a7c5`, the preserved Mep branch, checked out in the original worktree) and `gus` (`d0e063c`) are unchanged and contain none of them. It was a reporting error, so nothing was moved.
+
+**Interruption covers the switch and authority, not just records.** Each kill-point case now also checks:
+- no switch record is left waiting;
+- the notebook identity is the same notebook.
+
+When not received:
+- the durable authority (state, handed package, turn) and the identity are exactly as before;
+- no recovery copy was made.
+
+When received:
+- authority is `holder`, recording the received package's id;
+- exactly one new `before-receive` recovery copy exists.
+
+**Captures waiting on a device.** Previously, a waiting capture could only be counted, not opened. Corrected with the smallest change:
+- The Inbox lists them under **Kept on this device**.
+- Each opens a capture page read from the capture store: words, photos and files opened and recordings played as in the Inbox, and what it was captured about (named from the read-only notebook).
+- Only the capture's own editing is offered: its words, or deleting it. Linking, evidence, recipes, uncertainty and workplace status (canonical assimilation) wait until it has joined the notebook.
+- After Keep, View goes there.
+- A capture deleted before it ever reached the notebook leaves nothing behind on incorporation. A deletion of one already delivered by a capture-only package still travels.
+- Shown in unit tests and in the real-app journey (reread and corrected while read-only, then delivered corrected).
+
+**Refusal before composing.**
+- On a read-only device, every action dialog that would write to the notebook opens with the read-only explanation and Close instead of its form. The exceptions are the dialogs that write nothing to it: working quantities, and a waiting capture's own edit and delete.
+- The formulation editor shows the explanation under its heading instead of the editor.
+- The core still refuses any write regardless.
+
+**Disclosure (U-4).**
+- The confirmation is device storage, revocable (tested).
+- A capture-only package is checked for `checked-transfer` like a handover, and is refused whole without the confirmation (tested).
+- Every record's restriction is identical on both devices after a handover, and a capture keeps its restriction through a capture-only package (tested): the confirmation weakens nothing.
+- Refusal is always of the whole package. No path leaves restricted records out.
+- No omission was found.

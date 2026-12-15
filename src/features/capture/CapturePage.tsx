@@ -16,6 +16,7 @@ import { assertionNow } from '../../data/dishes';
 import { getBlob } from '../../data/mediaStore';
 import { searchNotebook, type SearchResult } from '../../data/search';
 import type { RecordKind, RecordRef } from '../../domain/capture/types';
+import type { GusDatabase } from '../../data/schema';
 import { isAtLeastAsStrict, isRestricted, type Restriction } from '../../domain/restriction/restriction';
 import { readQuery } from '../../domain/search/rank';
 import { readStored } from '../../platform/storage';
@@ -33,12 +34,12 @@ type Open = 'edit' | 'link' | 'evidence' | 'recipe' | 'restriction' | 'delete' |
 const ROLE_TEXT: Record<string, string> = { about: 'About', related: 'Related', mentions: 'Mentions', evidence: 'Evidence for' };
 const KIND_TEXT: Record<RecordKind, string> = { capture: 'Capture', preparation: 'Preparation', formulation: 'Formulation', dish: 'Dish', ingredient: 'Ingredient', menu: 'Menu', product: 'Product', supplier: 'Supplier' };
 
-/** A photo, recording or file of this capture, read from the notebook only when shown. */
-function CaptureMediaItem({ media }: { media: CaptureMedia }) {
+/** A photo, recording or file of this capture, read from the notebook (or the capture store: `db`) only when shown. */
+export function CaptureMediaItem({ media, db = notebook }: { media: CaptureMedia; db?: GusDatabase }) {
   const about = [media.capturedAt ? `taken ${capturedText(media.capturedAt)}` : null, sizeText(media.size)].filter(Boolean).join(' · ');
   const load = async () => {
-    const row = await notebook.mediaRecords.get(media.id);
-    return row ? getBlob(notebook, row.blobHash) : undefined;
+    const row = await db.mediaRecords.get(media.id);
+    return row ? getBlob(db, row.blobHash) : undefined;
   };
   return <MediaItem id={media.id} name={mediaName(media)} type={media.type} about={about} load={load} />;
 }
@@ -113,7 +114,8 @@ function LinkDialog({ open, onClose, captureId, onDone }: { open: boolean; onClo
   );
 }
 
-function EditDialog({ open, onClose, view, onDone }: { open: boolean; onClose: () => void; view: CaptureView; onDone: (m: Message) => void }) {
+/** Edits a capture's words: in the notebook, or (`db`) in the capture store, where a capture waits on a device without editing authority. */
+export function EditDialog({ open, onClose, view, onDone, db = notebook }: { open: boolean; onClose: () => void; view: CaptureView; onDone: (m: Message) => void; db?: GusDatabase }) {
   const c = view.capture;
   const [title, setTitle] = useState(c.title);
   const [body, setBody] = useState(c.body);
@@ -128,14 +130,15 @@ function EditDialog({ open, onClose, view, onDone }: { open: boolean; onClose: (
   return (
     <ActionDialog
       id="edit-capture"
+      local={db !== notebook}
       open={open}
       title="Edit capture"
       confirm="Save"
       onClose={onClose}
       onConfirm={async () => {
         const before = { title: c.title, body: c.body, description: c.description };
-        await editCapture(notebook, c.id, { title, body, description });
-        onDone({ text: 'Saved.', undo: async () => void (await editCapture(notebook, c.id, before)) });
+        await editCapture(db, c.id, { title, body, description });
+        onDone({ text: 'Saved.', undo: async () => void (await editCapture(db, c.id, before)) });
         onClose();
       }}
     >

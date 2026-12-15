@@ -194,7 +194,7 @@ export function ScaleDialog(props: {
   };
 
   return (
-    <ActionDialog id="scale" open={props.open} onClose={props.onClose} title="Scale this recipe" confirm="Scale" disabled={!result?.ok} onConfirm={async () => apply()}>
+    <ActionDialog id="scale" local open={props.open} onClose={props.onClose} title="Scale this recipe" confirm="Scale" disabled={!result?.ok} onConfirm={async () => apply()}>
       <p class="text-muted">Working quantities only: the recipe itself doesn’t change.</p>
       <div class="segmented scale-methods" role="group" aria-label="How to scale">
         {(
@@ -368,7 +368,7 @@ export function PortionsDialog({ open, onClose, dishId, portions }: { open: bool
     onClose();
   };
   return (
-    <ActionDialog id="portions" open={open} onClose={onClose} title="How many portions?" confirm="Show amounts" disabled={!valid} onConfirm={async () => apply()}>
+    <ActionDialog id="portions" local open={open} onClose={onClose} title="How many portions?" confirm="Show amounts" disabled={!valid} onConfirm={async () => apply()}>
       <p class="text-muted">Working quantities only: the dish itself doesn’t change.</p>
       <label for="portions-count">Portions</label>
       <input

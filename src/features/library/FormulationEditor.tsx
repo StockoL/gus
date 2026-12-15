@@ -26,6 +26,7 @@
  * Adopt = 1, choose correction = 1, confirm = 1 (4 taps besides typing).
  */
 
+import { READ_ONLY_TEXT, useReadOnly } from '../../ui/readOnly';
 import { useRoute } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { notebook } from '../../app/notebook';
@@ -73,8 +74,20 @@ export function FormulationEditorScreen() {
   const { params, query } = useRoute();
   const id = params.id!;
   const view = useLiveQuery(() => editorView(notebook, id), [id]);
+  const readOnly = useReadOnly();
   if (view === undefined) return <p>Opening…</p>;
   if (view === null) return <Notice tone="warning">This formulation isn’t in the notebook.</Notice>;
+  // On a read-only device nothing here could be saved: say so before anything is typed (F9; D178).
+  if (readOnly)
+    return (
+      <div class="flow">
+        <PageHeading title={`Editing ${view.preparation.name}`}>{view.preparation.name}</PageHeading>
+        <Notice tone="warning">{READ_ONLY_TEXT}</Notice>
+        <p>
+          <a href={`/library/preparation/${view.preparation.id}`}>Back to {view.preparation.name}</a>
+        </p>
+      </div>
+    );
   // ?from=<link>: a capture the chef is working from, shown beside the draft (F3.4).
   return <Editor key={id} view={view} from={query.from ?? null} />;
 }

@@ -56,10 +56,21 @@ test.describe('checked transfer between two devices (F9)', () => {
     await expect(tablet.getByRole('heading', { level: 2, name: 'Dill oil' })).toBeVisible();
     await tablet.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×2' }).click();
     await expect(tablet.getByRole('list', { name: 'Ingredients' })).toContainText('800g');
+    // An edit that couldn't be saved is refused before anything is typed.
+    await tablet.getByRole('link', { name: 'Edit', exact: true }).first().click();
+    await expect(tablet.getByRole('status').filter({ hasText: 'Nothing here can be saved until editing returns' })).toBeVisible();
 
     // At work the tablet still captures: kept on the device, for later.
     await capture(tablet, 'Plating idea from service');
     await expect(tablet.getByRole('status').filter({ hasText: 'Kept on this device: “Plating idea from service”' })).toBeVisible();
+    // It can be reread and corrected before it joins the notebook (U-3).
+    await openApp(tablet, '/inbox');
+    await tablet.getByRole('list', { name: 'Kept on this device' }).getByRole('link', { name: /Plating idea from service/ }).click();
+    await expect(tablet.locator('.capture-page__words')).toHaveText('Plating idea from service');
+    await tablet.getByRole('button', { name: 'Edit…' }).click();
+    await tablet.getByRole('dialog', { name: 'Edit capture' }).getByLabel('What was kept').fill('Plating idea from service: smaller plate');
+    await tablet.getByRole('dialog', { name: 'Edit capture' }).getByRole('button', { name: 'Save' }).click();
+    await expect(tablet.locator('.capture-page__words')).toHaveText('Plating idea from service: smaller plate');
     const captures = testInfo.outputPath('captures.gus-transfer');
     await openApp(tablet, '/settings');
     await expect(transfer(tablet)).toContainText('1 capture is waiting on this device');
@@ -87,7 +98,7 @@ test.describe('checked transfer between two devices (F9)', () => {
     await transfer(desk).getByRole('button', { name: 'Receive a package' }).click();
     await expect(desk.getByRole('status').filter({ hasText: 'Added 1 capture from captures.gus-transfer to the Inbox' })).toBeVisible({ timeout: 30_000 });
     await openApp(desk, '/inbox');
-    await expect(desk.getByText('Plating idea from service').first()).toBeVisible();
+    await expect(desk.getByText('Plating idea from service: smaller plate').first()).toBeVisible();
 
     // The tablet confirms with the desk's code.
     tablet = await devices.switchTo('main');

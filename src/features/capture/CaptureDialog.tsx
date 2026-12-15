@@ -306,11 +306,9 @@ export function KeptNotice({ kept, onDone }: { kept: Kept | null; onDone: () => 
         {error ?? (kept.waiting ? <>Kept on this device: “{kept.label}”. It joins the notebook when editing returns here.</> : <>Kept in the Inbox: “{kept.label}”.</>)}
       </span>
       <span class="cluster capture-kept__actions">
-        {!kept.waiting && (
-          <a class="button" href={`/inbox/${kept.id}`} onClick={onDone}>
-            View
-          </a>
-        )}
+        <a class="button" href={kept.waiting ? `/inbox/waiting/${kept.id}` : `/inbox/${kept.id}`} onClick={onDone}>
+          View
+        </a>
         <button
           type="button"
           class="button"
