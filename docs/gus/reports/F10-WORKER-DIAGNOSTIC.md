@@ -135,3 +135,64 @@ Run only if Phase 1 reproduces the termination.
 | --- | --- | --- |
 | Phase 1: trace and reproduction script, run, report | about 0.1 unit; up to 2 hours unattended | none |
 | Phase 2 (if Phase 1 reproduces): download, run, dump reading, restoration, report | about 0.1–0.2 unit; up to 2 hours unattended | the approval, about 5 minutes |
+
+## 7. Phase 1 results (15 Dec 2026; approved by D180)
+
+**Run**: `scripts/diagnose-launch.mjs` against the release candidate's recorded test program (`.builds\src-23f1df2-20261215172733\target\release\gus.exe`, SHA-256 `2acf1304…2d032838`, as its record states).
+- One hidden Node 24.15.0 process at a time.
+- A new throwaway data folder each cycle.
+- Nothing else running on the machine.
+
+Evidence: `F:\gus-06b\evidence\f10\diagnostic\phase1`, `phase1-run2` and `phase1-run3`. Each holds `launch-trace.log`, `summary.json`, `exit.txt`, `node-output.log` and the app logs.
+
+| Run | Cycles | Outcome |
+| --- | --- | --- |
+| 1 (17:39–17:40 UTC) | 68 | **Terminated** at cycle 68. The Node process ended with exit −1073740791 (**0xC0000409**). |
+| 2 (17:40–17:57) | 966 | All completed; no termination. |
+| 3 (17:57–18:14) | 966 | All completed; no termination. |
+| **Total** | **2,000** (the approved maximum; about 35 minutes of the 2 hours) | 1,999 completed; 0 failed connections; 0 apps ending early; 0 other errors; **1 termination** |
+
+**The termination (cycle 68)**:
+- `spawned` at 17:40:21.286. The first connection attempt was refused at 17:40:21.288, as in every cycle.
+- The second, `connect-try` attempt 1, began at **17:40:21.547**, 261 ms after the spawn. Nothing follows it: no `connected`, no `connect-failed`.
+- In the 1,999 cycles that completed, `connected` came 271 to 338 ms after the spawn (median 284), always on attempt 1.
+- So the process ended while `connectOverCDP` attempt 1 was under way, at about the time WebView2's debugging port normally starts answering. This matches the journeys' window of 365–426 ms after the spawn (which also counts the fixture's own start).
+- **WER**: `HKLM\…\Windows Error Reporting\TermReason\21052` (the Node process's PID), `Terminator=WerSvcKernelMsgDone`, `Reason=1`, created at the termination. That is the same signature as the journeys'.
+- **Not present**: an Application Error event (1000) or WER report, a Node report, and any output from Node.
+- **The app**: its log is empty. It wasn't running afterwards, having ended by itself; its exit code wasn't recorded, because its parent had gone.
+- **WebView2's data folder for that cycle** (kept as `phase1\cycle-68-data-folder`) holds Crashpad's settings but **no crash report**.
+
+**Resource checks** (every 50 cycles):
+- no `gus.exe` left running;
+- the WebView2 process count stayed at 12 (other programs');
+- the Node process's memory was flat (110 → 160 MB resident, heap 47–66 MB);
+- no data folder failed to be removed.
+
+So the termination wasn't preceded by build-up.
+
+**What this establishes**:
+- The fail-fast happens **in a Node process that only starts the app and connects to it**. No journey, Playwright test runner or Playwright worker machinery is involved, so it is not specific to the test runner. It is the same Node `chromium.connectOverCDP` path. The reproduction rate is low: 1 in 2,000 here, against roughly one per full suite (each suite runs about 230 journeys, some with several launches).
+- It happened during a connection attempt at the moment the port comes up, as far as a trace written between steps can say.
+
+**What it doesn't establish**:
+- The faulting module, the fail-fast code or the stack.
+- Whether Node, Playwright's connection code or something on WebView2's side of the socket triggers it.
+
+0xC0000409 and the timing don't identify the cause (D180), and the failures stay unclassified. One reproduction in 2,000 cycles doesn't resolve the historical failures, and a run without one wouldn't have either.
+
+## 8. Phase 2: the request for approval
+
+Phase 1 reproduced the termination, so phase 2 is presented, as D180 requires. **Nothing here has been done.**
+
+| Item | Exactly |
+| --- | --- |
+| **Tool and source** | **ProcDump**, Microsoft Sysinternals, from Microsoft's official page `https://learn.microsoft.com/sysinternals/downloads/procdump` (archive `https://download.sysinternals.com/files/Procdump.zip`). It is unpacked into `F:\gus-06b\tools\sysinternals\procdump\`. Before use, `Get-AuthenticodeSignature` must say **Valid**, signed by **Microsoft Corporation**, or nothing is run. No installer. Nothing about this project is sent; the download is the only network use. |
+| **Check that it can catch this kind of exit** | First, the existing probe (`F:\gus-06b\evidence\wer-config\failfast-probe.exe`, which aborts with 0xC0000409): `procdump64.exe -accepteula -ma -e -x F:\gus-06b\evidence\f10\diagnostic\phase2\probe F:\gus-06b\evidence\wer-config\failfast-probe.exe`. A dump must appear. If it doesn't, the same with `-e 1` (first chance). If neither gives a dump, phase 2 stops and is reported. |
+| **Invocation** | From the repository folder, with `GUS_APP`, `GUS_DIAG_DIR` (`F:\gus-06b\evidence\f10\diagnostic\phase2\run`), `GUS_DIAG_CYCLES=6000` and `GUS_DIAG_MINUTES=120` set: `procdump64.exe -ma -e -x F:\gus-06b\evidence\f10\diagnostic\phase2\dumps "C:\Program Files\nodejs\node.exe" scripts\diagnose-launch.mjs` (or `-e 1` if the probe needed it). |
+| **Target process** | That one `node.exe`, started by ProcDump as its debugger. Not the journeys, not `gus.exe`, not WebView2, no other process. No elevation. |
+| **Stopping condition** | The first dump; or 6,000 cycles; or 2 hours, whichever comes first. At most one run. Under a debugger the timing may change and suppress the failure. If no termination comes, that is reported and phase 2 ends. |
+| **Expected duration** | About 10 minutes to download, check and probe, then up to 2 hours unattended (about 1 s a cycle). At phase 1's rate a termination isn't certain within 6,000 cycles. |
+| **Registry, before** | Read on 15 Dec 2026: `HKCU\Software\Sysinternals` **doesn't exist**. HKLM WER: as in §2 (`Disabled=1`, LocalDumps original). Both are exported again just before the run, to `phase2\before-*.reg`. |
+| **Registry, during** | `-accepteula` creates `HKCU\Software\Sysinternals\ProcDump`, `EulaAccepted=1`. Nothing else is written; HKLM is untouched. |
+| **Restoration and verification** | `reg delete "HKCU\Software\Sysinternals" /f` (it didn't exist before). Then `reg query "HKCU\Software\Sysinternals"` must fail ("unable to find"), and a new HKLM WER export must equal the one taken before, apart from `TermReason` entries Windows makes itself. Recorded in `phase2\RESTORED.md`. ProcDump's folder is kept or deleted as Louis prefers. |
+| **Dumps** | Kept outside the repository, under `F:\gus-06b\evidence\f10\diagnostic\phase2\dumps`, with synthetic data only (empty notebooks). Never uploaded. Read locally by a small parser for the exception record (code, fail-fast sub-code, address) and the module list. No symbol server is used without a further decision. |

@@ -727,3 +727,65 @@ Narrator on (**Windows + Ctrl + Enter**). Keyboard only; try not to look at the 
 | B14 | Narrator off. Close both windows | | |
 
 Tell me each step's result (pass, fail, or what happened instead) and anything else you noticed.
+
+## 16. F10 stage B: the release candidate on Windows (D180; to run only once approved)
+
+**Two sittings of about 45 minutes**, at the desk, in front of the screen, each only once Louis has agreed to it. Everything that could be checked hidden was checked first (stage A, `reports/F10-STAGE-A.md`). These are what can't be: the real installer and SmartScreen, the real microphone and its permission, the camera and dictation, real input methods and Narrator, sleep and restart, and the transfer wording read as a chef would. Synthetic data only.
+
+**Builds** (recorded, release candidate `23f1df2`, version 0.2.0):
+
+| Installer | sha256 | Installed program sha256 (as packaged) |
+| --- | --- | --- |
+| `Gus-Test_0.2.0_x64-setup-23f1df2.exe` (Gus Test) | `08e39bfe5e4019e46d758797fe0afd6e82357eed2faf328cb86fc8c6279f9687` | `7729694185e6fe43b14f1eb22c44432c1784b6729c4a58a8fed50c9e0110e7f4` |
+| `Gus-Development_0.2.0_x64-setup-23f1df2.exe` (Gus Development, for G-6 only) | `f2ea5a0168ecb981863e790881be7beab6c408b87c30d0a847e0f30934d228f1` | `5607fb104bfaddf20c2be0f58ad59df6d407a23857312f01f9972742b3599b09` |
+
+Each record (`.json`) is beside its installer in `.builds\`. The production installer of the same revision is **not** used in stage B (stage C, separately approved).
+
+**Installation changes**:
+- Sitting 1 installs Gus Test and Gus Development for you only, into `%LOCALAPPDATA%`.
+- Both are uninstalled at the end of sitting 2, unless you'd rather keep Gus Test for the trial's restore drill (M-6).
+- `%LOCALAPPDATA%\io.github.stockol.notebook.test` is empty now (checked 15 Dec). The production folder doesn't exist and isn't created.
+
+**Settings recorded before and restored after**:
+- Microphone privacy ("Let desktop apps access your microphone"), read before sitting 1 and put back after it.
+- The keyboard list, as in §15 (Japanese added for A4 only, then removed by `restore-settings.ps1`).
+- Nothing else is changed.
+
+**The second "device"** for the transfer steps is the same release candidate program run from its build folder with its own data folder, `F:\gus-f10-session\other\` (`open-other.cmd`), as §15 did. It isn't installed.
+
+**Evidence kept**: both notebooks are copied as they are at the end of each sitting, before anything else opens them. Afterwards I compare them with what you report (the exact characters typed, the recordings and photos kept, the restored records). No screen recording. **If a window flickers or stops responding**, §14's instructions apply.
+
+### Sitting 1 (about 45 minutes)
+
+| # | Do | Expect | Covers |
+| --- | --- | --- | --- |
+| I1 | Run the Gus Test installer. SmartScreen: **More info → Run anyway** | It installs for you only, and opens on Today, on an empty notebook | M-3, install |
+| I2 | Settings → About this build | Gus Test, 0.2.0, built from `23f1df2`, test build | Right build |
+| C1 | Capture → **Record a voice note**. When Windows or Gus asks for the microphone, **Allow**. Say "pickled shallots, twenty-four hours" and stop | The recording is kept; play it back from the Inbox and hear it | Microphone, real |
+| C2 | Settings (Windows) → Privacy → Microphone: turn **desktop apps** off. Capture → **Record a voice note** | Gus says the microphone isn't available and why, and keeps nothing broken. Turn it back on (as recorded before) | Permission denied |
+| C3 | Capture → **Take a photo** → take or choose a photo (the Windows dialog) | The photo is kept as the original; open it from the Inbox | Camera or file |
+| C4 | Capture → in the words box, **Windows + H**, say "herb oil, strain through muslin" | Windows' dictation types it; Keep. The words are kept exactly as typed | Dictation |
+| W1 | Close Gus Test. Open `F:\gus-f10-session\w8\open-gus.cmd` (the same program with a notebook prepared beforehand from the synthetic library fixture, as in §15). Do §15 part A (A1 to A13) | As in §15 | W8 A items (D173) |
+| W2 | In the same window, §15 part B (B5 to B14), with Narrator. Close it afterwards | As in §15 | W8 B items (D173) |
+
+Afterwards: Japanese removed (`F:\gus-f10-session\restore-settings.ps1`, made from §15's), the microphone setting confirmed as recorded, and both notebooks copied (Gus Test's and `w8\notebook`).
+
+### Sitting 2 (about 45 minutes)
+
+| # | Do | Expect | Covers |
+| --- | --- | --- | --- |
+| S1 | With Gus Test open on a recipe, put the computer to **sleep** for 5 minutes; wake it | Gus is as it was. Nothing was saved twice, and nothing says time passed working | G-3 |
+| S2 | Close Gus Test. **Restart Windows**. Open Gus Test | The notebook is as before | G-4 |
+| R1 | Settings → **Back up now** to a USB stick (or another folder) | It says where it was saved, and when | Backup |
+| R2 | Settings → **Check a saved backup**, choosing that file | It says the backup is complete and readable | Verify |
+| R3 | Add a capture "after the backup". Settings → **Restore from a backup** → that backup; read the warning; agree | The notebook is the backup's (the capture is gone), and a recovery copy is listed | Restore drill |
+| R4 | Settings → Recovery copies → **Put back…** the copy made by R3 | The capture "after the backup" is back | Put back |
+| T1 | Settings → Transfer → read the statement, confirm, **Hand over editing** to a file | It says this device is read-only now, and shows recipes still | Handover wording |
+| T2 | Open `open-other.cmd`; in that window, Settings → Transfer → **Receive** the file | It receives it, restarts and shows a code | Receipt |
+| T3 | Back in Gus Test: type the code | It confirms, and stays read-only | Confirmation |
+| T4 | In the other window: change a capture's words, **Hand over** back. In Gus Test: **Receive** it | The change is there; Gus Test edits again; the other is read-only | Hand-back |
+| T5 | Read each message of T1 to T4 again, as a chef would on a busy evening | Note anything unclear. This is a usefulness check, not a pass or fail | Wording |
+| G6 | Install Gus Development; open it beside Gus Test | Each shows its own name and folder in Settings → About; a capture in one isn't in the other | G-6 |
+| U1 | Uninstall Gus Development (and Gus Test, unless kept for M-6) | Each is removed from the Start menu. Its notebook folder stays (Windows leaves it) | Uninstall |
+
+Tell me each step's result (pass, fail, or what happened instead) and anything else you noticed.
