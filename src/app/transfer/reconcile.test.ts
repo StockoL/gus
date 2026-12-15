@@ -13,6 +13,7 @@ import { recordOutcome, useAsEvidence } from '../capture/interpret';
 import { restoreBackupFile, writeBackupFile } from '../../data/backup/fileBackup';
 import { createCapture, deleteCapture, editCapture, link, setCaptureRestriction } from '../../data/captures';
 import { checkIntegrity } from '../../data/integrity';
+import { addDishLine, createDish } from '../../data/dishes';
 import { addMedia, collectUnreferencedBlobs, getBlob, sha256Hex } from '../../data/mediaStore';
 import { ensureNotebook, updateRecord } from '../../data/records';
 import { GusDatabase, RECORD_TABLES, type BranchRecord, type Capture, type RecordBase } from '../../data/schema';
@@ -295,6 +296,42 @@ describe('what a version needs comes with it', () => {
       expect((await db.captures.get(ids.c0))!.title).toBe('Tablet');
       expect(await outstandingCount(db)).toBe(1);
       expect(await checkIntegrity(db, { deep: true })).toEqual([]);
+    });
+  });
+});
+
+describe('relationships and aggregates', () => {
+  it('using a new dish line brings its new dish with it; a line whose dish was left out is refused', async () => {
+    const { tablet, desk, ids } = await twoBranches();
+    await tablet.run((db) => editCapture(db, ids.c0, { title: 'Tablet' }));
+    const made = await desk.run(async (db) => {
+      const ingredientId = (await db.ingredients.toArray()).find((i) => !i.deletedAt)!.id;
+      const a = await createDish(db, { name: 'Desk dish A', classification: 'unknown', kitchenId: null });
+      const b = await createDish(db, { name: 'Desk dish B', classification: 'unknown', kitchenId: null });
+      const target = { kind: 'ingredient' as const, ingredientId, productId: null };
+      return { a, b, la: await addDishLine(db, a, target, { quantityText: '60 g' }), lb: await addDishLine(db, b, target) };
+    });
+    const back = set.file('back');
+    await desk.run((db) => handOver(db, back, APP));
+    expect(((await tablet.run((db) => receiveHandover(db, back))) as Receipt).kind).toBe('diverged');
+    await tablet.run(async (db) => {
+      // The line alone: its dish comes with it, so the dish is never without its aggregate root.
+      const la = `dishLines:${made.la}`;
+      const { written } = await useVersion(db, la, (await kept(db, la))[0]!.id, await fingerprintOf(db, la));
+      expect(written.sort()).toEqual([`dishes:${made.a}`, la].sort());
+      expect((await db.dishLines.get(made.la))!.dishId).toBe(made.a);
+      expect((await db.dishes.get(made.a))!.deletedAt).toBeNull();
+
+      // Dish B left out: its line can't come across without it, and nothing changes.
+      const b = `dishes:${made.b}`;
+      await keepThisVersion(db, b, await fingerprintOf(db, b));
+      const lb = `dishLines:${made.lb}`;
+      const unchanged = await records(db);
+      await expect(useVersion(db, lb, (await kept(db, lb))[0]!.id, await fingerprintOf(db, lb))).rejects.toBeInstanceOf(ReconcileError);
+      expect(await records(db)).toEqual(unchanged);
+      await keepThisVersion(db, lb, await fingerprintOf(db, lb));
+      expect(await outstandingCount(db)).toBe(0);
+      expect(await checkIntegrity(db)).toEqual([]);
     });
   });
 });
