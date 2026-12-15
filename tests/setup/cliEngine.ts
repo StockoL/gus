@@ -6,7 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, ReadBackupResult, RecoveryListing, Row, Rows, TextHits, WriteBackupRequest } from '../../src/data/store/engine';
+import type { Adoption, BlobCheck, BlobInfo, Commit, CommitResult, Decl, Engine, Job, JobKind, OpenInfo, Query, ReadBackupRequest, ReadBackupResult, RecoveryListing, Row, Rows, TextHits, WriteBackupRequest } from '../../src/data/store/engine';
 import { StoreError } from '../../src/data/store/engine';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
@@ -126,8 +126,11 @@ export class CliEngine implements Engine {
   notebookVector(name: string, tables: readonly string[]): Promise<Record<string, number>> {
     return this.call('notebookVector', { name, tables });
   }
-  adopt(from: string): Promise<{ recovery: string }> {
-    return this.call('adopt', { from });
+  adopt(from: string, how: Adoption = {}): Promise<{ recovery: string }> {
+    return this.call('adopt', { from, how });
+  }
+  copyNotebook(to: string): Promise<{ seq: number }> {
+    return this.call('copyNotebook', { to });
   }
   /** Test builds only: the core's private bytes now and at their peak (0 where not measured). */
   testPrivateMemory(): Promise<{ privateBytes: number; peakPrivateBytes: number }> {

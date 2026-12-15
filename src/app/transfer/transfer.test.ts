@@ -24,7 +24,8 @@ import { addMedia } from '../../data/mediaStore';
 import { createRecord, ensureNotebook, setSetting, updateRecord } from '../../data/records';
 import { DERIVED_TABLES, GusDatabase, RECORD_TABLES, type DeviceMeta, type MenuSectionAssignment, type RecordBase, type Source } from '../../data/schema';
 import { engine, setEngine, type Engine } from '../../data/store/engine';
-import { syntheticImage } from '../../data/testing';
+import { freshNotebook, syntheticImage } from '../../data/testing';
+import { takeAuthorityHere } from '../../data/transfer/authority';
 import { deleteUncertainty, recordUncertainty, reopenUncertainty, resolveUncertainty } from '../../data/uncertainties';
 import { notebookVector, receivePackage, TransferError, writePackage, type PackageManifest } from '../../data/transfer/package';
 
@@ -67,9 +68,12 @@ const APP = { appVersion: '0.0.0-test' };
  * uncertainties resolved, reopened and deleted, restricted records, tombstones.
  */
 async function wholeNotebook(): Promise<{ db: GusDatabase; ids: Record<string, string> }> {
-  const db = new GusDatabase(`gus-unit-tablet-${crypto.randomUUID()}`);
-  await db.open();
+  // The tablet's working notebook: the library fixture restored into it, then authority taken here
+  // deliberately (a restored notebook never brings authority with it: D178 U-2).
+  const db = await freshNotebook();
   await restoreBackupFile(db, join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'notebooks', 'library.zip'), { newEpoch: true });
+  await expect(createCapture(db, { body: 'Before authority is taken' })).rejects.toMatchObject({ code: 'read-only' });
+  await takeAuthorityHere(db);
   await ensureNotebook(db);
   const formulation = (await db.formulations.toArray()).find((f) => f.adoptedRevisionId && !f.deletedAt)!;
   const revision = (await db.formulationRevisions.get(formulation.adoptedRevisionId!))!;
@@ -121,13 +125,9 @@ async function emptyDesk(): Promise<GusDatabase> {
 async function deskReceivesWhole(path: string): Promise<GusDatabase> {
   return desk(async () => {
     const db = await emptyDesk();
-    const receipt = await receivePackage(db, path, {
-      adoptInto: async (staging) => {
-        db.close();
-        await engine().adopt(staging.name);
-      },
-    });
+    const receipt = await receivePackage(db, path);
     expect(receipt.kind).toBe('adopt');
+    db.close();
     const adopted = new GusDatabase('gus');
     await adopted.open();
     await ensureNotebook(adopted);

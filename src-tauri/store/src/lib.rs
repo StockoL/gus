@@ -19,6 +19,7 @@
 //! A restore switches notebooks by a recorded step (switch.rs); the
 //! installation's identity is a file of its own, outside every database (identity.rs).
 
+pub mod authority;
 pub mod backup;
 pub mod identity;
 pub mod jobs;
@@ -974,7 +975,14 @@ impl Store {
             }
         }
         kill_point("commit:prepared");
+        let writes_records = prepared.iter().any(|(table, ..)| db.tables.get(table).is_some_and(|t| t.record));
+        let has_meta = db.tables.contains_key("meta");
         let tx = db.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Editing authority (F9): records are written only by the device that holds the notebook.
+        // A storage upgrade is exempt: every device runs the same mechanical upgrade on its copy.
+        if writes_records && c.set_version.is_none() {
+            crate::authority::check_writable(&tx, has_meta, &c.writes)?;
+        }
         for (table, rev) in &c.expect_tables {
             if !db.tables.contains_key(table) {
                 return Err(StoreError::new("no-table", format!("no table \"{table}\"")));

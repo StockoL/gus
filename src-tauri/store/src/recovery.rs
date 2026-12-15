@@ -62,7 +62,7 @@ pub fn parse_name(file: &str) -> Option<(String, u64, Option<u32>)> {
     }
     let rest = stem.strip_prefix(&format!("{NOTEBOOK}.before-"))?;
     let (reason, ms) = rest.rsplit_once('-')?;
-    if !["restore", "import", "put-back"].contains(&reason) || ms.is_empty() || !ms.chars().all(|c| c.is_ascii_digit()) {
+    if !["restore", "import", "put-back", "receive"].contains(&reason) || ms.is_empty() || !ms.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
     Some((reason.into(), ms.parse().ok()?, None))

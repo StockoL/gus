@@ -159,7 +159,9 @@ export interface Engine {
    * recorded step that a restart finishes if the app ends part-way. The old
    * notebook is kept; answers its recovery copy's file name.
    */
-  adopt(from: string): Promise<{ recovery: string }>;
+  adopt(from: string, how?: Adoption): Promise<{ recovery: string }>;
+  /** A copy of the working notebook as a staging database (F9 receipt); answers its commit counter then. */
+  copyNotebook(to: string): Promise<{ seq: number }>;
   /** Puts a recovery copy back as the notebook, keeping the one it replaces as another (F2 W2). */
   putBack(recovery: string): Promise<{ recovery: string }>;
   /** Every recovery copy, with its reason, date, size and the media only it refers to (F2 W3). */
@@ -216,7 +218,7 @@ export interface WriteBackupRequest {
 /** A recovery copy kept beside the notebook (store/src/recovery.rs). */
 export interface RecoveryCopy {
   file: string;
-  reason: 'pre-upgrade' | 'restore' | 'import' | 'put-back';
+  reason: 'pre-upgrade' | 'restore' | 'import' | 'put-back' | 'receive';
   madeAtMs: number;
   storageVersion: number | null;
   databaseBytes: number;
@@ -254,6 +256,18 @@ export interface ReadBackupResult {
   counts?: Record<string, number>;
   staged?: boolean;
   mediaRestored: number;
+}
+
+/**
+ * How a staging database is switched in (F9). By default this device's editing
+ * authority is carried into it, so restored contents never bring authority
+ * (D178 U-2). A checked receipt keeps the authority it wrote, and is refused
+ * if the notebook changed (its commit counter) since it was copied.
+ */
+export interface Adoption {
+  expectSeq?: number;
+  keepAuthority?: boolean;
+  reason?: 'restore' | 'receive';
 }
 
 let current: Engine | null = null;

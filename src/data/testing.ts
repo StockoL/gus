@@ -16,7 +16,8 @@ export async function freshNotebook(): Promise<GusDatabase> {
   await empty.open();
   await ensureNotebook(empty);
   empty.close();
-  await storeEngine().adopt(empty.name);
+  // A new notebook made here: this device holds it (its own authority row, kept by the switch).
+  await storeEngine().adopt(empty.name, { keepAuthority: true });
   const db = new GusDatabase('gus'); // config/deployment → workingDatabaseName (not imported: the guards' tsconfig has no build constants)
   await db.open();
   return db;

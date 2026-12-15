@@ -96,6 +96,13 @@ export function loosen(
 /** Each kind of disclosure is checked on its own; enabling one never enables another. */
 export type DisclosurePurpose =
   | 'encrypted-continuity'
+  /**
+   * A transfer package (F9; D178 U-4): a file the chef carries between their own
+   * devices. Not encrypted, and nothing verifies where it ends up. Restricted
+   * material may travel only once the chef has confirmed, on this device, that
+   * they may carry it this way. Confirming it allows nothing else.
+   */
+  | 'checked-transfer'
   | 'share'
   | 'publish'
   | 'external-ai'
@@ -116,6 +123,8 @@ export interface DisclosurePermissions {
   continuityEnabled?: boolean;
   /** The chef has confirmed they're authorised to keep and transfer workplace material this way (directive §27). */
   continuityCoversRestricted?: boolean;
+  /** The chef has confirmed, on this device, that transfer packages may carry restricted material to their own devices (D178 U-4). */
+  checkedTransferConfirmed?: boolean;
   /** Items the chef has explicitly decided to share, one by one. */
   shareDecisions?: ReadonlySet<string>;
 }
@@ -123,6 +132,7 @@ export interface DisclosurePermissions {
 export type DisclosureRefusal =
   | 'continuity-not-enabled'
   | 'restricted-needs-continuity-confirmation'
+  | 'restricted-needs-transfer-confirmation'
   | 'restricted-needs-share-decision'
   | 'restricted-never-published'
   | 'not-in-initial-release'
@@ -149,6 +159,8 @@ function refusal(item: PayloadItem, purpose: DisclosurePurpose, permissions: Dis
     case 'encrypted-continuity':
       if (!permissions.continuityEnabled) return 'continuity-not-enabled';
       return restricted && !permissions.continuityCoversRestricted ? 'restricted-needs-continuity-confirmation' : null;
+    case 'checked-transfer':
+      return restricted && !permissions.checkedTransferConfirmed ? 'restricted-needs-transfer-confirmation' : null;
     case 'share':
       return restricted && !permissions.shareDecisions?.has(item.id) ? 'restricted-needs-share-decision' : null;
     case 'publish':

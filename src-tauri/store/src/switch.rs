@@ -21,6 +21,21 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
+/// How a staging database is switched in (F9 receipt).
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Adoption {
+    /// Refuse unless the notebook's commit counter is still this.
+    #[serde(default)]
+    pub expect_seq: Option<i64>,
+    /// Keep an authority row the staging database already has (a checked receipt).
+    #[serde(default)]
+    pub keep_authority: bool,
+    /// Names the recovery copy (`restore` by default; `receive` for a receipt).
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Switch {
@@ -100,7 +115,89 @@ impl Store {
         if !self.path(from).exists() {
             return Err(StoreError::new("not-found", format!("no staging database \"{from}\"")));
         }
-        self.switch_in(from, "restore")
+        self.adopt_with(from, Adoption::default())
+    }
+
+    /// `adopt`, with what a receipt (F9) needs: refused if the notebook has
+    /// changed since `expect_seq` (its commit counter when the staging copy was
+    /// made), and either carrying this device's authority into the incoming
+    /// notebook (a restore: contents never bring authority, D178 U-2) or keeping
+    /// the authority a receipt wrote there after checking it.
+    pub fn adopt_with(&mut self, from: &str, how: Adoption) -> Result<String> {
+        valid_name(from)?;
+        if !from.starts_with("gus-staging-") {
+            return Err(StoreError::new("bad-name", "Only a staging database can replace the notebook."));
+        }
+        if !self.path(from).exists() {
+            return Err(StoreError::new("not-found", format!("no staging database \"{from}\"")));
+        }
+        if let Some(expected) = how.expect_seq {
+            if self.notebook_seq()? != expected {
+                return Err(StoreError::new("changed", "The notebook changed while the package was being received, so nothing was changed. Receive it again."));
+            }
+        }
+        self.close(from);
+        self.carry_authority(from, how.keep_authority)?;
+        kill_point("adopt:authority");
+        self.switch_in(from, how.reason.as_deref().unwrap_or("restore"))
+    }
+
+    /// The working notebook's commit counter (0 when there is none yet).
+    pub fn notebook_seq(&self) -> Result<i64> {
+        if let Some(db) = self.dbs.get(NOTEBOOK) {
+            return Ok(db.conn.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?);
+        }
+        if !self.path(NOTEBOOK).exists() {
+            return Ok(0);
+        }
+        let conn = rusqlite::Connection::open_with_flags(self.path(NOTEBOOK), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Ok(conn.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0)).optional()?.unwrap_or(0))
+    }
+
+    /// A copy of the working notebook as a staging database (F9 receipt): the
+    /// changes are applied and checked there, and switched in only if the
+    /// notebook hasn't changed since. Answers the notebook's commit counter at the copy.
+    pub fn copy_notebook(&mut self, to: &str) -> Result<i64> {
+        valid_name(to)?;
+        if !to.starts_with("gus-staging-") {
+            return Err(StoreError::new("bad-name", "A copy of the notebook is only made as a staging database."));
+        }
+        if self.path(to).exists() {
+            return Err(StoreError::new("exists", format!("\"{to}\" already exists")));
+        }
+        let db = self.db(NOTEBOOK)?;
+        let before: i64 = db.conn.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?;
+        let target = self.path(to);
+        if let Err(e) = db.conn.execute("vacuum into ?1", [target.to_string_lossy()]).map_err(StoreError::from) {
+            let _ = fs::remove_file(&target);
+            return Err(e);
+        }
+        let after: i64 = db.conn.query_row("select v from _gus where k = 'seq'", [], |r| r.get(0))?;
+        if before != after {
+            let _ = fs::remove_file(&target);
+            return Err(StoreError::new("changed", "The notebook changed while it was being copied. Try again."));
+        }
+        kill_point("receive:copied");
+        Ok(before)
+    }
+
+    /// Writes this device's current authority into the incoming database, unless
+    /// `keep` and the incoming database already has its own (written by a receipt).
+    fn carry_authority(&self, stem: &str, keep: bool) -> Result<()> {
+        let mut incoming = rusqlite::Connection::open_with_flags(self.path(stem), rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        incoming.busy_timeout(std::time::Duration::from_secs(5))?;
+        incoming.execute_batch("pragma synchronous=full;")?;
+        if keep && crate::authority::has_row(&incoming)? {
+            return Ok(());
+        }
+        let row = match self.dbs.get(NOTEBOOK) {
+            Some(db) => crate::authority::current_row(&db.conn)?,
+            None if self.path(NOTEBOOK).exists() => crate::authority::current_row(&rusqlite::Connection::open_with_flags(self.path(NOTEBOOK), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?)?,
+            None => serde_json::json!({ "key": crate::authority::AUTHORITY, "value": { "notebookId": null, "state": "holder", "since": null } }),
+        };
+        crate::authority::write_row(&mut incoming, &row)?;
+        incoming.execute_batch("pragma wal_checkpoint(truncate);")?;
+        Ok(())
     }
 
     /// Puts a recovery copy back as the notebook (made for the Mep import's
@@ -114,7 +211,7 @@ impl Store {
     pub fn put_back(&mut self, recovery: &str) -> Result<String> {
         let stem = recovery.strip_suffix(".sqlite").unwrap_or(recovery);
         let digits = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit());
-        let before = stem.strip_prefix("gus.before-").and_then(|rest| rest.rsplit_once('-')).is_some_and(|(reason, time)| ["restore", "import", "put-back", "upgrade"].contains(&reason) && digits(time));
+        let before = stem.strip_prefix("gus.before-").and_then(|rest| rest.rsplit_once('-')).is_some_and(|(reason, time)| ["restore", "import", "put-back", "upgrade", "receive"].contains(&reason) && digits(time));
         let pre_upgrade = stem.strip_prefix("gus.pre-upgrade-v").and_then(|rest| rest.split_once('-')).is_some_and(|(version, time)| digits(version) && digits(time));
         let ok = before || pre_upgrade;
         if !ok || stem.contains(['/', '\\']) {
@@ -126,6 +223,8 @@ impl Store {
         self.close(stem);
         self.fresh_identity(stem)?;
         kill_point("put-back:identity");
+        // The copy's authority is history: this device's authority now goes with it (D178 U-2).
+        self.carry_authority(stem, false)?;
         self.switch_in(stem, "put-back")
     }
 

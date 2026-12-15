@@ -15,9 +15,12 @@ use std::sync::Mutex;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 
-/// Paths the chef chose and the page hasn't used yet.
+/// Paths the chef chose and the page hasn't used yet; and transfer packages the
+/// chef chose to receive, which may be read again while the app runs (reading a
+/// package changes nothing, and receiving one may need a second reading: after
+/// the chef agrees to a replacement, F9).
 #[derive(Default)]
-pub struct Granted(Mutex<HashSet<PathBuf>>);
+pub struct Granted(Mutex<HashSet<PathBuf>>, Mutex<HashSet<PathBuf>>);
 
 /// Folders the chef chose to import from, as the file system names them (canonical).
 #[derive(Default)]
@@ -34,6 +37,10 @@ pub enum Purpose {
     AddFile,
     /// A folder of notes, photos and files to import as captures (F3.5).
     ImportFolder,
+    /// Where to save a transfer package (F9).
+    SaveTransfer,
+    /// A transfer package to receive (F9).
+    OpenTransfer,
 }
 
 /// Shows the native dialog; answers the chosen path, or null if the chef cancelled.
@@ -43,6 +50,8 @@ pub fn choose_file(app: AppHandle, granted: tauri::State<'_, Granted>, folders: 
     if purpose == Purpose::ImportFolder {
         let folder = std::fs::canonicalize(&chosen).ok().filter(|f| f.is_dir())?;
         folders.0.lock().unwrap_or_else(|p| p.into_inner()).insert(folder);
+    } else if purpose == Purpose::OpenTransfer {
+        granted.1.lock().unwrap_or_else(|p| p.into_inner()).insert(chosen.clone());
     } else {
         granted.0.lock().unwrap_or_else(|p| p.into_inner()).insert(chosen.clone());
     }
@@ -161,6 +170,8 @@ fn native(app: &AppHandle, purpose: Purpose, suggested_name: Option<String>) -> 
         Purpose::OpenBackup => dialog.add_filter("Gus backup", &["zip"]).blocking_pick_file(),
         Purpose::AddFile => dialog.blocking_pick_file(),
         Purpose::ImportFolder => dialog.blocking_pick_folder(),
+        Purpose::SaveTransfer => dialog.add_filter("Gus transfer package", &["gus-transfer"]).set_file_name(suggested_name.unwrap_or_else(|| "gus.gus-transfer".into())).blocking_save_file(),
+        Purpose::OpenTransfer => dialog.add_filter("Gus transfer package", &["gus-transfer"]).blocking_pick_file(),
     }?;
     picked.into_path().ok()
 }
@@ -178,6 +189,12 @@ pub fn check(granted: &Granted, folders: &GrantedFolders, message: &Value) -> Re
     let is_add = message.get("op").and_then(Value::as_str) == Some("addFile");
     if let (true, Some(p)) = (is_add, &path) {
         if inside_chosen_folder(folders, p) {
+            return Ok(());
+        }
+    }
+    let reads_package = message.get("op").and_then(Value::as_str) == Some("readBackup") && message.pointer("/request/package").and_then(Value::as_bool) == Some(true);
+    if let (true, Some(p)) = (reads_package, &path) {
+        if granted.1.lock().unwrap_or_else(|p| p.into_inner()).contains(p) {
             return Ok(());
         }
     }

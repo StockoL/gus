@@ -41,6 +41,12 @@ describe('classifyReceipt', () => {
     expect(classifyReceipt(pkg({ a: 5, b: 2 }, { a: 3, b: 2 }), receiver({ a: 3, b: 3 }))).toBe('diverged');
     expect(classifyReceipt(pkg({ a: 5 }, null), receiver({ a: 3, b: 1 }))).toBe('diverged');
   });
+  it('judges replay by handover turn: a later handover moves authority even with nothing new; an earlier one is ignored', () => {
+    expect(classifyReceipt({ ...pkg({ a: 5 }, { a: 5 }), turn: 2 }, { ...receiver({ a: 5 }), turn: 1 })).toBe('apply');
+    expect(classifyReceipt({ ...pkg({ a: 5 }, { a: 5 }), turn: 2 }, { ...receiver({ a: 5 }), turn: 2 })).toBe('duplicate');
+    expect(classifyReceipt({ ...pkg({ a: 6 }, { a: 5 }), turn: 1 }, { ...receiver({ a: 5 }), turn: 3 })).toBe('duplicate');
+    expect(classifyReceipt({ ...pkg({ a: 6 }, { a: 5 }), turn: 4 }, { ...receiver({ a: 5 }), turn: 3 })).toBe('apply');
+  });
 });
 
 describe('recordStep', () => {

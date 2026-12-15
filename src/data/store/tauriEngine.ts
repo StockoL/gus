@@ -8,7 +8,7 @@
  * transport from src/platform/ipc.ts, the only place that does.
  */
 
-import { notifyChange, StoreError, type BlobCheck, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type Job, type JobKind, type OpenInfo, type Query, type ReadBackupRequest, type ReadBackupResult, type RecoveryListing, type Row, type Rows, type TextHits, type WriteBackupRequest } from './engine';
+import { notifyChange, StoreError, type BlobCheck, type BlobInfo, type Commit, type CommitResult, type Decl, type Engine, type Job, type JobKind, type OpenInfo, type Query, type Adoption, type ReadBackupRequest, type ReadBackupResult, type RecoveryListing, type Row, type Rows, type TextHits, type WriteBackupRequest } from './engine';
 
 /** How messages reach the app (src/platform/ipc.ts). */
 export interface Transport {
@@ -124,8 +124,11 @@ export class TauriEngine implements Engine {
   notebookVector(name: string, tables: readonly string[]): Promise<Record<string, number>> {
     return this.send('notebookVector', { name, tables });
   }
-  adopt(from: string): Promise<{ recovery: string }> {
-    return this.send('adopt', { from });
+  adopt(from: string, how: Adoption = {}): Promise<{ recovery: string }> {
+    return this.send('adopt', { from, how });
+  }
+  copyNotebook(to: string): Promise<{ seq: number }> {
+    return this.send('copyNotebook', { to });
   }
   putBack(recovery: string): Promise<{ recovery: string }> {
     return this.send('putBack', { recovery });

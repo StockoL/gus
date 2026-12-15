@@ -24,6 +24,8 @@ import type { BackupManifest } from '../backup/format';
 import { rebuildIndexesInBatches, updateIndexesForDish, updateIndexesForFormulation } from '../indexes';
 import { checkIntegrity } from '../integrity';
 import { ensureNotebook, readNotebookIdentity } from '../records';
+import { confirmationCode, holdsAuthority, readAuthority, receivedAuthority, type ReceivedMark } from './authority';
+import { incorporate, type Incorporation } from './captureStore';
 import { tablesWithFixes, upgradeRows } from '../rowFixes';
 import { GusDatabase, RECORD_TABLES, SCHEMA_VERSION, type NotebookMeta, type RecordBase } from '../schema';
 import { engine, StoreError } from '../store/engine';
@@ -37,6 +39,10 @@ export interface TransferHeader {
   senderDeviceId: string;
   head: Record<string, number>;
   base: Record<string, number> | null;
+  /** Captures made without authority, sent to the device that has it: authority doesn't move. */
+  captureOnly?: boolean;
+  /** The handover turn it moves authority at (data/transfer/authority.ts → Authority.turn). */
+  turn?: number;
 }
 
 export interface PackageManifest extends Omit<BackupManifest, 'format' | 'backupFormatVersion' | 'kind'> {
@@ -53,24 +59,29 @@ export type TransferProblem =
   | 'newer-schema'
   | 'older-schema'
   | 'conflict'
-  | 'integrity';
+  | 'integrity'
+  | 'not-held';
 
 export class TransferError extends Error {
   constructor(
     readonly problem: TransferProblem,
     message: string,
+    /** The package is a complete notebook that may replace this one, if the chef agrees (D178 U-2). */
+    readonly replaceable = false,
   ) {
     super(message);
   }
 }
 
-const RECEIPT_TEXT: Record<Exclude<ReceiptKind, 'adopt' | 'apply'>, string> = {
+const RECEIPT_TEXT: Record<Exclude<ReceiptKind, 'adopt' | 'apply'> | 'other-epoch-replaceable', string> = {
   duplicate: 'This package has already been received here. Nothing was changed.',
   stale: 'This package is older than this notebook: it was made before changes this notebook already has. Nothing was changed.',
   'needs-complete': 'This package leaves out changes this notebook doesn’t have. Nothing was changed: make a complete package on the other device.',
   diverged: 'Both devices have changes the other hasn’t seen. Nothing was changed.',
   'other-notebook': 'This package is from a different notebook. Nothing was changed.',
-  'other-epoch': 'This package is from the same notebook after it was replaced on one device (a restore). Nothing was changed.',
+  'other-epoch': 'This package is from the same notebook after it was replaced on one device (a restore). Nothing was changed: save a complete package on the other device.',
+  'other-epoch-replaceable':
+    'This package is from the same notebook after it was replaced on one device (a restore). Nothing was changed. It holds the whole notebook: it can replace the notebook here if you agree, and the notebook as it is now is kept as a recovery copy.',
 };
 
 /** The core's refusals of a file, in the chef's words. */
@@ -115,10 +126,10 @@ async function isEmpty(db: GusDatabase): Promise<boolean> {
  * it doesn't cover (and the media of the media records among them); without one,
  * every record. The core reads the file back before keeping it.
  */
-export async function writePackage(db: GusDatabase, path: string, options: { appVersion: string; base?: VersionVector | null; packageId?: string }): Promise<PackageManifest> {
+export async function writePackage(db: GusDatabase, path: string, options: { appVersion: string; base?: VersionVector | null; packageId?: string; captureOnly?: boolean; turn?: number }): Promise<PackageManifest> {
   const { device } = await ensureNotebook(db);
   await db.open();
-  const header = { packageId: options.packageId ?? crypto.randomUUID(), senderDeviceId: device.deviceId };
+  const header = { packageId: options.packageId ?? crypto.randomUUID(), senderDeviceId: device.deviceId, ...(options.captureOnly ? { captureOnly: true } : {}), ...(options.turn !== undefined ? { turn: options.turn } : {}) };
   const written = (await engine().writeBackup({
     name: db.name,
     out: path,
@@ -156,32 +167,55 @@ export async function stagePackage(staging: GusDatabase, path: string): Promise<
   }
 }
 
+/** A capture-only package received: its captures joined the notebook here. */
+export interface CapturesReceipt {
+  kind: 'captures';
+  manifest: PackageManifest;
+  incorporation: Incorporation;
+}
+
 export interface Receipt {
-  kind: 'adopt' | 'apply';
+  /** `replace`: a complete package in place of a notebook replaced on one side, agreed (D178 U-2). */
+  kind: 'adopt' | 'apply' | 'replace';
   manifest: PackageManifest;
   /** Records added or brought forward, by table. */
   changed: Record<string, number>;
+  /** The code to show, for the sender to confirm the handover. */
+  code: string;
+  /** The notebook as it was, kept beside it (a recovery copy). */
+  recovery: string;
   /** Seconds each step took (for measurement). */
   timings: Record<string, number>;
 }
 
+/** Staging databases a receipt makes; any left by an interrupted receipt are removed at the next start. */
+export const RECEIPT_STAGING = ['package-', 'receive-'] as const;
+
 /**
- * Receives a package into `db`. Refusals (TransferError) change nothing.
+ * Receives a package into the working notebook `db` (FPU §5.1 a–b; D178).
+ * Nothing is changed in the notebook until everything has been checked:
  *
- * - `apply`: the records are brought forward into `db` in one commit; the
- *   derived indexes are then rebuilt and the notebook checked.
- * - `adopt` (`db` holds no records): the package is a whole notebook; it is
- *   finished in staging, like a restore keeping its epoch, and `adoptInto`
- *   puts it in place. Without `adoptInto`, adoption is refused (the app
- *   switches notebooks by the core's recorded switch: checkpoint 2).
+ * 1. the package is read into a staging database, every hash checked;
+ * 2. it is classified from vectors against the notebook; refusals stop here;
+ * 3. the changes are applied to a COPY of the notebook (or, for an empty
+ *    notebook, the whole package is finished like a restore), together with
+ *    the authority this device takes by receiving, and the result is checked
+ *    by the integrity checker;
+ * 4. only then is it switched in, by the core's recorded switch, which keeps
+ *    the notebook as it was as a recovery copy and is refused if the notebook
+ *    changed since step 3 began.
+ *
+ * If the process ends at any point before step 4 records the switch, the
+ * notebook is as it was, with its authority (the staging databases are
+ * removed at the next start). From the record on, the switch is finished at
+ * the next start, authority included: it travels in the switched-in notebook.
+ * A failed check discards the copy: the notebook, still read-only if it was,
+ * is untouched. The caller reopens the notebook afterwards (the app starts again).
  */
-export async function receivePackage(
-  db: GusDatabase,
-  path: string,
-  options: { adoptInto?: (staging: GusDatabase) => Promise<void> } = {},
-): Promise<Receipt> {
-  const staging = new GusDatabase(stagingDatabaseName(`receive-${crypto.randomUUID()}`));
-  let kept = false;
+export async function receivePackage(db: GusDatabase, path: string, options: { replace?: boolean } = {}): Promise<Receipt | CapturesReceipt> {
+  const pkg = new GusDatabase(stagingDatabaseName(`package-${crypto.randomUUID()}`));
+  const copy = new GusDatabase(stagingDatabaseName(`receive-${crypto.randomUUID()}`));
+  let switched: GusDatabase | null = null;
   const timings: Record<string, number> = {};
   let mark = performance.now();
   const lap = (name: string) => {
@@ -190,38 +224,63 @@ export async function receivePackage(
     mark = t;
   };
   try {
-    await staging.open();
-    const staged = await stagePackage(staging, path);
+    await pkg.open();
+    const staged = await stagePackage(pkg, path);
     lap('stage');
     const { manifest } = staged;
-    const facts: PackageFacts = { notebookId: staged.notebook.notebookId, epoch: staged.notebook.epoch, head: manifest.transfer.head, base: manifest.transfer.base };
+    // Captures made without authority: added here, where authority is held; nothing else moves.
+    if (manifest.transfer.captureOnly) return { kind: 'captures', manifest, incorporation: await incorporateStaged(db, pkg, staged) };
+    const facts: PackageFacts = { notebookId: staged.notebook.notebookId, epoch: staged.notebook.epoch, head: manifest.transfer.head, base: manifest.transfer.base, turn: manifest.transfer.turn };
+    await db.open();
     const empty = await isEmpty(db);
     const identity = empty ? undefined : await readNotebookIdentity(db);
-    const kind = classifyReceipt(facts, {
+    const before = await readAuthority(db);
+    const classified = classifyReceipt(facts, {
       notebookId: identity?.notebookId ?? '',
       epoch: identity?.epoch ?? '',
       vector: empty ? {} : await notebookVector(db),
       empty,
+      turn: before.turn ?? 0,
     });
     lap('classify');
-    if (kind === 'adopt') {
-      if (!options.adoptInto) throw new TransferError('needs-complete', 'This notebook is new: it can only take a whole notebook, by the app’s receive step.');
-      await finishStagedRestore(staging, manifest as unknown as BackupManifest, { notebook: staged.notebook, counts: staged.counts }, { mediaRestored: staged.mediaRestored, blobRows: manifest.media }, { newEpoch: false });
-      await staging.close();
-      await options.adoptInto(staging);
-      kept = true;
-      lap('adopt');
-      return { kind, manifest, changed: { ...staged.counts }, timings };
+    // The same notebook, replaced on one side (a restore): a complete package may replace this
+    // notebook wholly, but only with the chef's explicit agreement, keeping it as a recovery copy (D178 U-2).
+    const whole = manifest.transfer.base === null && manifest.transfer.turn !== undefined && manifest.transfer.turn > (before.turn ?? 0);
+    const kind = classified === 'other-epoch' && whole && options.replace ? 'replace' : classified;
+    if (kind !== 'adopt' && kind !== 'apply' && kind !== 'replace') {
+      const replaceable = kind === 'other-epoch' && whole;
+      const text = kind === 'other-epoch' ? (replaceable ? RECEIPT_TEXT['other-epoch-replaceable'] : RECEIPT_TEXT['other-epoch']) : RECEIPT_TEXT[kind];
+      throw new TransferError(kind, text, replaceable);
     }
-    if (kind !== 'apply') throw new TransferError(kind, RECEIPT_TEXT[kind]);
-    const changed = await bringForward(db, staging, staged, lap);
-    return { kind, manifest, changed, timings };
+
+    const received: ReceivedMark = { packageId: manifest.transfer.packageId, turn: manifest.transfer.turn ?? 0, head: { ...manifest.transfer.head }, epoch: staged.notebook.epoch, at: new Date().toISOString() };
+    // The notebook's commit counter now: the switch is refused if anything is written meanwhile.
+    const { seq } = await engine().copyNotebook(copy.name);
+    let changed: Record<string, number>;
+    if (kind === 'adopt' || kind === 'replace') {
+      // A whole notebook into an empty one (or, agreed, in place of this one): finished like a restore that keeps its epoch.
+      await finishStagedRestore(pkg, manifest as unknown as BackupManifest, { notebook: staged.notebook, counts: staged.counts }, { mediaRestored: staged.mediaRestored, blobRows: manifest.media }, { newEpoch: false });
+      await pkg.meta.put({ key: 'authority', value: receivedAuthority(kind === 'adopt' ? { notebookId: null, state: 'holder', since: null } : before, staged.notebook.notebookId, received) as unknown as Record<string, unknown> });
+      changed = { ...staged.counts };
+      switched = pkg;
+      lap('apply and check');
+    } else {
+      await copy.open();
+      await copy.meta.put({ key: 'authority', value: receivedAuthority(before, staged.notebook.notebookId, received) as unknown as Record<string, unknown> });
+      changed = await bringForward(copy, pkg, staged, lap);
+      switched = copy;
+    }
+    await switched.close();
+    const { recovery } = await engine().adopt(switched.name, { expectSeq: seq, keepAuthority: true, reason: 'receive' });
+    lap('switch');
+    return { kind, manifest, changed, code: await confirmationCode(received.packageId), recovery, timings };
   } catch (error) {
     throw asTransferError(error);
   } finally {
-    if (!kept) {
-      staging.close();
-      await GusDatabase.delete(staging.name);
+    // A switched-in database is the notebook now: its staging name no longer exists, and removing it does nothing.
+    for (const staging of [pkg, copy]) {
+      await staging.close().catch(() => undefined);
+      await GusDatabase.delete(staging.name).catch(() => undefined);
     }
   }
 }
@@ -286,4 +345,19 @@ async function bringForward(db: GusDatabase, staging: GusDatabase, staged: Stage
   lap('integrity');
   if (problems.length) throw new TransferError('integrity', `The notebook failed its integrity check after receiving: ${problems[0]!.table} ${problems[0]!.problem}.`);
   return Object.fromEntries([...writes].map(([name, rows]) => [name, rows.length]));
+}
+
+/**
+ * A staged capture-only package (captures made on a device without
+ * authority): its captures, media and associations are added here, where
+ * authority is held, by the capture store's incorporation (additive;
+ * associations assessed). Authority doesn't move. The package is read once,
+ * like any other (the desktop app lets a chosen file be read only so).
+ */
+async function incorporateStaged(db: GusDatabase, pkg: GusDatabase, staged: StagedPackage): Promise<Incorporation> {
+  if (!(await holdsAuthority(db))) throw new TransferError('not-held', 'Captures are added on the device that holds editing authority. Receive this package there.');
+  await pkg.meta.put({ key: 'notebook', value: { ...staged.notebook } });
+  const blobRows = staged.manifest.media.map((b) => ({ hash: b.hash, size: b.size, type: b.type, createdAt: new Date().toISOString() }));
+  if (blobRows.length) await pkg.table('blobs').bulkPut(blobRows);
+  return incorporate(db, pkg);
 }

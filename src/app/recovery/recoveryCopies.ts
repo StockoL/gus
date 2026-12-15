@@ -53,6 +53,7 @@ const REASONS: Record<RecoveryCopy['reason'], string> = {
   restore: 'Before a restore',
   import: 'Before an import from Mep',
   'put-back': 'Before a recovery copy was put back',
+  receive: 'Before a package from another device was received',
 };
 
 function megabytes(bytes: number): string {

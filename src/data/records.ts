@@ -48,6 +48,8 @@ export async function ensureNotebook(db: GusDatabase): Promise<{ notebook: Noteb
     if (!notebook) {
       notebook = { notebookId: crypto.randomUUID(), epoch: crypto.randomUUID(), createdAt: now() };
       await db.meta.put({ key: 'notebook', value: notebook });
+      // A notebook begun here is held here (F9): editing authority starts on the device that made it.
+      await db.meta.put({ key: 'authority', value: { notebookId: notebook.notebookId, state: 'holder', since: notebook.createdAt } });
     }
     let device = (await db.meta.get('device'))?.value as DeviceMeta | undefined;
     if (!device || (device.installationId !== undefined && device.installationId !== installationId)) {

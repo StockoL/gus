@@ -48,7 +48,9 @@ pub enum Msg {
     /// A notebook's version vector: the join of its records' vectors (F9).
     NotebookVector { name: String, tables: Vec<String> },
     /// Switches a checked staging database in (a restore, switch.rs).
-    Adopt { from: String },
+    Adopt { from: String, #[serde(default)] how: crate::switch::Adoption },
+    /// A copy of the working notebook as a staging database (F9 receipt); answers its commit counter.
+    CopyNotebook { to: String },
     /// Puts a recovery copy back as the notebook, with a renewed identity (switch.rs).
     PutBack { recovery: String },
     /// Every recovery copy, with what removing it would free (F2 W3).
@@ -121,7 +123,8 @@ pub fn run(store: &mut Store, msg: Msg) -> Result<Value, StoreError> {
         Msg::WriteBackup { request } => crate::backup::write_backup(store, request)?,
         Msg::ReadBackup { request } => crate::backup::read_backup(store, request)?,
         Msg::NotebookVector { name, tables } => crate::backup::notebook_vector(store, &name, &tables)?,
-        Msg::Adopt { from } => json!({ "recovery": store.adopt(&from)? }),
+        Msg::Adopt { from, how } => json!({ "recovery": store.adopt_with(&from, how)? }),
+        Msg::CopyNotebook { to } => json!({ "seq": store.copy_notebook(&to)? }),
         Msg::PutBack { recovery } => json!({ "recovery": store.put_back(&recovery)? }),
         Msg::RecoveryCopies => to_json(store.recovery_copies()?)?,
         Msg::RemoveRecoveryCopy { file } => {

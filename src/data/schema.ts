@@ -92,8 +92,11 @@ export interface RecordBase {
 }
 
 export interface MetaRow {
-  /** `upgrade-v7`: what the v7 upgrade did here (upgrades/v7.ts); local, never backed up. */
-  key: 'notebook' | 'device' | 'upgrade-v7';
+  /**
+   * `upgrade-v7`: what the v7 upgrade did here (upgrades/v7.ts); local, never backed up.
+   * `authority`: this device's editing authority (F9; data/transfer/authority.ts); local, never backed up or transferred.
+   */
+  key: 'notebook' | 'device' | 'upgrade-v7' | 'authority';
   value: NotebookMeta | DeviceMeta | Record<string, unknown>;
 }
 

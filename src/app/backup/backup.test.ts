@@ -9,6 +9,7 @@ import { freshDatabase, syntheticImage } from '../../data/testing';
 import { collectGarbage } from '../media/collectGarbage';
 import type { DeviceMeta, NotebookMeta } from '../../data/schema';
 import { getSetting } from '../../data/records';
+import { takeAuthorityHere } from '../../data/transfer/authority';
 import { backUpNotebook, restoreNotebook, verifyBackupFile } from './backup';
 
 const dir = mkdtempSync(join(tmpdir(), 'gus-app-backup-'));
@@ -70,12 +71,15 @@ describe('restoring a backup over the working notebook', () => {
     const device = (await working.meta.get('device'))?.value as DeviceMeta | undefined;
     expect(device?.deviceId).not.toBe(sourceDevice.deviceId);
     expect((await GusDatabase.list()).filter((n) => n.startsWith('gus-staging-'))).toEqual([]);
+    // Restoring another notebook's backup brings its contents, never editing authority (D178 U-2).
+    await expect(setSetting(working, 'units', 'changed here')).rejects.toMatchObject({ code: 'read-only' });
     working.close();
   });
 
   it('a damaged backup changes nothing', async () => {
     const working = new GusDatabase('gus');
     await working.open();
+    await takeAuthorityHere(working);
     await setSetting(working, 'units', 'unchanged');
     const path = join(dir, 'damaged-restore.zip');
     writeFileSync(path, new Uint8Array([80, 75, 3, 4, 0]));
