@@ -16,7 +16,7 @@
  */
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,22 @@ type Running = {
 let nextPort = 9400 + (process.pid % 200) * 3;
 
 /**
+ * The launch trace (F10 worker diagnostic, `reports/F10-WORKER-DIAGNOSTIC.md`
+ * phase 1): each step of starting, connecting to and ending the app, appended
+ * synchronously to `<run>/launch-trace.log`, so the last line written before
+ * the worker ends abruptly still says which step and attempt was under way.
+ * One line per event: time, worker pid, event, details.
+ */
+function trace(event: string, details: Record<string, unknown> = {}): void {
+  try {
+    mkdirSync(RUN_DIR, { recursive: true });
+    appendFileSync(join(RUN_DIR, 'launch-trace.log'), `${new Date().toISOString()} worker=${process.pid} ${event} ${JSON.stringify(details)}\n`);
+  } catch {
+    // Tracing never fails a journey.
+  }
+}
+
+/**
  * `ownFolder`: the test installation's own data folder, the one Windows gives
  * its identifier (…\AppData\Local\io.github.stockol.notebook.test), instead of
  * an empty temporary one. Only the isolation journey uses it.
@@ -82,19 +98,30 @@ async function launch(ownFolder = false, existing?: string): Promise<Running> {
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --use-fake-device-for-media-stream --use-fake-ui-for-media-stream`,
     },
   });
+  const journey = journeyName();
+  trace('spawned', { journey, port, app: child.pid });
+  child.once('exit', (code, signal) => trace('app-exit', { journey, port, app: child.pid, code, signal }));
   let browser: Browser | null = null;
   for (let i = 0; i < 80 && !browser; i++) {
+    trace('connect-try', { port, attempt: i });
     try {
       browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-    } catch {
+      trace('connected', { port, attempt: i });
+    } catch (e) {
+      trace('connect-failed', { port, attempt: i, error: String((e as Error).message ?? e).split('\n')[0] });
       await new Promise((r) => setTimeout(r, 250));
     }
   }
-  if (!browser) throw new Error(`The test app didn't open its debugging port (${APP})`);
+  if (!browser) {
+    trace('connect-gave-up', { port });
+    throw new Error(`The test app didn't open its debugging port (${APP})`);
+  }
   const context = browser.contexts()[0]!;
   const page = context.pages()[0] ?? (await context.waitForEvent('page'));
+  trace('page', { port });
   await page.waitForFunction(() => '__TAURI_INTERNALS__' in window);
   const about = await invoke<About>(page, 'about');
+  trace('ready', { port });
   if (!about.testHooks || !about.identifier.endsWith('.test')) throw new Error(`Not a test build: ${JSON.stringify(about)}`);
   const running: Running = {
     child,
@@ -116,6 +143,7 @@ async function launch(ownFolder = false, existing?: string): Promise<Running> {
 
 /** Ends the app (if it hasn't ended by itself), keeping its data. */
 async function end(running: Running): Promise<void> {
+  trace('end', { port: running.port, app: running.child.pid });
   await running.browser.close().catch(() => undefined);
   if (running.child.exitCode === null && running.child.signalCode === null) {
     // Give it a moment to finish on its own (after its last window closed), then end the whole tree.
@@ -131,6 +159,7 @@ async function end(running: Running): Promise<void> {
 }
 
 async function stop(running: Running): Promise<void> {
+  trace('stop', { port: running.port, app: running.child.pid });
   await running.browser.close().catch(() => undefined);
   // WebView2 starts processes of its own: end the whole tree.
   if (running.child.pid) {
@@ -140,6 +169,7 @@ async function stop(running: Running): Promise<void> {
       // already gone
     }
   }
+  trace('stopped', { port: running.port, app: running.child.pid, exitCode: running.child.exitCode });
   for (let i = 0; i < 20; i++) {
     try {
       rmSync(running.data, { recursive: true, force: true });
