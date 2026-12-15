@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CliEngine } from '../../../tests/setup/cliEngine';
-import { backUpNotebook, restoreNotebook } from '../backup/backup';
+import { backUpNotebook, restoreNotebook, settleBackupStaging } from '../backup/backup';
 import { restoreBackupFile } from '../../data/backup/fileBackup';
 import { createCapture, deleteCapture, editCapture, linksFrom } from '../../data/captures';
 import { checkIntegrity } from '../../data/integrity';
@@ -343,6 +343,47 @@ describe('receiving fails safely', () => {
         expect(await copies()).toBe(copiesBefore + 1);
       }
       await tablet.run(async () => expect((await GusDatabase.list()).filter((n) => n.startsWith('gus-staging-'))).toEqual([]));
+    });
+  }
+});
+
+describe('restoring fails safely (F10 stage A; the restore:staged gap in F2-FINAL §3)', () => {
+  for (const point of ['restore:staged', 'switch:recorded', 'switch:old-moved', 'switch:new-moved']) {
+    it(`an interruption of a restore at ${point} leaves the notebook as it was or wholly restored, never between`, async () => {
+      const tablet = await tabletWithNotebook();
+      const backup = join(root, `tablet-${crypto.randomUUID()}.zip`);
+      await tablet.run((db) => backUpNotebook(db, APP, async () => backup));
+      const backedUp = await tablet.run(recordsOf);
+      // Work after the backup: what a completed restore replaces, and an incomplete one must keep.
+      await tablet.run((db) => createCapture(db, { body: `After the backup (${point})` }));
+      const current = await tablet.run(recordsOf);
+      const identityBefore = await tablet.run(readNotebookIdentity);
+      const restoreCopies = async () => (await tablet.run(async () => (await engine().recoveryCopies()).copies)).filter((c) => c.reason === 'restore').length;
+      const copiesBefore = await restoreCopies();
+
+      await tablet.restart({ GUS_KILL_AT: point });
+      await expect(tablet.run(async () => restoreNotebook(backup))).rejects.toThrow();
+      await tablet.restart();
+      // What the app does at start.
+      await tablet.run(() => settleBackupStaging());
+      const [records, problems, identity] = await tablet.run(async (db) => [await recordsOf(db), await checkIntegrity(db, { deep: true }), await readNotebookIdentity(db)] as const);
+      expect(problems).toEqual([]);
+      expect(existsSync(join(tablet.dir, 'switch.json'))).toBe(false);
+      expect(identity?.notebookId).toBe(identityBefore?.notebookId);
+      await tablet.run(async () => expect((await GusDatabase.list()).filter((n) => n.startsWith('gus-staging-'))).toEqual([]));
+      if (JSON.stringify(records) === JSON.stringify(current)) {
+        // Not restored: the notebook, its identity and the recovery copies exactly as they were; restoring again completes it.
+        expect(identity).toEqual(identityBefore);
+        expect(await restoreCopies()).toBe(copiesBefore);
+        expect(await tablet.run(async () => restoreNotebook(backup))).toMatchObject({ ok: true });
+        await tablet.restart();
+        expect(await tablet.run(recordsOf)).toEqual(backedUp);
+      } else {
+        // Restored whole: the backup's records in a new epoch, with the notebook as it was kept as a recovery copy.
+        expect(records).toEqual(backedUp);
+        expect(identity?.epoch).not.toBe(identityBefore?.epoch);
+        expect(await restoreCopies()).toBe(copiesBefore + 1);
+      }
     });
   }
 });

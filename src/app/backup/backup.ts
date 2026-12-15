@@ -14,7 +14,7 @@
  * not in S0.
  */
 
-import { stagingDatabaseName } from '../../config/deployment';
+import { STAGING_DATABASE_PREFIX, stagingDatabaseName } from '../../config/deployment';
 import { BackupError, backupFileName, type BackupManifest } from '../../data/backup/format';
 import { restoreBackupFile, writeBackupFile } from '../../data/backup/fileBackup';
 import type { RestoreResult } from '../../data/backup/restoreBackup';
@@ -45,6 +45,24 @@ export async function backUpNotebook(
     if (error instanceof StoreError && error.code === 'no-space') throw new Error('There wasn’t room to save the backup there. Nothing was replaced; free some space or choose another place.');
     throw error;
   }
+}
+
+/** Staging a restore or a backup check makes; any left by an interruption is removed at the next start. */
+export const BACKUP_STAGING = ['restore-', 'verify-'] as const;
+
+/**
+ * At start: removes staging left by a restore or a backup check that was
+ * interrupted before its switch (the notebook was never changed by it; F10
+ * stage A found a restore ended at `restore:staged` left its staging behind).
+ * It takes the same lock as restoring and checking, so staging that a restore
+ * still running in another window is using is never touched.
+ */
+export async function settleBackupStaging(): Promise<void> {
+  await withLock('notebook-write', async () => {
+    for (const name of await GusDatabase.list()) {
+      if (BACKUP_STAGING.some((prefix) => name.startsWith(`${STAGING_DATABASE_PREFIX}${prefix}`))) await GusDatabase.delete(name).catch(() => undefined);
+    }
+  });
 }
 
 export type VerifyOutcome = { ok: true; result: RestoreResult } | { ok: false; problem: string; message: string };
