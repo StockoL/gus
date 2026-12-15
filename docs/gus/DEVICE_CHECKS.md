@@ -610,7 +610,7 @@ Use the **test installation** ("Gus Test", `io.github.stockol.notebook.test`, in
 | G-6 | Install the dev build and the test build at the same time and open both. Each shows its own name and folder in Settings; data written in one isn't seen in the other | The dev build has visible windows (no `GUS_QUIET`) | Side by side (F1-12) |
 | G-7 | Production installation side by side with the test one | Production builds must not be launched in this phase (L-1, no production deployment) | Deferred: not to run until authorised |
 
-**Status at 12 Dec 2026**: complete. First attempt (0.1.2) suspended at the paste (`reports/F1-PASTE.md`); resumed with 0.1.4 and 0.1.5, every check passed. Steps 1–9 independently corroborated by the saved data; steps 10–14 (backup, check, restore, free exploration) user-confirmed, without retained evidence. F1-16 met with that evidential qualification (D164, `reports/F1-COMPLETION.md` §3.2). The installation is kept.
+**Status at 12 Dec 2026**: complete. First attempt (0.1.2) suspended at the paste (`reports/F1-PASTE.md`); resumed with 0.1.4 and 0.1.5, every check passed. Steps 1–9 independently corroborated by the saved data; steps 10–14 (backup, check, restore, free exploration) user-confirmed, without retained evidence. F1-16 met with that evidential qualification (D164, `reports/F1-COMPLETION.md` §3.2). The installation is kept. *15 Dec 2026 (D175): its notebook was preserved in `F:\gus-retained-20261215\` and Gus Test uninstalled; see `reports/F2-S.md` §11.*
 
 ## 14. F1 focused acceptance session on Windows (F1-16, G-1, G-2; D161)
 

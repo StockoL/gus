@@ -23,7 +23,7 @@ Part of `docs/gus/`. Roadmap step F2 (`GUS_ROADMAP.md` §5a): *Library and migra
 
 Read this section first. Where it differs from §1 to §11, it wins. **H (consolidation) is accepted with recorded qualifications (D171).** Requirements written for Mep or for importing Mep are history, not instructions (§0.2).
 
-**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → **F2-S (working quantities)** → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5, W6, W7b, W8 and the final verification are accepted (D173); F2-S is reported for review (`reports/F2-S.md`).**
+**Remaining sequence**: W5 → W6 → W7b → W8 → F2 verification → **F2-S (working quantities)** → F3 → F9 → Notebook release verification and adoption. F8 (culinary enquiry and reference) follows as the first update. **W5, W6, W7b, W8 and the final verification are accepted (D173); F2-S is accepted and F2 closed (D175); F3 is authorised.**
 
 ### 0.1 Work
 
@@ -46,7 +46,7 @@ Read this section first. Where it differs from §1 to §11, it wins. **H (consol
 | W7b Refinement and verification | **Accepted and closed** (14 Dec) | §3 W7b, with the W7b directive's composition principles; `reports/F2-W7B.md` |
 | W8 Desktop input and accessibility | **Accepted** (15 Dec): automated part, and the foreground session on Louis's general assessment (no individual outcomes) | §3 W8; `reports/F2-W8.md`; `reports/F2-FINAL.md` §1 |
 | Final verification and report | **Accepted with recorded qualifications** (15 Dec; D173) | `reports/F2-FINAL.md`: bounded restore, large-file intake, Put back…, intermittent failures |
-| F2-S Working quantities | **Done, for review** (15 Dec; D174) | Corrective slice before F3: any multiplier, to a yield, from what I have, dish portions, the intention kept; `reports/F2-S.md` |
+| F2-S Working quantities | **Accepted** (15 Dec; D174, D175). **F2 closed** (D175) | Corrective slice before F3: any multiplier, to a yield, from what I have, dish portions, the intention kept; `reports/F2-S.md` |
 | Real-backup rehearsal (F2-Q7) | **Cancelled** | Never authorised or run |
 
 ### 0.2 Retired: don't build or verify these

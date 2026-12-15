@@ -139,3 +139,22 @@ F2-S is done, so the remainder is as in F2-FINAL §10, plus a little verificatio
 
 - **Elapsed**: about 6 to 9 weeks of sessions with reviews, before the trial's own length.
 - **Louis**: about 10 to 14 hours, plus the trial.
+
+## 11. After acceptance (D175)
+
+Option B carried out, and the outstanding installation journeys run, on 15 December 2026.
+
+**Preserved** (directly verified; `F:\gus-retained-20261215\VERIFIED.md`):
+- `io.github.stockol.notebook.test` re-checked against this morning's manifest (280 of 280 files equal), copied to `F:\gus-retained-20261215\io.github.stockol.notebook.test` keeping file times, and the copy checked: every file's SHA-256, size and time equal; the notebook passes `integrity_check`, reads (1 preparation, 1 formulation, 1 draft) and has the same SHA-256 as the F1 copy; the installation identity kept. The destination is outside every installation location. Nothing else depended on the original.
+- **Gus Test uninstalled** silently; the original re-checked afterwards (unchanged), then removed. The four dated copies re-checked (0 differences) and left in place.
+
+**Installation and isolation journeys** (recorded build `712a5e0`, desk-1400, hidden):
+| Journey | Result |
+| --- | --- |
+| Install and update in place | **Passed**: 0.1.4 (`dca0a55`, F1 installer A) installed, 0.1.5 (`712a5e0`) over it; the notebook, its record and the installation identity kept; uninstalled and removed afterwards. WebView2's temporary folder reported as left behind (still in use), as before |
+| Installation isolation | **Passed** (the other two projects skip it by design) |
+
+A first install run **failed by my choice of inputs**, not the app: both installers were 0.1.5, and the journey rightly requires a newer version (`e2e-install-712a5e0-same-version-inputs.log`). It cleaned up after itself.
+
+**Installation state now**: no Gus Test installed; no `io.github.stockol.notebook.test` folder; the four dated copies in `%LOCALAPPDATA%`; the preserved copy on F:. Logs: `F:\gus-06b\evidence\f2-s\e2e-install-712a5e0.log`, `e2e-isolation-712a5e0.log`.
+
