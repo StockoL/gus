@@ -17,6 +17,8 @@ import { backUpNotebook, restoreNotebook } from '../backup/backup';
 import { restoreBackupFile } from '../../data/backup/fileBackup';
 import { createCapture, linksFrom } from '../../data/captures';
 import { checkIntegrity } from '../../data/integrity';
+import { addMedia, getBlob, sha256Hex } from '../../data/mediaStore';
+import { syntheticImage } from '../../data/testing';
 import { createRecord, ensureNotebook, tombstone } from '../../data/records';
 import { GusDatabase, type Association } from '../../data/schema';
 import { engine, setEngine, type Engine } from '../../data/store/engine';
@@ -472,7 +474,7 @@ describe('capture without authority (S-12; D178 U-3)', () => {
     await expect(tablet.run((db) => receiveHandover(db, evening))).rejects.toMatchObject({ problem: 'other-epoch', replaceable: false });
     const whole2 = file('evening-whole');
     expect((await desk.run((db) => saveAgain(db, whole2, APP, { complete: true }))).manifest.kind).toBe('complete');
-    await expect(tablet.run((db) => receiveHandover(db, whole2))).rejects.toMatchObject({ problem: 'other-epoch', replaceable: true });
+    await expect(tablet.run((db) => receiveHandover(db, whole2))).rejects.toMatchObject({ problem: 'other-epoch', replaceable: true, unshared: 0 });
     await tablet.run(async (db) => expect(await waitingCaptures(await openCaptureStore(db))).toBe(2));
     const replaced = await tablet.run((db) => receiveHandover(db, whole2, { replace: true }));
     expect(replaced).toMatchObject({ kind: 'replace' });
@@ -483,6 +485,33 @@ describe('capture without authority (S-12; D178 U-3)', () => {
       expect(await waitingCaptures(await openCaptureStore(db))).toBe(0);
       const mine = (await db.captures.toArray()).filter((c) => c.id === first || c.id === second);
       expect(mine).toHaveLength(2);
+      expect(await checkIntegrity(db)).toEqual([]);
+    });
+  });
+
+  it('a photo captured without authority travels with its original bytes, checked, to the device that edits', async () => {
+    const tablet = await tabletWithNotebook();
+    const desk = device('desk');
+    const whole = file('whole');
+    await tablet.run((db) => handOver(db, whole, APP));
+    await desk.run((db) => receiveHandover(db, whole));
+    const photo = syntheticImage(7);
+    const original = await sha256Hex(new Uint8Array(await photo.arrayBuffer()));
+    const id = await tablet.run(async (db) => {
+      const store = await captureTarget(db);
+      const media = await addMedia(store, photo, { origin: 'camera' });
+      return createCapture(store, { body: 'Photo of the pass', mediaRecordIds: [media] });
+    });
+    const onlyCaptures = file('photo');
+    await tablet.run((db) => sendCapturesOnly(db, onlyCaptures, APP));
+    const sent = await desk.run((db) => receiveHandover(db, onlyCaptures));
+    expect(sent.kind).toBe('captures');
+    await desk.run(async (db) => {
+      const capture = await db.captures.get(id);
+      const media = await db.mediaRecords.get(capture!.mediaRecordIds[0]!);
+      expect(media?.blobHash).toBe(original);
+      const bytes = await getBlob(db, media!.blobHash);
+      expect(await sha256Hex(new Uint8Array(await bytes!.arrayBuffer()))).toBe(original);
       expect(await checkIntegrity(db)).toEqual([]);
     });
   });

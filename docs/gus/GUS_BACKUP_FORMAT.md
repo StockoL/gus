@@ -197,7 +197,9 @@ A transfer package (`F9_PLAN.md` §3) has a backup's layout (§2) and is written
   - `packageId`;
   - `senderDeviceId`;
   - `head`: the join of every record's version vector, taken in the same snapshot as the records;
-  - `base`: the vector the receiver was known to have, or null for a complete package.
+  - `base`: the vector the receiver was known to have, or null for a complete package;
+  - `turn` (from checkpoint 2): the handover turn the package moves editing authority at. A receiver accepts it only if it is later than its own turn, so a package already received, or one it wrote itself, is never received again, even when it changes nothing;
+  - `captureOnly` (from checkpoint 2): true for a package of captures made without authority (captures, their media records and associations only). It moves no authority, and is added to the notebook where authority is held.
 
 **What it carries**:
 - **Records**: in a complete package, every row of every record table. In a changes-only package, every row whose `vv` the base doesn't cover, tombstones included.
@@ -208,8 +210,10 @@ A transfer package (`F9_PLAN.md` §3) has a backup's layout (§2) and is written
 - An empty notebook takes a complete package whole, keeping its epoch.
 - A notebook the package is ahead of receives its records in one commit, provided it holds the base. Each record is added, or replaced when the package's version has seen everything the local one has. Derived tables are then rebuilt.
 - These are refused, with nothing changed:
-  - duplicates;
+  - duplicates, and packages at a turn not later than the receiver's;
   - older packages;
   - other notebooks or epochs;
   - a base this notebook lacks;
   - two writers.
+- A complete package from the same notebook after a restore on one side (another epoch) replaces the receiver only with the chef's explicit agreement; the refusal counts the records the receiver has that the package doesn't, and the receiver's notebook is kept as a recovery copy (D178 U-2).
+- From checkpoint 2, changes are applied to a copy of the notebook, which is checked by the integrity checker and switched in by the recorded switch only if the notebook hasn't changed since the copy (D178 §5). The notebook as it was is kept as a recovery copy (`gus.before-receive-<ms>.sqlite`).

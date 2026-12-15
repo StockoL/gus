@@ -48,6 +48,15 @@ test.describe('checked transfer between two devices (F9)', () => {
     await openApp(tablet, '/library');
     await expect(tablet.getByRole('status').filter({ hasText: 'Read-only on this device' })).toBeVisible();
 
+    // Read-only still consults, searches and works out quantities (device-local), as of the handover (U-3).
+    await tablet.locator('#library-filter').fill('dill');
+    await expect(tablet.locator('section.search-results')).toContainText('Dill oil');
+    await openApp(tablet, '/library');
+    await tablet.getByRole('list', { name: 'Preparations' }).getByRole('link', { name: /^Dill oil/ }).click();
+    await expect(tablet.getByRole('heading', { level: 2, name: 'Dill oil' })).toBeVisible();
+    await tablet.getByRole('group', { name: 'Scale by' }).getByRole('button', { name: '×2' }).click();
+    await expect(tablet.getByRole('list', { name: 'Ingredients' })).toContainText('800g');
+
     // At work the tablet still captures: kept on the device, for later.
     await capture(tablet, 'Plating idea from service');
     await expect(tablet.getByRole('status').filter({ hasText: 'Kept on this device: “Plating idea from service”' })).toBeVisible();

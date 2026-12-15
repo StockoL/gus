@@ -18,7 +18,7 @@
 
 import { stagingDatabaseName } from '../../config/deployment';
 import { classifyReceipt, recordStep, type PackageFacts, type ReceiptKind } from '../../domain/transfer/receipt';
-import type { VersionVector } from '../../domain/versions/versionVector';
+import { covers, type VersionVector } from '../../domain/versions/versionVector';
 import { finishStagedRestore } from '../backup/restoreBackup';
 import type { BackupManifest } from '../backup/format';
 import { rebuildIndexesInBatches, updateIndexesForDish, updateIndexesForFormulation } from '../indexes';
@@ -68,6 +68,8 @@ export class TransferError extends Error {
     message: string,
     /** The package is a complete notebook that may replace this one, if the chef agrees (D178 U-2). */
     readonly replaceable = false,
+    /** For a replaceable package: records here that it doesn't have (kept only in the recovery copy if replaced). */
+    readonly unshared = 0,
   ) {
     super(message);
   }
@@ -249,8 +251,12 @@ export async function receivePackage(db: GusDatabase, path: string, options: { r
     const kind = classified === 'other-epoch' && whole && options.replace ? 'replace' : classified;
     if (kind !== 'adopt' && kind !== 'apply' && kind !== 'replace') {
       const replaceable = kind === 'other-epoch' && whole;
-      const text = kind === 'other-epoch' ? (replaceable ? RECEIPT_TEXT['other-epoch-replaceable'] : RECEIPT_TEXT['other-epoch']) : RECEIPT_TEXT[kind];
-      throw new TransferError(kind, text, replaceable);
+      if (!replaceable) throw new TransferError(kind, kind === 'other-epoch' ? RECEIPT_TEXT['other-epoch'] : RECEIPT_TEXT[kind]);
+      const unshared = await unsharedRecords(db, pkg);
+      const counted = unshared
+        ? ` ${unshared} ${unshared === 1 ? 'record here isn’t' : 'records here aren’t'} in the package: replaced, they would be only in the recovery copy.`
+        : ' Everything here is in the package too.';
+      throw new TransferError(kind, RECEIPT_TEXT['other-epoch-replaceable'] + counted, true, unshared);
     }
 
     const received: ReceivedMark = { packageId: manifest.transfer.packageId, turn: manifest.transfer.turn ?? 0, head: { ...manifest.transfer.head }, epoch: staged.notebook.epoch, at: new Date().toISOString() };
@@ -345,6 +351,25 @@ async function bringForward(db: GusDatabase, staging: GusDatabase, staged: Stage
   lap('integrity');
   if (problems.length) throw new TransferError('integrity', `The notebook failed its integrity check after receiving: ${problems[0]!.table} ${problems[0]!.problem}.`);
   return Object.fromEntries([...writes].map(([name, rows]) => [name, rows.length]));
+}
+
+/**
+ * How many records the notebook has that a staged complete package doesn't
+ * (absent from it, or changed here beyond its version): what replacing the
+ * notebook with the package would leave only in the recovery copy (U-2).
+ */
+async function unsharedRecords(db: GusDatabase, pkg: GusDatabase): Promise<number> {
+  let count = 0;
+  for (const name of RECORD_TABLES) {
+    for await (const rows of db.table<RecordBase>(name).batches(500)) {
+      const theirs = await pkg.table<RecordBase>(name).bulkGet(rows.map((r) => r.id));
+      rows.forEach((row, i) => {
+        const other = theirs[i];
+        if (!other || !covers(other.vv ?? {}, row.vv ?? {})) count++;
+      });
+    }
+  }
+  return count;
 }
 
 /**
