@@ -431,3 +431,10 @@ One entry per slice. Mep's history is in `docs/CHANGELOG.md`.
 - **Folder import** (A-11): a chosen folder may be listed and read, nothing outside it. Every file becomes a capture with its original, its source path and last-changed date, and an unknown captured date. Each file is imported whole or not at all; an import can be stopped and carried on.
 - **Fixed**: typing straight after the capture dialog opened could be lost. Retained-data guard: an empty test folder (which every test launch creates) no longer refuses install and isolation.
 - **Verification**: recorded build c843183, unit 1,091 passed, journeys 212 passed with 1 worker termination (not rerun into a pass) and 6 refused, then isolation passed after the guard change. Latency p95 125 ms. Report: `reports/F3.md`.
+
+## F3 corrections and F3-C: evidence and uncertainty (15 December 2026)
+
+- **Import identity** (D176): an unfinished import carries on only for the same folder, matched by its canonical location kept on this device only. A folder with the same name is a new import, and says so; a file changed since is imported again as a new capture, the earlier one kept as it was.
+- **Uncertainty and disagreement** (schema 12, `uncertainties`): "Not sure about…" on a capture or a recipe (whole, or a line or step of its current version); "Disagrees with…" on evidence. Shown together under Uncertain, resolved or reopened by the chef, deleted with Undo; resolving never changes the captures or evidence. Backup format updated.
+- **Fixed**: a dialog opened again straight after closing could be shut by the browser's late close event (lost keystrokes after Keep, then Capture); the phone bar's Capture label lacked contrast on hover.
+- **Verification**: recorded build 4e80b8a, unit 1,111 passed, journeys 222 passed with no failures or worker terminations, isolation passed. Search latency p95 156–159 ms against 150, with the previous build at 162 ms under the same conditions (`reports/F3-C.md` §6).
