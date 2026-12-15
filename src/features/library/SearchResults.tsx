@@ -17,8 +17,8 @@ import type { SearchKind } from '../../domain/search/entries';
 import type { Segment } from '../../domain/search/rank';
 import { RESTRICTION_TEXT } from './words';
 
-const KIND_TEXT: Record<SearchKind, string> = { preparation: 'Preparation', formulation: 'Formulation', ingredient: 'Ingredient', product: 'Product', supplier: 'Supplier', dish: 'Dish', menu: 'Menu' };
-const GROUP_TEXT: Record<SearchKind, string> = { preparation: 'Preparations', formulation: 'Formulations', ingredient: 'Ingredients', product: 'Products', supplier: 'Suppliers', dish: 'Dishes', menu: 'Menus' };
+const KIND_TEXT: Record<SearchKind, string> = { preparation: 'Preparation', formulation: 'Formulation', ingredient: 'Ingredient', product: 'Product', supplier: 'Supplier', dish: 'Dish', menu: 'Menu', capture: 'Capture' };
+const GROUP_TEXT: Record<SearchKind, string> = { preparation: 'Preparations', formulation: 'Formulations', ingredient: 'Ingredients', product: 'Products', supplier: 'Suppliers', dish: 'Dishes', menu: 'Menus', capture: 'Captures' };
 
 /** Where in a record the words were found. A record's own name needs no label: it's shown marked. */
 const REASON_TEXT: Record<string, string> = {
@@ -37,6 +37,7 @@ const REASON_TEXT: Record<string, string> = {
   description: 'Description',
   plating: 'Plating',
   contact: 'Contact',
+  captured: 'Captured',
 };
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;

@@ -56,11 +56,25 @@ export function fixArchivedV8(row: Row): Row {
 /** The tables v8's fix applies to. */
 export const ARCHIVABLE_V8 = ['ingredients', 'products', 'suppliers', 'dishes', 'menus'] as const;
 
+/**
+ * v11 (F3): media records say where they came from. Everything before v11 is
+ * `unknown` (it was never recorded), with no file name, an unknown capture
+ * time and no derivatives. A row that has them keeps them.
+ */
+export function fixMediaV11(row: Row): Row {
+  if (!('origin' in row)) row.origin = 'unknown';
+  if (!('filename' in row)) row.filename = null;
+  if (!('capturedAt' in row)) row.capturedAt = null;
+  if (!('derivatives' in row)) row.derivatives = [];
+  return row;
+}
+
 const FIXES: { version: number; table: string; fix: (row: Row) => Row }[] = [
   { version: 3, table: 'formulations', fix: fixFormulationV3 },
   { version: 7, table: 'formulations', fix: fixFormulationV7 },
   { version: 7, table: 'formulationChoices', fix: fixChoiceV7 },
   ...ARCHIVABLE_V8.map((table) => ({ version: 8, table, fix: fixArchivedV8 })),
+  { version: 11, table: 'mediaRecords', fix: fixMediaV11 },
 ];
 
 /** The tables with a row fix after `fromVersion`: those a restore of an older backup must go through. */

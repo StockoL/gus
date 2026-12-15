@@ -75,7 +75,7 @@ export interface Match {
   reasons: Reason[];
 }
 
-const FIELD_WEIGHT: Record<FieldKind, number> = { line: 6, method: 5, description: 5, working: 4, ready: 4, watch: 4, doneWhen: 4, storage: 4, note: 3, plating: 3, contact: 2 };
+const FIELD_WEIGHT: Record<FieldKind, number> = { line: 6, method: 5, description: 5, working: 4, ready: 4, watch: 4, doneWhen: 4, storage: 4, note: 3, plating: 3, contact: 2, captured: 3 };
 
 /** Does a word of the text match a searched word (the last searched word may be unfinished)? */
 function sameWord(searched: string, word: string, unfinished: boolean): boolean {
@@ -176,7 +176,7 @@ export function matchEntry(q: SearchQuery, entry: SearchEntry): Match | null {
   return { entry, score: 20 + FIELD_WEIGHT[best.f.field] * 5 - (best.found.size < all ? 5 : 0), exact: false, fit: 0, reasons: shown };
 }
 
-const KIND_ORDER: SearchKind[] = ['preparation', 'formulation', 'dish', 'menu', 'ingredient', 'product', 'supplier'];
+const KIND_ORDER: SearchKind[] = ['preparation', 'formulation', 'dish', 'menu', 'ingredient', 'product', 'supplier', 'capture'];
 const collator = new Intl.Collator('en-GB', { sensitivity: 'base', numeric: true });
 
 /** Best first; between equal matches the fuller fit, and only then the current kitchen, the name, the id. */

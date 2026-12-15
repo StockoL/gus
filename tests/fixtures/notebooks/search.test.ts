@@ -181,7 +181,7 @@ describe('types and tags, and fuller names first (W6 refinements)', () => {
     const db = new GusDatabase(name);
     try {
       await db.open();
-      expect(db.verno).toBe(10);
+      expect(db.verno).toBe(SCHEMA_VERSION); // through schema 10's upgrade, and every later one
       expect(all(await find(db, 'brunch')).map((r) => [r.name, why(r)])).toEqual([['Hollandaise', ['tag: [Brunch]']]]);
     } finally {
       await db.delete();

@@ -81,6 +81,8 @@ function pageOf(e: SearchEntry): { opens: string; href: string } {
       return { opens: `preparation:${e.parentId}`, href: `/library/preparation/${e.parentId}?f=${e.recordId}` };
     case 'product':
       return { opens: `ingredient:${e.parentId}`, href: `/library/ingredient/${e.parentId}` };
+    case 'capture':
+      return { opens: `capture:${e.recordId}`, href: `/inbox/${e.recordId}` };
     default:
       return { opens: `${e.kind}:${e.recordId}`, href: `/library/${e.kind}/${e.recordId}` };
   }

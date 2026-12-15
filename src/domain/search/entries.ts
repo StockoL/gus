@@ -22,12 +22,13 @@
 
 import { normalizeName, singular } from '../ingredients/names';
 import type { Restriction } from '../restriction/restriction';
+import type { Capture } from '../capture/types';
 import type { Dish, Formulation, FormulationRevision, Ingredient, IngredientLine, Menu, Preparation, Product, Supplier } from '../culinary/types';
 
-export type SearchKind = 'preparation' | 'formulation' | 'ingredient' | 'product' | 'supplier' | 'dish' | 'menu';
+export type SearchKind = 'preparation' | 'formulation' | 'ingredient' | 'product' | 'supplier' | 'dish' | 'menu' | 'capture';
 
 /** Where in a record a piece of its contents is. */
-export type FieldKind = 'line' | 'method' | 'working' | 'ready' | 'watch' | 'doneWhen' | 'storage' | 'note' | 'description' | 'plating' | 'contact';
+export type FieldKind = 'line' | 'method' | 'working' | 'ready' | 'watch' | 'doneWhen' | 'storage' | 'note' | 'description' | 'plating' | 'contact' | 'captured';
 
 export interface SearchField {
   field: FieldKind;
@@ -181,4 +182,25 @@ export function dishEntry(d: Dish, words: ListWords = new Map()): SearchEntry {
 
 export function menuEntry(m: Menu): SearchEntry {
   return entry('menu', m.id, { name: m.name, archived: Boolean(m.archivedAt), restriction: m.restriction, kitchenId: m.kitchenId });
+}
+
+/**
+ * A capture (F3, D154): found by its title, its description and what was typed
+ * or dictated, never by anything read from its photos or recordings. With no
+ * title, its name is the first line of its words, so it reads as it does in
+ * the Inbox; a capture with no words at all can't be found by words.
+ */
+export function captureEntry(c: Capture & { id: string }): SearchEntry {
+  const first = (text: string) => text.trim().split(/\r?\n/)[0]?.trim() ?? '';
+  const name = first(c.title) || first(c.body) || first(c.description);
+  return entry('capture', c.id, {
+    name,
+    fields: [
+      { field: 'captured', text: c.body },
+      { field: 'description', text: c.description },
+    ],
+    archived: false,
+    restriction: c.restriction,
+    kitchenId: c.kitchenId,
+  });
 }

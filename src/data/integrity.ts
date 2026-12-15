@@ -8,8 +8,9 @@
 import type { LineTarget } from '../domain/culinary/types';
 import { contentProblems } from '../domain/formulations/editing';
 import { isAtLeastAsStrict, type Restriction } from '../domain/restriction/restriction';
+import { isEvidential, refKey, type RecordKind } from '../domain/capture/types';
 import { checkBlobFiles } from './mediaStore';
-import { RECORD_TABLES, TERMINAL_RUN_STATES, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product } from './schema';
+import { RECORD_TABLES, TERMINAL_RUN_STATES, type Association, type Capture, type Dish, type DishLine, type Formulation, type FormulationChoice, type FormulationDraft, type FormulationRevision, type GusDatabase, type MediaRecord, type Menu, type MenuDish, type MenuSectionAssignment, type NotebookMeta, type Product } from './schema';
 import { engine } from './store/engine';
 
 export interface IntegrityProblem {
@@ -227,8 +228,54 @@ async function culinaryProblems(db: GusDatabase): Promise<IntegrityProblem[]> {
     if (!f || f.preparationId !== c.preparationId) report('formulationChoices', c.id, 'chosen formulation is missing or belongs to another preparation');
     if (c.madeBy !== 'chef' && c.madeBy !== 'upgrade') report('formulationChoices', c.id, `unknown maker "${String(c.madeBy)}"`);
   });
+
+  // F3: captures and the links between records (GUS_ARCHITECTURE §7). Ends are checked
+  // against every record, live or deleted: a link to a deleted record is kept with it.
+  const supplierIds = new Set<string>();
+  const captureIds = new Set<string>();
+  await picks<Row>('suppliers', ['id'], (s) => void supplierIds.add(s.id), false);
+  await picks<Row>('captures', ['id'], (c) => void captureIds.add(c.id), false);
+  const ends: Record<RecordKind, { has(id: string): boolean }> = {
+    capture: captureIds,
+    preparation: preparationIds,
+    formulation: formulationById,
+    dish: everyDishId,
+    ingredient: ingredientIds,
+    menu: menuIds,
+    product: productById,
+    supplier: supplierIds,
+  };
+  await each<Capture>('captures', (c) => {
+    if (!RESTRICTIONS.has(c.restriction)) report('captures', c.id, `unknown restriction "${c.restriction}"`);
+    if (!CAPTURE_STATUSES.has(c.status)) report('captures', c.id, `unknown status "${c.status}"`);
+    if (c.kitchenId && !kitchenIds.has(c.kitchenId)) report('captures', c.id, `kitchen ${c.kitchenId} is missing`);
+    if (new Set(c.mediaRecordIds).size !== c.mediaRecordIds.length) report('captures', c.id, 'holds the same media record twice');
+    for (const id of c.mediaRecordIds) {
+      const media = mediaById.get(id);
+      if (!media) report('captures', c.id, `media record ${id} is missing`);
+      else if (!isAtLeastAsStrict(media.restriction, c.restriction)) report('captures', c.id, `media record ${id} is less restricted than the capture`);
+    }
+  });
+  await each<Association>('associations', (a) => {
+    for (const [end, ref, key] of [['from', a.from, a.fromKey], ['to', a.to, a.toKey]] as const) {
+      const known = ends[ref.kind];
+      if (!known) report('associations', a.id, `${end}: unknown kind "${String(ref.kind)}"`);
+      else if (!known.has(ref.id)) report('associations', a.id, `${end}: ${ref.kind} ${ref.id} is missing`);
+      if (key !== refKey(ref)) report('associations', a.id, `${end}: its index key doesn't match the record it points at`);
+      if (isEvidential(ref) && revisionById.get(ref.revisionId)?.formulationId !== ref.id) report('associations', a.id, `${end}: evidence points at a revision that is missing or belongs to another formulation`);
+    }
+    if (!ROLES.has(a.role)) report('associations', a.id, `unknown role "${a.role}"`);
+    if (a.role === 'evidence') {
+      if (!isEvidential(a.to)) report('associations', a.id, 'evidence must point at an exact revision');
+      if (!a.outcome || !OUTCOMES.has(a.outcome)) report('associations', a.id, 'evidence has no outcome');
+    } else if (a.outcome !== null) report('associations', a.id, 'only evidence has an outcome');
+  });
   return problems;
 }
+
+const CAPTURE_STATUSES = new Set<string>(['open', 'organised', 'set-aside']);
+const ROLES = new Set<string>(['about', 'evidence', 'related', 'mentions']);
+const OUTCOMES = new Set<string>(['pending', 'worked-in', 'kept-separate', 'set-aside']);
 
 /** What content's references are checked against. */
 export interface ContentReferences {

@@ -18,9 +18,9 @@
  * Only type imports from schema.ts: it calls this module.
  */
 
-import { dishEntry, entryId, formulationEntry, ingredientEntry, menuEntry, preparationEntry, productEntry, supplierEntry, type SearchEntry, type SearchKind } from '../domain/search/entries';
+import { captureEntry, dishEntry, entryId, formulationEntry, ingredientEntry, menuEntry, preparationEntry, productEntry, supplierEntry, type SearchEntry, type SearchKind } from '../domain/search/entries';
 import type { TableChanges } from './store/database';
-import type { Dish, Formulation, FormulationRevision, GusDatabase, Ingredient, Menu, Preparation, Product, Supplier } from './schema';
+import type { Capture, Dish, Formulation, FormulationRevision, GusDatabase, Ingredient, Menu, Preparation, Product, Supplier } from './schema';
 
 /** The record tables search reads, by the kind of entry each makes. */
 export const SEARCHED_TABLES: Readonly<Record<string, SearchKind>> = {
@@ -31,6 +31,7 @@ export const SEARCHED_TABLES: Readonly<Record<string, SearchKind>> = {
   suppliers: 'supplier',
   dishes: 'dish',
   menus: 'menu',
+  captures: 'capture',
 };
 
 /** Tables whose changes can change an entry. Revisions: a formulation says what its adopted revision says. */
@@ -98,6 +99,9 @@ async function deriveFor(db: GusDatabase, kind: SearchKind, ids: string[]): Prom
     }
     case 'menu':
       each(await db.menus.bulkGet(ids), (m: Menu) => menuEntry(m));
+      break;
+    case 'capture':
+      each(await db.captures.bulkGet(ids), (c: Capture) => captureEntry(c));
       break;
   }
   if (made.length) await db.searchEntries.bulkPut(made);

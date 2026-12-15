@@ -20,7 +20,8 @@ import type { SearchEntry } from '../domain/search/entries';
 import { deriveAllSearch, deriveSearch, SEARCH_SOURCES } from './searchIndex';
 import type * as C from '../domain/culinary/types';
 import type { Restriction } from '../domain/restriction/restriction';
-import { ARCHIVABLE_V8, fixArchivedV8, fixFormulationV3 } from './rowFixes';
+import type * as K from '../domain/capture/types';
+import { ARCHIVABLE_V8, fixArchivedV8, fixFormulationV3, fixMediaV11 } from './rowFixes';
 import { upgradeToV7 } from './upgrades/v7';
 
 /**
@@ -49,12 +50,16 @@ import { upgradeToV7 } from './upgrades/v7';
  *  10  W6 refinement: search entries hold types and tags (`tClass`), made again by the
  *      upgrade. A schema 9 build would write entries without them, so types and tags
  *      would silently stop finding what they name; it refuses this notebook (D136).
+ *  11  F3: captures and associations (additive); media records gain where they came
+ *      from (`origin`), `filename`, `capturedAt` (null: unknown) and `derivatives`.
+ *      An earlier build would drop captures from its backups of this notebook and
+ *      couldn't show what a photo is evidence for, so it refuses it (D136).
  *
  * The principle (D136): this version advances whenever an older build could interpret
  * newer records in a materially misleading or unsafe way, even when the stored
  * structure is still physically compatible.
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /** A change by one device: its id and its counter at that change (CONTINUITY.md §4). */
 export interface Dot {
@@ -128,6 +133,14 @@ export interface MediaRecord extends RecordBase {
   inherentlyWorkplace: boolean;
   /** As captured: originals are kept (D114). */
   original: boolean;
+  /** How it came to be. Schema 11; `unknown` for media kept before it. */
+  origin: K.MediaOrigin;
+  /** The file's own name, when it had one. Schema 11. */
+  filename: string | null;
+  /** When it was taken or recorded; null when that isn't known. Schema 11. */
+  capturedAt: string | null;
+  /** Display copies and thumbnails, never in place of the original (D114). Schema 11. */
+  derivatives: K.MediaDerivative[];
 }
 
 /**
@@ -209,6 +222,13 @@ export interface PreparationUse {
   pinnedFormulationId: string | null;
 }
 
+// ─── F3: capture and evidence (GUS_ARCHITECTURE §7) ──────────────────────
+
+/** Whatever the chef kept quickly (domain/capture/types.ts). Its own aggregate. */
+export type Capture = K.Capture & RecordBase;
+/** A supplementary link between two records, with a role (D111). Its own aggregate. */
+export type Association = K.Association & RecordBase;
+
 export const TERMINAL_RUN_STATES: readonly RunState[] = ['complete', 'failed'];
 
 /** Tables whose rows are records (RecordBase), in backup order. */
@@ -231,6 +251,8 @@ export const RECORD_TABLES = [
   'menuDishes',
   'menuSectionAssignments',
   'sources',
+  'captures',
+  'associations',
 ] as const;
 
 /** Tables schema v7 retired (D169): accepted in an older backup and discarded. */
@@ -265,6 +287,8 @@ export class GusDatabase extends Database {
   declare ingredientUses: EntityTable<IngredientUse, 'id'>;
   declare preparationUses: EntityTable<PreparationUse, 'id'>;
   declare searchEntries: EntityTable<SearchEntry, 'id'>;
+  declare captures: EntityTable<Capture, 'id'>;
+  declare associations: EntityTable<Association, 'id'>;
 
   /**
    * Search entries are kept current in every commit (searchIndex.ts). A restore
@@ -343,6 +367,15 @@ export class GusDatabase extends Database {
     this.version(10)
       .stores({ searchEntries: 'id, kind, ~tName, ~tAliases, ~tClass, ~tContent, ~tState' })
       .upgrade(async (db) => void (await deriveAllSearch(db as GusDatabase)));
+    // F3: captures and associations (additive), and where each media record came from.
+    this.version(11)
+      .stores({
+        captures: 'id, aggregateId, status, capturedAt, importRunId',
+        associations: 'id, aggregateId, fromKey, toKey',
+      })
+      .upgrade(async (db) => {
+        await db.table('mediaRecords').toCollection().modify((row: Record<string, unknown>) => void fixMediaV11(row));
+      });
   }
 
   protected override isRecordTable(table: string): boolean {

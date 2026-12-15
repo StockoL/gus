@@ -167,8 +167,8 @@ describe('removed draft versions and adoption (D135)', () => {
 });
 
 describe('storage compatibility (D136): schema 5 and later', () => {
-  it('is the current schema (9 since W6: the search index)', () => {
-    expect(SCHEMA_VERSION).toBe(10);
+  it('is the current schema (11 since F3: captures and associations)', () => {
+    expect(SCHEMA_VERSION).toBe(11);
   });
 
   it.each([4, 5])('a schema %i notebook upgrades without loss: every record byte for byte', async (old) => {

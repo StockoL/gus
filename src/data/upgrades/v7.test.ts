@@ -157,7 +157,9 @@ async function rowsOf(name: string, maxVersion: number): Promise<Record<string, 
   const db = new GusDatabase(name, { maxVersion });
   await db.open();
   const out: Record<string, Row[]> = {};
-  for (const table of [...RECORD_TABLES, ...(maxVersion < 7 ? RETIRED_TABLES_V7 : [])]) out[table] = (await db.table(table).toArray()) as Row[];
+  // Tables added after the version being read (F3's captures) don't exist there yet: empty.
+  const declared = new Set(db.tables.map((t) => t.name));
+  for (const table of [...RECORD_TABLES, ...(maxVersion < 7 ? RETIRED_TABLES_V7 : [])]) out[table] = declared.has(table) ? ((await db.table(table).toArray()) as Row[]) : [];
   out.meta = (await db.meta.toArray()) as unknown as Row[];
   db.close();
   return out;

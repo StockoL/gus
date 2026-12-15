@@ -11,6 +11,7 @@
  */
 
 import type { Restriction } from '../domain/restriction/restriction';
+import type { MediaOrigin } from '../domain/capture/types';
 import { createRecord } from './records';
 import { engine, type BlobCheck } from './store/engine';
 import { TERMINAL_RUN_STATES, type GusDatabase, type MediaRecord } from './schema';
@@ -74,7 +75,11 @@ export function typeFromName(path: string): string {
  * hashed as it's copied into the store (F2 W2.7); no bytes come into the page.
  * `path` must come from the native dialog (purpose `addFile`).
  */
-export async function addChosenFile(db: GusDatabase, path: string, options: { restriction?: Restriction } = {}): Promise<string> {
+export async function addChosenFile(
+  db: GusDatabase,
+  path: string,
+  options: { restriction?: Restriction; origin?: Extract<MediaOrigin, 'file' | 'import'> } = {},
+): Promise<string> {
   const stored = await engine().addFile(path);
   const type = typeFromName(path);
   await recordBlob(db, stored, type);
@@ -85,6 +90,11 @@ export async function addChosenFile(db: GusDatabase, path: string, options: { re
     restriction: options.restriction ?? 'unknown',
     inherentlyWorkplace: false,
     original: true,
+    origin: options.origin ?? 'file',
+    filename: path.split(/[\\/]/).pop() || null,
+    // When a chosen file was taken isn't known: its file dates say when it was copied, not when it was captured.
+    capturedAt: null,
+    derivatives: [],
   });
 }
 
@@ -128,7 +138,7 @@ export async function hasBlob(db: GusDatabase, hash: string): Promise<boolean> {
 export async function addMedia(
   db: GusDatabase,
   blob: Blob,
-  options: { restriction?: Restriction; inherentlyWorkplace?: boolean } = {},
+  options: { restriction?: Restriction; inherentlyWorkplace?: boolean; origin?: MediaOrigin; filename?: string | null; capturedAt?: string | null } = {},
 ): Promise<string> {
   const stored = await putBlob(db, blob);
   const inherentlyWorkplace = options.inherentlyWorkplace ?? false;
@@ -139,6 +149,10 @@ export async function addMedia(
     restriction: inherentlyWorkplace ? 'workplace' : (options.restriction ?? 'unknown'),
     inherentlyWorkplace,
     original: true,
+    origin: options.origin ?? 'unknown',
+    filename: options.filename ?? null,
+    capturedAt: options.capturedAt ?? null,
+    derivatives: [],
   });
 }
 
@@ -150,6 +164,7 @@ export async function addMedia(
  */
 export const BLOB_REFERENCES: { table: string; field: string; hashes: (db: GusDatabase) => Promise<string[]> }[] = [
   { table: 'mediaRecords', field: 'blobHash', hashes: async (db) => (await db.mediaRecords.toArray()).map((m) => m.blobHash) },
+  { table: 'mediaRecords', field: 'derivatives', hashes: async (db) => (await db.mediaRecords.toArray()).flatMap((m) => (m.derivatives ?? []).map((d) => d.blobHash)) },
   {
     table: 'runs',
     field: 'blobHashes',
