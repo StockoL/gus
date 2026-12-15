@@ -26,11 +26,13 @@ import { COMPOSITION } from './composition';
 import { KITCHEN_NOTEBOOK } from './kitchen';
 import { LIBRARY } from './library';
 import { STATES } from './states';
+import { SCALING } from './scaling';
 
 export const FIXTURES: Record<string, { spec: NotebookSpec; purpose: string }> = {
   library: { spec: LIBRARY, purpose: 'Library reading, editing and design journeys: varied preparations, formulations in force, nested preparations, dishes, a product and a menu' },
   composition: { spec: COMPOSITION, purpose: 'Composition sweep and resize continuity: long culinary names, substantial methods, a Library list that scrolls' },
   kitchen: { spec: KITCHEN_NOTEBOOK, purpose: 'Composition refinement (W7b): the library notebook with sixteen drafts not adopted, so the collection is judged with drafts in realistic numbers' },
+  scaling: { spec: SCALING, purpose: 'Working quantities (F2-S): an exact, approximate and range anchor, fixed, adjust and not-scalable lines, a nested preparation line, a recipe without a yield, and a dish with amounts per portion' },
   states: { spec: STATES, purpose: 'Formulation-in-force states of a notebook kept in Gus: nothing recorded, a draft, a choice needed, experimental, chosen, personal practice' },
 };
 

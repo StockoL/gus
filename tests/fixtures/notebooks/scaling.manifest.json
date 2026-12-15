@@ -1,0 +1,23 @@
+{
+  "fixture": "scaling.zip",
+  "purpose": "Working quantities (F2-S): an exact, approximate and range anchor, fixed, adjust and not-scalable lines, a nested preparation line, a recipe without a yield, and a dish with amounts per portion",
+  "madeBy": "tests/fixtures/notebooks/notebooks.test.ts (GUS_WRITE_FIXTURES=1)",
+  "synthetic": true,
+  "schemaVersion": 10,
+  "counts": {
+    "kitchens": 1,
+    "ingredients": 15,
+    "products": 0,
+    "suppliers": 0,
+    "preparations": 5,
+    "formulations": 5,
+    "formulationRevisions": 5,
+    "formulationDrafts": 0,
+    "formulationChoices": 0,
+    "dishes": 1,
+    "dishLines": 3,
+    "menus": 0,
+    "menuDishes": 0,
+    "mediaRecords": 0
+  }
+}

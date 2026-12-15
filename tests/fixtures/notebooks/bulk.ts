@@ -102,7 +102,7 @@ export async function bulkNotebook(db: GusDatabase, spec: NotebookSpec & { archi
   const knownFor = (r: RevisionSpec): Known => {
     // Only the preparation a line names: the reader matches by name, and names are unique (scanning
     // every earlier preparation for every line would make generation itself quadratic).
-    const named2 = r.lines.map((l) => /preparation (\d{5})$/.exec(l)?.[1]).filter((x): x is string => Boolean(x)).map((num) => ({ id: preparationIds[Number(num) - 1]!, name: `Preparation ${num}`, aliases: [] as string[] }));
+    const named2 = r.lines.map((l) => /preparation (\d{5})$/.exec(typeof l === 'string' ? l : l.text)?.[1]).filter((x): x is string => Boolean(x)).map((num) => ({ id: preparationIds[Number(num) - 1]!, name: `Preparation ${num}`, aliases: [] as string[] }));
     return { ingredients: named, preparations: named2 };
   };
 

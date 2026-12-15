@@ -8,6 +8,8 @@
 import { formulationAllergens, dishAllergens, type RecipeAllergens } from '../domain/allergens/recipeAllergens';
 import { resolveInForce, type InForce } from '../domain/formulations/inForce';
 import { walkFormulation, type FormulationWalk } from '../domain/formulations/walk';
+import { resolveScale, type ScaleIntent, type ScaleProblem } from '../domain/scaling/intent';
+import type { Weights } from '../domain/scaling/scaling';
 import { loadCulinaryDataFor } from './culinary';
 import { project } from './projection';
 import type { Dish, DishLine, Formulation, FormulationChoice, FormulationRevision, GusDatabase, Ingredient, Kitchen, ListValue, Menu, Product, Source, Supplier } from './schema';
@@ -154,9 +156,31 @@ export interface PreparationView {
   names: Record<string, string>;
   /** The draft of the formulation being read, if there is one (S2): "Draft not adopted". */
   draft: { updatedAt: string; baseRevisionId: string | null } | null;
+  /** The working-quantity intention kept for the formulation being read, and what came of it (F2-S). */
+  scale: ScaleView | null;
+  /** Recorded weights of the ingredients on the revision's direct lines, for scaling from what the chef has. */
+  weights: Record<string, Weights>;
 }
 
-export async function preparationView(db: GusDatabase, preparationId: string, kitchenId: string | null, options: { formulationId?: string | null; revisionId?: string | null; factor?: number } = {}): Promise<PreparationView | null> {
+/**
+ * A kept intention (D174), as applied to the revision being read:
+ * - `applied`: the working quantities are at `factor`;
+ * - `other-revision`: it was asked of another revision, so the quantities are
+ *   shown as written until the chef applies it here (never carried over silently);
+ * - `problem`: it can't be worked out on this revision, and why (shown as written).
+ */
+export type ScaleView =
+  | { status: 'applied'; intent: ScaleIntent; factor: number; approximate: boolean }
+  | { status: 'other-revision'; intent: ScaleIntent; revisionId: string }
+  | { status: 'problem'; intent: ScaleIntent; problem: ScaleProblem };
+
+/** A kept intention: what was asked, of which revision. */
+export interface KeptScale {
+  intent: ScaleIntent;
+  revisionId: string;
+}
+
+export async function preparationView(db: GusDatabase, preparationId: string, kitchenId: string | null, options: { formulationId?: string | null; revisionId?: string | null; factor?: number; scaleOf?: (formulationId: string) => KeptScale | null } = {}): Promise<PreparationView | null> {
   const preparation = await db.preparations.get(preparationId);
   if (!preparation || preparation.deletedAt) return null;
   // Only what this preparation reaches, not every table whole (H, §2: the cost no longer grows with the notebook).
@@ -191,7 +215,30 @@ export async function preparationView(db: GusDatabase, preparationId: string, ki
   const revision = revisionId ? (live(revisions).find((r) => r.id === revisionId) ?? null) : null;
   // A revision that isn't adopted (history, or one never adopted) brings what it refers to.
   if (revision && !data.revisions.has(revision.id)) data = await loadCulinaryDataFor(db, { preparationIds: [preparationId], revisions: [revision] }, kitchenId ? [kitchenId] : []);
-  const walk = reading && revision ? walkFormulation(reading.formulation.id, [kitchenId], data, { factor: options.factor ?? 1, revisionId: revision.id }) : null;
+  // Working quantities (F2-S): the kept intention, resolved only against the revision it was asked of.
+  const weights: Record<string, Weights> = {};
+  for (const line of revision?.content.groups.flatMap((g) => g.lines) ?? []) {
+    const i = line.target.kind === 'ingredient' ? data.ingredients.get(line.target.ingredientId) : undefined;
+    if (i) weights[i.id] = { density: i.density, unitWeights: i.unitWeights };
+  }
+  let factor = options.factor ?? 1;
+  let scale: ScaleView | null = null;
+  const kept = reading && revision ? (options.scaleOf?.(reading.formulation.id) ?? null) : null;
+  if (kept && revision) {
+    if (kept.revisionId !== revision.id) scale = { status: 'other-revision', intent: kept.intent, revisionId: kept.revisionId };
+    else {
+      const result = resolveScale(kept.intent, {
+        lines: revision.content.groups.flatMap((g) => g.lines),
+        yield: revision.yield,
+        weightsOf: (line) => (line.target.kind === 'ingredient' ? (weights[line.target.ingredientId] ?? {}) : {}),
+      });
+      if (result.ok) {
+        factor = result.factor;
+        scale = { status: 'applied', intent: kept.intent, factor: result.factor, approximate: result.approximate };
+      } else scale = { status: 'problem', intent: kept.intent, problem: result.problem };
+    }
+  }
+  const walk = reading && revision ? walkFormulation(reading.formulation.id, [kitchenId], data, { factor, revisionId: revision.id }) : null;
   const allergens = reading && revision ? formulationAllergens(reading.formulation.id, kitchenId, data, revision.id) : null;
 
   const names: Record<string, string> = {};
@@ -223,6 +270,8 @@ export async function preparationView(db: GusDatabase, preparationId: string, ki
     usedIn,
     names,
     draft: reading ? await draftSummary(db, reading.formulation.id) : null,
+    scale,
+    weights,
   };
 }
 

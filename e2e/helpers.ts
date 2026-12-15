@@ -51,7 +51,7 @@ export async function setTextSize(page: Page, percent: number): Promise<void> {
 }
 
 /** The native notebook fixtures (tests/fixtures/notebooks): synthetic Gus backups made by Gus's own data layer. */
-export type NotebookFixture = 'library' | 'composition' | 'states' | 'kitchen';
+export type NotebookFixture = 'library' | 'composition' | 'states' | 'kitchen' | 'scaling';
 export const fixturePath = (name: NotebookFixture): string => join(dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'fixtures', 'notebooks', `${name}.zip`);
 
 /**

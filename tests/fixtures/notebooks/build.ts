@@ -30,10 +30,14 @@ import type { AllergenCode } from '../../../src/domain/allergens/allergens';
 import { addLines, addStep, blankContent, newLine, newStep } from '../../../src/domain/formulations/editing';
 import { readIngredientLine, readStepParts, type Known } from '../../../src/domain/formulations/reading';
 import { readLine } from '../../../src/domain/quantity/read';
+import type { LineScaling } from '../../../src/domain/quantity/types';
 
 /** One adopted revision: typed ingredient lines and method steps, and a yield ("1 l"). */
+/** A typed line, or one with a scaling exception as chosen in the line's Details (F2-S). */
+export type LineSpec = string | { text: string; scaling: LineScaling };
+
 export interface RevisionSpec {
-  lines: string[];
+  lines: LineSpec[];
   steps: string[];
   yield?: string | null;
   /** How the chef described the change when adopting a later revision. */
@@ -66,6 +70,8 @@ export interface IngredientSpec {
   /** Null: not recorded (DECISION 70); [] = none of the 14. */
   allergens: AllergenCode[] | null;
   unitWeights?: Record<string, number>;
+  /** Grams per millilitre, as recorded on the ingredient (F2-S). */
+  density?: number;
   /** Archived after the notebook is built (W5.7). */
   archived?: boolean;
 }
@@ -75,7 +81,7 @@ export interface DishSpec {
   /** Workplace dishes belong to the kitchen; personal ones to no kitchen. */
   restriction: 'workplace' | 'personal';
   /** Preparation or ingredient names, in order. */
-  lines: { preparation?: string; ingredient?: string; state?: string; inPrep?: boolean }[];
+  lines: { preparation?: string; ingredient?: string; state?: string; inPrep?: boolean; perPortion?: string }[];
   platingPhoto?: boolean;
   archived?: boolean;
 }
@@ -109,7 +115,14 @@ export interface Built {
 export function content(spec: RevisionSpec, known: Known, ownPreparationId: string) {
   let c = blankContent();
   const groupId = c.groups[0]!.id;
-  c = addLines(c, groupId, spec.lines.map((text) => newLine(readIngredientLine(text, known, ownPreparationId))));
+  c = addLines(
+    c,
+    groupId,
+    spec.lines.map((l) => {
+      const fields = readIngredientLine(typeof l === 'string' ? l : l.text, known, ownPreparationId);
+      return newLine(typeof l === 'string' ? fields : { ...fields, scaling: l.scaling });
+    }),
+  );
   for (const text of spec.steps) c = addStep(c, newStep(text, readStepParts(text, known.preparations)));
   return c;
 }
@@ -124,7 +137,7 @@ export async function buildNotebook(db: GusDatabase, spec: NotebookSpec): Promis
 
   const ingredientIds: Record<string, string> = {};
   for (const i of spec.ingredients) {
-    ingredientIds[i.name] = await createRecord<Ingredient>(db, 'ingredients', { name: i.name, aliases: [], kind: 'basic', allergens: i.allergens, density: null, unitWeights: i.unitWeights ?? {}, yieldLossPercent: null, archivedAt: null });
+    ingredientIds[i.name] = await createRecord<Ingredient>(db, 'ingredients', { name: i.name, aliases: [], kind: 'basic', allergens: i.allergens, density: i.density ?? null, unitWeights: i.unitWeights ?? {}, yieldLossPercent: null, archivedAt: null });
   }
   const known: Known = { ingredients: Object.entries(ingredientIds).map(([name, id]) => ({ id, name, aliases: [] })), preparations: [] };
   const preparations: Record<string, string> = {};
@@ -189,7 +202,7 @@ export async function buildNotebook(db: GusDatabase, spec: NotebookSpec): Promis
       const target = l.preparation
         ? { kind: 'preparation' as const, preparationId: preparations[l.preparation]!, formulationId: null }
         : { kind: 'ingredient' as const, ingredientId: ingredientIds[l.ingredient!]!, productId: null };
-      await addDishLine(db, dishId, target, { state: l.state ?? '', ...(l.ingredient ? { inPrep: l.inPrep ?? false } : {}) });
+      await addDishLine(db, dishId, target, { state: l.state ?? '', ...(l.perPortion ? { quantityText: l.perPortion } : {}), ...(l.ingredient ? { inPrep: l.inPrep ?? false } : {}) });
     }
   }
 
