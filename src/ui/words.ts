@@ -53,6 +53,12 @@ export function mediaName(m: { type: string; filename: string | null }): string 
   return m.filename ?? (m.type.startsWith('image/') ? 'Photo' : m.type.startsWith('audio/') ? 'Recording' : 'File');
 }
 
+/** A length of time as minutes and seconds: 0:07. */
+export function lengthText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 /** The choices for what was done with a piece of evidence. */
 export const OUTCOME_CHOICES: { value: Exclude<EvidenceOutcome, 'pending'>; label: string; hint: string }[] = [
   { value: 'worked-in', label: 'Worked in', hint: 'The recipe now carries it. The recipe becomes at least as restricted as the capture.' },

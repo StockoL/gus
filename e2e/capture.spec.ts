@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { expect, invoke, test, type Page } from './app';
-import { expectNoAxeViolations, expectNoHorizontalOverflow, openApp, restoreFixture, setTextSize } from './helpers';
+import { expectNoAxeViolations, expectNoHorizontalOverflow, holdStores, internalOverflow, openApp, restoreFixture, setTextSize } from './helpers';
 import { RUN_DIR } from './runDir';
 
 /**
@@ -23,6 +24,32 @@ function syntheticPng(): string {
   const dir = mkdtempSync(join(tmpdir(), 'gus-capture-'));
   const path = join(dir, 'board-by-the-pass.png');
   writeFileSync(path, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg==', 'base64'));
+  return path;
+}
+
+/** A synthetic 1600 × 1200 PNG, written to a temporary file: wider than the dialog. */
+function largePng(): string {
+  const path = join(mkdtempSync(join(tmpdir(), 'gus-capture-')), 'large-board.png');
+  const crc = (b: Buffer) => {
+    let c = ~0;
+    for (const x of b) {
+      c ^= x;
+      for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+    }
+    return ~c >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.from([0, 0, 6, 64, 0, 0, 4, 176, 8, 0, 0, 0, 0]); // 1600 × 1200, 8-bit grey
+  const rows = Buffer.alloc(1601 * 1200, 150);
+  for (let y = 0; y < 1200; y++) rows[y * 1601] = 0;
+  writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]));
   return path;
 }
 
@@ -202,6 +229,182 @@ test.describe('F3: capture and the Inbox', () => {
     // Kept as recorded, with when it was made; nothing claims to know what was said.
     await expect(page.locator('.capture-media__caption')).toContainText(/Recording · taken \d+ \w+ \d{4}/);
     await expect(page.locator('.capture-page')).not.toContainText('Transcript');
+  });
+
+  // F10 stage B §5.6: a recording belongs to the capture it was made for, however that capture ends.
+  const record = async (page: Page, ms = 1200) => {
+    await dialog(page).getByRole('button', { name: 'Record a voice note' }).click();
+    await expect(dialog(page).getByRole('status').filter({ hasText: 'Recording' })).toBeVisible();
+    await page.waitForTimeout(ms);
+  };
+  const files = (page: Page) => dialog(page).getByRole('list', { name: 'Photos and files' });
+  const keep = (page: Page) => dialog(page).getByRole('button', { name: /^Keep(ing…)?$/ });
+  /** The Inbox's captures, and the sound and words of each. */
+  const inbox = async (page: Page, text: string) => {
+    await expect(dialog(page)).toBeHidden(); // kept, before this loads the page again
+    await openApp(page, '/inbox');
+    await page.getByRole('link', { name: new RegExp(text) }).first().click();
+    await expect(page.locator('.capture-page')).toBeVisible();
+  };
+
+  test('Keep while still recording keeps the recording with its own capture, and successive captures stay apart', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'the synthetic microphone once is enough');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await words(page).fill('First: rest the dough');
+    await record(page);
+    await keep(page).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: 'Kept in the Inbox' })).toContainText('First: rest the dough');
+
+    // The next starts with nothing of the first, and its own recording is its own.
+    await captureButton(page).click();
+    await expect(words(page)).toHaveValue('');
+    await expect(files(page)).toHaveCount(0);
+    await record(page);
+    await page.keyboard.press('Control+Enter');
+    await expect(dialog(page)).toBeHidden();
+    await captureButton(page).click();
+    await expect(files(page)).toHaveCount(0);
+    await words(page).fill('Third: words only');
+    await keep(page).click();
+
+    await inbox(page, 'First: rest the dough');
+    await expect(page.locator('audio.capture-media__audio')).toHaveCount(1);
+    await inbox(page, 'A recording');
+    await expect(page.locator('audio.capture-media__audio')).toHaveCount(1);
+    await inbox(page, 'Third: words only');
+    await expect(page.locator('audio.capture-media__audio')).toHaveCount(0);
+  });
+
+  test('Keep pressed again and again while the recording is stored keeps one capture', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'the synthetic microphone once is enough');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await words(page).fill('Only once');
+    await record(page);
+    const release = await holdStores(context, ['mediaRecords']);
+    await keep(page).click();
+    await expect(keep(page)).toHaveText('Keeping…');
+    await expect(keep(page)).toBeDisabled();
+    await expect(words(page)).toHaveAttribute('readonly', '');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Control+Enter');
+    await release();
+    await expect(dialog(page)).toBeHidden();
+    await openApp(page, '/inbox');
+    await expect(page.getByRole('link', { name: /Only once/ })).toHaveCount(1);
+    await inbox(page, 'Only once');
+    await expect(page.locator('audio.capture-media__audio')).toHaveCount(1);
+  });
+
+  test('a recording that can’t be stored keeps nothing, says so, and is there to try again', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'the synthetic microphone once is enough');
+    await openApp(page, '/');
+    // The device gives its sound, and the store refuses the bytes until told otherwise.
+    await page.evaluate(() => {
+      const w = window as unknown as { refuseBytes: boolean };
+      w.refuseBytes = true;
+      const read = Blob.prototype.arrayBuffer;
+      Blob.prototype.arrayBuffer = function () {
+        return w.refuseBytes ? Promise.reject(new Error('there is no room on this device')) : read.call(this);
+      };
+    });
+    await captureButton(page).click();
+    await words(page).fill('Chef’s words about the stock');
+    await record(page);
+    await keep(page).click();
+    await expect(dialog(page)).toContainText('The recording couldn’t be kept: there is no room on this device');
+    await expect(dialog(page)).toBeVisible();
+    await expect(words(page)).toHaveValue('Chef’s words about the stock');
+    // Closing doesn't lose it, and Keep still won't leave it behind.
+    await dialog(page).getByRole('button', { name: 'Close' }).click();
+    await captureButton(page).click();
+    await expect(dialog(page).getByRole('button', { name: 'Remove the recording' })).toBeVisible();
+    await keep(page).click();
+    await expect(dialog(page)).toContainText('The recording couldn’t be kept');
+    await expectNoAxeViolations(page, 'a recording that couldn’t be kept');
+    await page.evaluate(() => ((window as unknown as { refuseBytes: boolean }).refuseBytes = false));
+    await dialog(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(files(page).locator('audio')).toHaveCount(1);
+    await keep(page).click();
+    await expect(dialog(page)).toBeHidden();
+    await inbox(page, 'Chef’s words about the stock');
+    await expect(page.locator('audio.capture-media__audio')).toHaveCount(1);
+  });
+
+  test('Discard while recording drops the recording; closing keeps it for next time', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'the synthetic microphone once is enough');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await record(page);
+    await dialog(page).getByRole('button', { name: 'Discard…' }).click();
+    await expect(dialog(page)).toContainText('the recording');
+    await dialog(page).getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(dialog(page)).toBeHidden();
+    await page.waitForTimeout(1000);
+    await captureButton(page).click();
+    await expect(files(page)).toHaveCount(0);
+    await expect(keep(page)).toBeDisabled();
+    // Closed while recording: stopped, and waiting here with the words.
+    await words(page).fill('To finish later');
+    await record(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await captureButton(page).click();
+    await expect(words(page)).toHaveValue('To finish later');
+    await expect(files(page).locator('audio')).toHaveCount(1);
+    // Still there after Gus starts again.
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await expect(files(page).locator('audio')).toHaveCount(1);
+  });
+
+  test('closing the window while recording waits until the recording is stored, and it is there next time', async ({ app, page }, info) => {
+    test.skip(info.project.name !== 'desk-1400', 'the synthetic microphone once is enough');
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await words(page).fill('Said at the pass');
+    await record(page);
+    void invoke(page, 'test_close_window', { label: 'main' }).catch(() => undefined);
+    await expect.poll(() => app.child.exitCode, { timeout: 6000, intervals: [100] }).not.toBeNull();
+    const again = await app.relaunch();
+    await openApp(again, '/');
+    await captureButton(again).click();
+    await expect(words(again)).toHaveValue('Said at the pass');
+    await expect(files(again).locator('audio')).toHaveCount(1);
+  });
+
+  test('what’s been added is shown before Keep: the picture, and the recording with its length and a player', async ({ page }) => {
+    await openApp(page, '/');
+    await captureButton(page).click();
+    await invoke(page, 'test_choose_next', { path: largePng() });
+    await dialog(page).getByRole('button', { name: 'Add photo or file…' }).click();
+    const picture = files(page).getByRole('img', { name: 'large-board.png' });
+    await expect(picture).toBeVisible();
+    expect(await picture.evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBe(1600);
+    expect((await picture.boundingBox())!.height).toBeLessThan(120);
+    await record(page, 2300);
+    await dialog(page).getByRole('button', { name: 'Stop' }).click();
+    const sound = files(page).locator('audio');
+    await expect(sound).toHaveCount(1);
+    await expect(files(page)).toContainText(/Recording · 0:0[23]/);
+    // It plays (muted here), from the notebook's own copy.
+    expect(await sound.evaluate(async (a: HTMLAudioElement) => { a.muted = true; await a.play(); const playing = !a.paused; a.pause(); return playing; })).toBe(true);
+    await expectNoAxeViolations(page, 'capture with a picture and a recording');
+    expect(await page.evaluate(internalOverflow), 'capture with a picture and a recording').toEqual([]);
+    await shot(page, 'capture-review');
+    await setTextSize(page, 200);
+    await expectNoHorizontalOverflow(page, 'capture review at 200 %');
+    // At 320 px with text doubled, Discard… ran past the dialog before this too (F10 stage B §8): only new overflow counts.
+    expect((await page.evaluate(internalOverflow)).filter((o) => !o.includes('"Discard…"')), 'capture review at 200 %').toEqual([]);
+    await setTextSize(page, 100);
+    await dialog(page).getByRole('button', { name: 'Remove large-board.png' }).click();
+    await expect(picture).toHaveCount(0);
+    await expect(sound).toHaveCount(1);
+    await keep(page).click();
+    await inbox(page, 'A recording');
+    await expect(page.locator('audio.capture-media__audio')).toHaveCount(1);
+    await expect(page.locator('.capture-media__photo')).toHaveCount(0);
   });
 
   test('a capture used as evidence, worked from beside the draft, and a new recipe made from another', async ({ page }, info) => {

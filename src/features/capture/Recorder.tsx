@@ -7,13 +7,17 @@
  * Other people's voices: the chef is reminded to ask before recording anyone
  * else. The microphone is used only between Record and Stop.
  *
- * The bytes reach the notebook in bounded pieces (mediaStore → sendBytes),
- * one recording at a time (D163).
+ * The recording itself is app/capture/recording.ts, held by the capture dialog
+ * (which outlives its contents), so Keep, Discard and closing each end it
+ * properly. This shows it. The bytes reach the notebook in bounded pieces
+ * (mediaStore → sendBytes), one recording at a time (D163).
  */
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { EmptyRecordingError, type RecorderLike, type Recording } from '../../app/capture/recording';
 import { errorText } from '../../ui/primitives/Actions';
 import { Notice } from '../../ui/primitives/Page';
+import { lengthText } from '../../ui/words';
 
 /** The audio format this device records in, preferring Opus in WebM, which WebView2 and Android record. */
 function recordingType(): string {
@@ -25,9 +29,11 @@ export function canRecord(): boolean {
   return typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
 }
 
-function elapsedText(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+export const microphone = () => navigator.mediaDevices.getUserMedia({ audio: true });
+
+export function recorderFor(stream: MediaStream): RecorderLike {
+  const type = recordingType();
+  return new MediaRecorder(stream, type ? { mimeType: type } : undefined) as RecorderLike;
 }
 
 /** Why the microphone can't be used, in words. */
@@ -39,84 +45,67 @@ function microphoneProblem(e: unknown): string {
   return `The recording couldn’t start: ${errorText(e)}`;
 }
 
-export function Recorder({ onRecorded }: { onRecorded: (recording: Blob, startedAt: string) => Promise<void> }) {
-  const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'saving'>('idle');
-  const [elapsed, setElapsed] = useState(0);
-  const [problem, setProblem] = useState<string | null>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const stream = useRef<MediaStream | null>(null);
-  const started = useRef<{ at: string; ms: number } | null>(null);
+/** Why a recording isn't with the capture, in words. */
+export function unkeptText(e: unknown): string {
+  return e instanceof EmptyRecordingError ? 'Nothing was picked up, so there’s no recording to keep.' : `The recording couldn’t be kept: ${errorText(e)}`;
+}
 
-  const release = () => {
-    for (const track of stream.current?.getTracks() ?? []) track.stop();
-    stream.current = null;
-    recorder.current = null;
-  };
-
-  // Leaving the dialog while recording stops it and keeps what was recorded.
-  useEffect(() => () => {
-    if (recorder.current && recorder.current.state === 'recording') recorder.current.stop();
-    else release();
-  }, []);
-
+/** `problem` is the dialog's: it outlives a closing, so a recording that couldn't be kept still says why. */
+export function Recorder({ recording, busy, problem, onProblem }: { recording: Recording<MediaStream>; busy: boolean; problem: string | null; onProblem: (text: string | null) => void }) {
+  const { state } = recording;
+  const [, tick] = useState(0);
   useEffect(() => {
     if (state !== 'recording') return;
-    const t = setInterval(() => setElapsed(Date.now() - (started.current?.ms ?? Date.now())), 500);
+    const t = setInterval(() => tick((n) => n + 1), 500);
     return () => clearInterval(t);
   }, [state]);
 
-  const start = async () => {
-    setProblem(null);
-    setState('starting');
-    try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.current = media;
-      const type = recordingType();
-      const rec = new MediaRecorder(media, type ? { mimeType: type } : undefined);
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (e) => {
-        if (e.data.size) chunks.push(e.data);
-      };
-      rec.onstop = () => {
-        const at = started.current?.at ?? new Date().toISOString();
-        release();
-        setState('saving');
-        const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
-        void onRecorded(blob, at)
-          .catch((e: unknown) => setProblem(`The recording couldn’t be kept: ${errorText(e)}`))
-          .finally(() => setState('idle'));
-      };
-      recorder.current = rec;
-      started.current = { at: new Date().toISOString(), ms: Date.now() };
-      setElapsed(0);
-      rec.start(1000);
-      setState('recording');
-    } catch (e) {
-      release();
-      setState('idle');
-      setProblem(microphoneProblem(e));
-    }
+  const start = () => {
+    onProblem(null);
+    void recording.start().catch((e: unknown) => onProblem(microphoneProblem(e)));
   };
-
-  const stop = () => recorder.current?.stop();
+  const finish = () => {
+    onProblem(null);
+    void recording.finish().catch((e: unknown) => onProblem(unkeptText(e)));
+  };
 
   return (
     <div class="flow recorder">
-      {state === 'recording' ? (
+      {state === 'recording' && (
         <div class="cluster recorder__live" role="status">
           <span class="recorder__dot" aria-hidden="true" />
-          <span>Recording {elapsedText(elapsed)}</span>
-          <button type="button" class="button" data-variant="primary" onClick={stop}>
+          <span>Recording {lengthText(Date.now() - recording.startedMs)}</span>
+          <button type="button" class="button" data-variant="primary" onClick={finish}>
             Stop
           </button>
         </div>
-      ) : (
-        <button type="button" class="button" disabled={state !== 'idle'} onClick={() => void start()}>
-          {state === 'saving' ? 'Keeping the recording…' : 'Record a voice note'}
+      )}
+      {state !== 'recording' && state !== 'unkept' && (
+        <button type="button" class="button" disabled={state !== 'idle' || busy} onClick={start}>
+          {state === 'storing' ? 'Keeping the recording…' : 'Record a voice note'}
         </button>
       )}
       {state === 'recording' && <p class="text-muted capture-dialog__hint">Ask before recording anyone else. The recording is kept as it is; nothing listens to it but you.</p>}
       {problem && <Notice tone="warning">{problem}</Notice>}
+      {state === 'unkept' && (
+        <div class="cluster">
+          <button type="button" class="button" disabled={busy} onClick={finish}>
+            Try again
+          </button>
+          <button
+            type="button"
+            class="button"
+            data-variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              onProblem(null);
+              recording.cancel();
+            }}
+          >
+            Remove the recording
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -21,6 +21,8 @@ export interface PendingCapture {
   mediaRecordIds: string[];
   /** The record it was started from, while the chef hasn't removed it. */
   context: NavigationalRef | null;
+  /** How long each recording made here lasts, in ms, by its media record: shown while the capture is written, never kept in the notebook. */
+  lengths?: Record<string, number>;
 }
 
 export const EMPTY_PENDING: PendingCapture = { title: '', body: '', description: '', mediaRecordIds: [], context: null };
