@@ -43,6 +43,31 @@ async function focusFieldOnArrival(page: Page) {
 }
 
 test.describe('navigation focus', () => {
+  // F10 stage B §5.5: the app's own focus at opening isn't the chef's keyboard.
+  test('opening on the last screen, or in a second window, focuses the heading without a ring until a key is pressed', async ({ page, context }) => {
+    const ring = (p: Page) => heading(p).evaluate((h) => getComputedStyle(h).outlineStyle);
+    await openApp(page, '/library');
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/library$/);
+    await expect(heading(page)).toHaveText('Library');
+    await expect(heading(page)).toBeFocused();
+    expect(await ring(page)).toBe('none');
+    // A key, and the same heading shows where the keyboard is; so does what Tab reaches next.
+    await page.keyboard.press('ArrowRight');
+    await expect(heading(page)).toBeFocused();
+    expect(await ring(page)).toBe('solid');
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).toBe('solid');
+
+    if ((page.viewportSize()?.width ?? 0) !== 1400) return;
+    const [second] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Control+N')]);
+    await second.waitForFunction(() => '__TAURI_INTERNALS__' in window);
+    await expect(heading(second)).toHaveText('Library');
+    await expect(heading(second)).toBeFocused();
+    expect(await ring(second)).toBe('none');
+    for (const label of (await invoke<string[]>(page, 'plugin:window|get_all_windows')).filter((l) => l !== 'main')) await invoke(page, 'test_close_window', { label });
+  });
+
   test('ordinary navigation, by tap and by keyboard, focuses the new heading; Tab carries on from it', async ({ page }) => {
     await openApp(page, '/library');
     await page.getByRole('link', { name: 'Journal' }).click();

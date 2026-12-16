@@ -9,6 +9,13 @@
   outline-offset: 4px;
 }
 
+/* Until a key is pressed, the heading Gus focuses itself (so screen readers announce the screen) has no ring: opening
+   on the last screen, or in a new window, WebView2 calls that focus keyboard focus. foundation.css says this for every
+   such element, but this block's own ring, above, is in a later layer and would win (F10 stage B §5.5). */
+:root[data-input='pointer'] .page-heading:focus-visible {
+  outline: none;
+}
+
 .section-label {
   font-family: var(--font-body);
   font-size: var(--text-body);
