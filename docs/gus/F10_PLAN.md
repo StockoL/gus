@@ -2,7 +2,7 @@
 
 *Planning (DEVELOPMENT.md, "Before a slice"). 15 Dec 2026, at `c76e1e1`. Authorised by D179 (planning only; no execution before review).*
 
-**Status (15 Dec 2026)**: accepted (D180), with M-1 to M-8 decided as recommended and the qualifications recorded there. Diagnostic phase 1 and stage A are done (`reports/F10-WORKER-DIAGNOSTIC.md` §7, `reports/F10-STAGE-A.md`); stage A is accepted (D181). Phase 2 ran once, with no termination and no dump (§9 of the diagnostic report): the failure stays unclassified, and its disposition is for review. Stage B is prepared (`DEVICE_CHECKS.md` §16; two sittings of about 45 minutes rather than one of 75, because the checklist came to about 90 minutes) and not begun; sitting 1 is approved (D181). Sitting 2 and stages C to E wait for their own approvals.
+**Status (15 Dec 2026)**: accepted (D180), with M-1 to M-8 decided as recommended and the qualifications recorded there. Diagnostic phase 1 and stage A are done (`reports/F10-WORKER-DIAGNOSTIC.md` §7, `reports/F10-STAGE-A.md`); stage A is accepted (D181). Phase 2 ran once, with no termination and no dump (§9 of the diagnostic report): the investigation is closed with the failure unexplained, and the uncertainty is carried into the trial and the adoption assessment (D182). Stage B is prepared (`DEVICE_CHECKS.md` §16; two sittings of about 45 minutes rather than one of 75, because the checklist came to about 90 minutes) and not begun; sitting 1 is approved (D181). Sitting 2 and stages C to E wait for their own approvals.
 
 ## 0. What F10 is
 

@@ -227,4 +227,4 @@ Evidence: `F:\gus-06b\evidence\f10\diagnostic\phase2` (`RESTORED.md`, `signature
 - No run showed `gus.exe` itself failing, and no notebook was harmed.
 - This is evidence about which process ends. Whether something on WebView2's side of the connection contributes is not known.
 
-**Proposed disposition (for review)**: carry it as a known, unclassified failure of the test harness. The rule is unchanged: every termination is recorded as a failure, and never rerun into a pass. No further diagnostic is proposed. The launch trace stays in the harness, so a future occurrence says which step it was in.
+**Disposition (D182, 16 Dec 2026): closed, unexplained.** It is recorded as an unexplained termination in the automated Node launch-and-connect infrastructure, not conclusively a test-harness defect. The uncertainty is carried into the trial and the adoption assessment, and D182 says what would reopen it. The rule is unchanged: every termination is recorded as a failure, and never rerun into a pass. No further diagnostic is authorised. The launch trace stays in the harness, so a future occurrence says which step it was in.

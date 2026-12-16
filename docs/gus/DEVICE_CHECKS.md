@@ -742,7 +742,7 @@ Tell me each step's result (pass, fail, or what happened instead) and anything e
 Each record (`.json`) is beside its installer in `.builds\`. The production installer of the same revision is **not** used in stage B (stage C, separately approved).
 
 **Installation changes**:
-- Sitting 1 installs Gus Test and Gus Development for you only, into `%LOCALAPPDATA%`.
+- Sitting 1 installs Gus Test, and sitting 2 installs Gus Development (G6), for you only, into `%LOCALAPPDATA%`.
 - Both are uninstalled at the end of sitting 2, unless you'd rather keep Gus Test for the trial's restore drill (M-6).
 - `%LOCALAPPDATA%\io.github.stockol.notebook.test` is empty now (checked 15 Dec). The production folder doesn't exist and isn't created.
 
@@ -794,4 +794,4 @@ Afterwards: Japanese removed (`F:\gus-f10-session\restore-settings.ps1`, made fr
 | G6 | Install Gus Development; open it beside Gus Test | Each shows its own name and folder in Settings → About; a capture in one isn't in the other | G-6 |
 | U1 | Uninstall Gus Development (and Gus Test, unless kept for M-6) | Each is removed from the Start menu. Its notebook folder stays (Windows leaves it) | Uninstall |
 
-Tell me each step's result (pass, fail, or what happened instead) and anything else you noticed.
+Tell me each step's result (pass, fail, not done, or what happened instead) and anything else you noticed. A step nobody reports on is recorded as incomplete, never as passed (D182).
