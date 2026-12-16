@@ -776,6 +776,15 @@ Each record (`.json`) is beside its installer in `.builds\`. The production inst
 
 Afterwards: Japanese removed (`F:\gus-f10-session\restore-settings.ps1`, made from §15's), the microphone setting confirmed as recorded, and both notebooks copied (Gus Test's and `w8\notebook`).
 
+**Sitting 1 results (16 Dec 2026)**: I1–I2, C1–C4, A1, A4, A4b, A6–A13 and B5–B14 all **reported passed**; W1 and W2 were confirmed collectively. How far the notebooks support each:
+- **Corroborated**: I1, I2, C1, C3 (file, not camera), A1, A6 (done in Gus Test's notebook).
+- **Reported only** (the step leaves nothing to check): C2, C4, A11–A13, B5, B6, B8–B14.
+- **Not corroborated** (the step normally leaves something, and it isn't there): A4, A4b, A7–A10, B7. Not a failure; to be explained or repeated.
+- **Settings**: keyboard list, microphone and camera exactly as recorded. Both notebooks preserved.
+- **Correction to C3**: on a desktop computer the button is **Add photo or file…**; **Take a photo** appears only on a touch device.
+
+Observations, causes and proposed corrections: `reports/F10-STAGE-B.md`.
+
 ### Sitting 2 (about 45 minutes)
 
 | # | Do | Expect | Covers |
